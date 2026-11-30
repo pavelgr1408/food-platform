@@ -405,24 +405,38 @@ func (s *Service) deliveryAt(ctx context.Context, db store.DBTX, o domain.Order,
 // SetPickupSlot сохраняет желаемый интервал получения (UC-ORD-05 A1) и публикует
 // orders.state с revision+1 (ADR-10).
 func (s *Service) SetPickupSlot(ctx context.Context, userID, id string, from, to time.Time) (domain.Order, error) {
-	if _, err := s.loadOrder(ctx, userID, id); err != nil {
+	order, err := s.loadOrder(ctx, userID, id)
+	if err != nil {
 		return domain.Order{}, err
 	}
 	now := s.now()
 	if msg := domain.ValidateSlot(from, to, now); msg != "" {
 		return domain.Order{}, unprocessable("INVALID_SLOT", msg)
 	}
+	if err := canSetPickupSlot(order); err != nil {
+		return domain.Order{}, err
+	}
+	info, err := s.rest.Get(ctx, order.RestaurantID)
+	if errors.Is(err, clients.ErrNotFound) {
+		return domain.Order{}, errRestNotFound
+	}
+	if err != nil {
+		return domain.Order{}, s.upstreamErr("restaurant", err, errRestDown)
+	}
+	if info.Schedule == nil {
+		return domain.Order{}, errRestDown
+	}
+	if !info.Schedule.Covers(from, to) {
+		return domain.Order{}, unprocessable("INVALID_SLOT", "the entire pickup slot must be within restaurant opening hours")
+	}
 	var out domain.Order
-	err := pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		o, err := s.st.GetOrder(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
-		if o.Fulfillment != domain.FulfillmentPickup {
-			return unprocessable("INVALID_SLOT", "a pickup slot can be set only for pickup orders")
-		}
-		if o.Status != domain.StatusPendingPayment && o.Status != domain.StatusAccepted {
-			return httpx.NewError(409, "ORDER_STATE_CONFLICT", fmt.Sprintf("the slot cannot be changed in status %s", o.Status))
+		if err := canSetPickupSlot(o); err != nil {
+			return err
 		}
 		rev, err := s.st.SetPickupSlot(ctx, tx, id, from.UTC(), to.UTC(), now)
 		if err != nil {
@@ -440,6 +454,16 @@ func (s *Service) SetPickupSlot(ctx context.Context, userID, id string, from, to
 	}
 	s.wake()
 	return out, nil
+}
+
+func canSetPickupSlot(order domain.Order) error {
+	if order.Fulfillment != domain.FulfillmentPickup {
+		return unprocessable("INVALID_SLOT", "a pickup slot can be set only for pickup orders")
+	}
+	if order.Status != domain.StatusPendingPayment && order.Status != domain.StatusAccepted {
+		return httpx.NewError(409, "ORDER_STATE_CONFLICT", fmt.Sprintf("the slot cannot be changed in status %s", order.Status))
+	}
+	return nil
 }
 
 func ptr[T any](v T) *T { return &v }

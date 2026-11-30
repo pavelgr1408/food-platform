@@ -98,6 +98,7 @@ export function createDb() {
     /** Сценарии для демо/тестов: следующая оплата будет отклонена; цены изменятся на заказе. */
     declineNextPayment: false,
     priceChangeOnNextOrder: false,
+    promotionsUnavailable: false,
     seq: 0,
     id() { return crypto.randomUUID(); },
   };

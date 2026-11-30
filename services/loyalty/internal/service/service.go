@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ type Deps struct {
 	Authz   authz.Authorizer
 	Waker   Waker // nil допустим
 	Metrics *Metrics
+	Log     *slog.Logger
 	Now     func() time.Time // nil → time.Now
 }
 
@@ -45,17 +47,21 @@ type Service struct {
 	authz authz.Authorizer
 	waker Waker
 	m     *Metrics
+	log   *slog.Logger
 	now   func() time.Time
 }
 
 // New создаёт сервис.
 func New(d Deps) *Service {
-	s := &Service{pool: d.Pool, st: store.New(), authz: d.Authz, waker: d.Waker, m: d.Metrics, now: d.Now}
+	s := &Service{pool: d.Pool, st: store.New(), authz: d.Authz, waker: d.Waker, m: d.Metrics, log: d.Log, now: d.Now}
 	if s.now == nil {
 		s.now = time.Now
 	}
 	if s.m == nil {
 		s.m = NewMetrics()
+	}
+	if s.log == nil {
+		s.log = slog.Default()
 	}
 	return s
 }
@@ -91,7 +97,7 @@ func invalid(err error) error {
 }
 
 // can проверяет право управлять акцией с таким охватом; отказ — 403 с причиной auth в code.
-func (s *Service) can(ctx context.Context, a Actor, scope domain.Scope, restaurantID string) error {
+func (s *Service) can(ctx context.Context, a Actor, scope domain.Scope, restaurantID, mutation string) error {
 	d, err := s.authz.CanManagePromotion(ctx, authz.Request{Principal: a.Principal, Authorization: a.Authorization,
 		Scope: string(scope), RestaurantID: restaurantID})
 	switch {
@@ -104,10 +110,30 @@ func (s *Service) can(ctx context.Context, a Actor, scope domain.Scope, restaura
 		if reason == "" {
 			reason = "FORBIDDEN"
 		}
+		if mutation != "" {
+			s.auditDeniedMutation(ctx, a.Principal.UserID, scope, restaurantID, mutation, reason)
+		}
 		return httpx.NewError(403, reason, "not allowed to manage this promotion: "+reason)
 	}
 	s.m.Authz.WithLabelValues("allowed").Inc()
 	return nil
+}
+
+func (s *Service) auditDeniedMutation(ctx context.Context, userID string, scope domain.Scope, restaurantID, action, reason string) {
+	switch reason {
+	case authz.ReasonNotActive, authz.ReasonRoleRequired, authz.ReasonNotBoundToRestaurant, authz.ReasonScopeNotAllowed:
+	default:
+		reason = "FORBIDDEN"
+	}
+	attrs := []slog.Attr{slog.String("action", action), slog.String("reason", reason), slog.String("scope", string(scope))}
+	// Субъект из auth — непрозрачный UUID. Произвольные значения dev-заголовков в аудит не попадают.
+	if id, ok := validID(userID); ok {
+		attrs = append(attrs, slog.String("actor_id", id))
+	}
+	if id, ok := validID(restaurantID); ok {
+		attrs = append(attrs, slog.String("restaurant_id", id))
+	}
+	s.log.LogAttrs(ctx, slog.LevelWarn, "promotion mutation denied", attrs...)
 }
 
 func (s *Service) result(action string, err error) {
@@ -161,7 +187,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in domain.Promotion) (p d
 	if err != nil {
 		return in, invalid(err)
 	}
-	if err := s.can(ctx, a, in.Scope, in.RestaurantID); err != nil {
+	if err := s.can(ctx, a, in.Scope, in.RestaurantID, "create"); err != nil {
 		return in, err
 	}
 	now := s.now().UTC()
@@ -177,7 +203,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in domain.Promotion) (p d
 }
 
 // load читает акцию и проверяет право управлять ею (без блокировки; для чтения и предварительной проверки).
-func (s *Service) load(ctx context.Context, a Actor, id string) (domain.Promotion, error) {
+func (s *Service) load(ctx context.Context, a Actor, id, mutation string) (domain.Promotion, error) {
 	id, ok := validID(id)
 	if !ok {
 		return domain.Promotion{}, errNotFound
@@ -189,12 +215,12 @@ func (s *Service) load(ctx context.Context, a Actor, id string) (domain.Promotio
 	if err != nil {
 		return p, err
 	}
-	return p, s.can(ctx, a, p.Scope, p.RestaurantID)
+	return p, s.can(ctx, a, p.Scope, p.RestaurantID, mutation)
 }
 
 // Get возвращает акцию тому, кто вправе ею управлять.
 func (s *Service) Get(ctx context.Context, a Actor, id string) (domain.Promotion, error) {
-	return s.load(ctx, a, id)
+	return s.load(ctx, a, id, "")
 }
 
 // HistoryEntry — запись журнала (loyalty.yaml PromotionRevision).
@@ -208,7 +234,7 @@ type HistoryEntry struct {
 
 // History возвращает журнал изменений акции.
 func (s *Service) History(ctx context.Context, a Actor, id string) ([]HistoryEntry, error) {
-	p, err := s.load(ctx, a, id)
+	p, err := s.load(ctx, a, id, "")
 	if err != nil {
 		return nil, err
 	}
@@ -241,9 +267,9 @@ func (s *Service) ListActive(ctx context.Context, restaurantID string) ([]domain
 
 // mutate — общий каркас: право на существующую акцию → транзакция с блокировкой → fn меняет акцию.
 // fn возвращает (изменённая акция, действие истории, публиковать ли событие, изменилось ли что-то).
-func (s *Service) mutate(ctx context.Context, a Actor, id string, lockActivation bool,
+func (s *Service) mutate(ctx context.Context, a Actor, id, operation string, lockActivation bool,
 	fn func(cur domain.Promotion, now time.Time, tx pgx.Tx) (next domain.Promotion, action string, publish, changed bool, err error)) (domain.Promotion, error) {
-	if _, err := s.load(ctx, a, id); err != nil {
+	if _, err := s.load(ctx, a, id, operation); err != nil {
 		return domain.Promotion{}, err
 	}
 	id, _ = validID(id)
@@ -306,10 +332,10 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in domain.Prom
 		return in, invalid(err)
 	}
 	// охват из запроса тоже должен быть в пределах полномочий (владелец не «расширяет» акцию до national)
-	if err := s.can(ctx, a, in.Scope, in.RestaurantID); err != nil {
+	if err := s.can(ctx, a, in.Scope, in.RestaurantID, "update"); err != nil {
 		return in, err
 	}
-	return s.mutate(ctx, a, id, true, func(cur domain.Promotion, now time.Time, tx pgx.Tx) (domain.Promotion, string, bool, bool, error) {
+	return s.mutate(ctx, a, id, "update", true, func(cur domain.Promotion, now time.Time, tx pgx.Tx) (domain.Promotion, string, bool, bool, error) {
 		if cur.Status == domain.StatusCompleted {
 			return cur, "", false, false, errCompleted
 		}
@@ -335,7 +361,7 @@ func (s *Service) Update(ctx context.Context, a Actor, id string, in domain.Prom
 // Activate публикует акцию (draft → active). Повтор для действующей — без эффекта.
 func (s *Service) Activate(ctx context.Context, a Actor, id string) (p domain.Promotion, err error) {
 	defer func() { s.result("activate", err) }()
-	return s.mutate(ctx, a, id, true, func(cur domain.Promotion, now time.Time, tx pgx.Tx) (domain.Promotion, string, bool, bool, error) {
+	return s.mutate(ctx, a, id, "activate", true, func(cur domain.Promotion, now time.Time, tx pgx.Tx) (domain.Promotion, string, bool, bool, error) {
 		switch cur.Status {
 		case domain.StatusActive:
 			return cur, "", false, false, nil
@@ -357,7 +383,7 @@ func (s *Service) Activate(ctx context.Context, a Actor, id string) (p domain.Pr
 // Complete завершает акцию. Для черновика событие не публикуется (orders о нём не знает).
 func (s *Service) Complete(ctx context.Context, a Actor, id string) (p domain.Promotion, err error) {
 	defer func() { s.result("complete", err) }()
-	return s.mutate(ctx, a, id, false, func(cur domain.Promotion, now time.Time, tx pgx.Tx) (domain.Promotion, string, bool, bool, error) {
+	return s.mutate(ctx, a, id, "complete", false, func(cur domain.Promotion, now time.Time, tx pgx.Tx) (domain.Promotion, string, bool, bool, error) {
 		if cur.Status == domain.StatusCompleted {
 			return cur, "", false, false, nil
 		}

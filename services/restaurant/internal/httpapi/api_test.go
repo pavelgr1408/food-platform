@@ -13,6 +13,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/service"
 )
@@ -31,8 +32,8 @@ func (f *fakeCatalog) Get(_ context.Context, id string) (service.Item, error) {
 		return service.Item{}, httpx.NewError(404, "RESTAURANT_NOT_FOUND", "restaurant not found")
 	}
 	r := domain.Restaurant{ID: id, Name: "N", Timezone: "Europe/Moscow"}
-	r.Schedule.Hours = []domain.WorkingHours{{DayOfWeek: 5, Interval: domain.Interval{Opens: 600, Closes: 120}}}
-	r.Schedule.Exceptions = []domain.Exception{{Date: "2027-01-01", Closed: true}}
+	r.Schedule.Hours = []restaurantschedule.WorkingHours{{DayOfWeek: 5, Interval: restaurantschedule.Interval{Opens: 600, Closes: 120}}}
+	r.Schedule.Exceptions = []restaurantschedule.Exception{{Date: "2027-01-01", Closed: true}}
 	return service.Item{Restaurant: r}, nil
 }
 

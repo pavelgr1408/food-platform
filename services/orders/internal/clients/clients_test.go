@@ -133,7 +133,7 @@ func TestRestaurantGet(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/restaurants/"+rest1:
-			_, _ = w.Write([]byte(`{"id":"` + rest1 + `","name":"x","timezone":"Europe/Moscow","deliveryEnabled":true,"openNow":false,"location":{"lat":55.75,"lon":37.61},"deliveryRadiusMeters":3000,"workingHours":[]}`))
+			_, _ = w.Write([]byte(`{"id":"` + rest1 + `","name":"x","timezone":"Europe/Moscow","deliveryEnabled":true,"openNow":false,"location":{"lat":55.75,"lon":37.61},"deliveryRadiusMeters":3000,"workingHours":[{"dayOfWeek":5,"opensAt":"20:00","closesAt":"02:00"}],"scheduleExceptions":[{"date":"2026-10-24","closed":true}]}`))
 		case strings.HasSuffix(r.URL.Path, "-err"):
 			w.WriteHeader(502)
 		default:
@@ -148,6 +148,9 @@ func TestRestaurantGet(t *testing.T) {
 	}
 	if !info.HasLocation || info.Lat != 55.75 || info.Lon != 37.61 || info.DeliveryRadiusM != 3000 {
 		t.Fatalf("location and radius must be read: %+v", info)
+	}
+	if info.Schedule == nil || !info.Schedule.IsOpen(time.Date(2026, 10, 23, 20, 0, 0, 0, time.UTC)) || info.Schedule.IsOpen(time.Date(2026, 10, 23, 22, 0, 0, 0, time.UTC)) {
+		t.Fatalf("overnight hours and the local closure must be read: %+v", info.Schedule)
 	}
 	if _, err := c.Get(context.Background(), "ghost"); !errorsIs(err, clients.ErrNotFound) {
 		t.Fatalf("404: %v", err)

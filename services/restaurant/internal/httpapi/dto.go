@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/service"
 )
 
@@ -69,12 +69,12 @@ func detail(it service.Item) restaurantDetail {
 		WorkingHours: []workingHours{}, ScheduleExceptions: []scheduleException{},
 	}
 	for _, h := range it.Schedule.Hours {
-		d.WorkingHours = append(d.WorkingHours, workingHours{h.DayOfWeek, domain.FormatMinutes(h.Opens), domain.FormatMinutes(h.Closes)})
+		d.WorkingHours = append(d.WorkingHours, workingHours{h.DayOfWeek, restaurantschedule.FormatMinutes(h.Opens), restaurantschedule.FormatMinutes(h.Closes)})
 	}
 	for _, e := range it.Schedule.Exceptions {
 		x := scheduleException{Date: e.Date, Closed: e.Closed, Note: e.Note}
 		if !e.Closed {
-			x.OpensAt, x.ClosesAt = domain.FormatMinutes(e.Opens), domain.FormatMinutes(e.Closes)
+			x.OpensAt, x.ClosesAt = restaurantschedule.FormatMinutes(e.Opens), restaurantschedule.FormatMinutes(e.Closes)
 		}
 		d.ScheduleExceptions = append(d.ScheduleExceptions, x)
 	}

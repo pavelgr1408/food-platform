@@ -42,12 +42,13 @@ export function Home() {
     setSp(next, { replace: true });
   };
   const setCenter = (p: LatLon) => {
+    setAddrDraft("");
     setLatDraft(String(p.lat)); setLonDraft(String(p.lon));
     patch({ lat: String(p.lat), lon: String(p.lon), address: null });
   };
   // Координаты применяются целиком и только когда оба значения верны: пока человек печатает «5», запрос не уходит.
   const applyCoords = () => {
-    if (inRange(latDraft, -90, 90) && inRange(lonDraft, -180, 180)) patch({ lat: latDraft.replace(",", "."), lon: lonDraft.replace(",", "."), address: null });
+    if (inRange(latDraft, -90, 90) && inRange(lonDraft, -180, 180)) setCenter({ lat: +latDraft.replace(",", "."), lon: +lonDraft.replace(",", ".") });
   };
   const coordErr = (v: string, lo: number, hi: number, other: string) =>
     v && !inRange(v, lo, hi) ? `От ${lo} до ${hi}` : !v && other ? "Укажите и это значение" : null;
@@ -68,6 +69,7 @@ export function Home() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const total = q.data?.pages[0]?.total;
   const hint = q.data?.pages[0]?.hint;
+  const approximate = !center && !!address && !!q.data?.pages[0]?.center;
 
   const locate = () => {
     setGeoErr(null);
@@ -114,6 +116,13 @@ export function Home() {
         {total !== undefined && q.isSuccess ? <span className="ml-auto text-sm text-muted" aria-live="polite">Найдено: {total}</span> : null}
       </div>
 
+      {approximate ? (
+        <Notice tone="info" className="mb-4">
+          Поиск ведётся от центра города. Расстояния и доступность доставки предварительные. Для точного поиска разрешите геолокацию или{" "}
+          <button type="button" className="inline-flex min-h-11 items-center font-semibold underline" onClick={() => setShowMap(true)}>укажите точку на карте</button>.
+        </Notice>
+      ) : null}
+
       {showMap ? (
         <Surface className="mb-5 grid gap-3">
           <MapPicker label="Карта поиска. Нажмите, чтобы поставить точку" value={center} radiusMeters={center ? radius : undefined}
@@ -143,7 +152,7 @@ export function Home() {
 
       {q.isSuccess && items.length === 0 ? (
         <Empty title="Ничего не нашли">
-          {hint === "pickup" ? <p>Доставка сюда не доходит, но рядом есть рестораны для самовывоза.</p> : null}
+          {hint === "pickup" ? <p>{approximate ? "Для центра города не найдено ресторанов с доставкой. Уточните точку или посмотрите варианты самовывоза." : "Доставка сюда не доходит, но рядом есть рестораны для самовывоза."}</p> : null}
           {hint === "expand_radius" ? <p>Увеличьте радиус поиска.</p> : null}
           {hint === "change_address" || !hint ? <p>Уточните адрес или поставьте точку на карте.</p> : null}
           <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -155,7 +164,7 @@ export function Home() {
       ) : null}
 
       <ul className="grid gap-4 md:grid-cols-2" aria-label="Рестораны">
-        {items.map((r) => <RestaurantCard key={r.id} r={r} />)}
+        {items.map((r) => <RestaurantCard key={r.id} r={r} approximate={approximate} />)}
       </ul>
       {q.hasNextPage ? (
         <div className="mt-6 text-center">
@@ -166,21 +175,24 @@ export function Home() {
   );
 }
 
-function RestaurantCard({ r }: { r: RestaurantSummary }) {
+function RestaurantCard({ r, approximate }: { r: RestaurantSummary; approximate: boolean }) {
   const photo = imageOf(r);
+  const delivery = approximate
+    ? (r.deliveryAvailable ? "Предварительно есть доставка" : "Доставка не подтверждена")
+    : (r.deliveryAvailable ? "Есть доставка" : "Только самовывоз");
   return (
     <li>
       <Link to={`/r/${r.id}`} className="group block overflow-hidden rounded-card bg-white shadow-[0_1px_0_var(--lt-border),0_10px_28px_-16px_rgba(18,19,26,0.28)] transition-transform hover:-translate-y-0.5 motion-reduce:transition-none">
         <div className="relative h-36 overflow-hidden">
           {photo ? <img src={photo} alt="" loading="lazy" className="size-full object-cover" /> : <Cover name={r.name} seed={r.id} className={`h-full w-full ${r.openNow ? "" : "grayscale"}`} />}
           <Badge tone={r.openNow ? "ok" : "neutral"} className={`absolute left-3 top-3 ${r.openNow ? "" : "bg-white"}`}>{r.openNow ? "Открыто" : "Закрыто"}</Badge>
-          {r.distanceMeters !== undefined ? <Badge className="absolute right-3 top-3 bg-white">{km(r.distanceMeters)}</Badge> : null}
+          {r.distanceMeters !== undefined ? <Badge className="absolute right-3 top-3 bg-white">{approximate ? "Около " : ""}{km(r.distanceMeters)}</Badge> : null}
         </div>
         <div className="p-4">
           <h3 className="text-[length:var(--lt-fs-price)]">{r.name}</h3>
           <p className="mt-0.5 text-muted">{fullAddress(r)}</p>
           <p className="mt-3 flex flex-wrap gap-2 text-sm">
-            <Badge tone={r.deliveryAvailable ? "warn" : "neutral"}>{r.deliveryAvailable ? "Есть доставка" : "Только самовывоз"}</Badge>
+            <Badge tone={r.deliveryAvailable ? "warn" : "neutral"}>{delivery}</Badge>
           </p>
         </div>
       </Link>

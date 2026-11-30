@@ -3,6 +3,7 @@ import type { Cart, CartItem, Order } from "@fp/api";
 import { CITY, RESTAURANTS, haversine, type MockDb, type MockItem, type MockPromotion, type MockRestaurant } from "./db";
 import { API, advanceOrder, canAccessRestaurant, isStaff, money, paymentView, problem, settle } from "./util";
 import { createStaffHandlers } from "./staff";
+import { pickupSlotIsOpen, restaurantSchedule } from "./schedule";
 
 /**
  * Мок gateway по семантике contracts/openapi (ADR-5). Это не копия бэкенда: он воспроизводит коды ошибок и
@@ -127,12 +128,10 @@ export function createHandlers(db: MockDb): HttpHandler[] {
     http.get(`${API}/restaurants/:id`, ({ params }) => {
       const r = RESTAURANTS.find((x) => x.id === params.id);
       if (!r) return problem(404, "RESTAURANT_NOT_FOUND", "Ресторан не найден");
-      const future = new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10);
       return HttpResponse.json({
         id: r.id, name: r.name, address: r.address, city: r.city, location: { lat: r.lat, lon: r.lon }, deliveryAvailable: r.deliveryEnabled, openNow: r.open,
         timezone: r.timezone, deliveryEnabled: r.deliveryEnabled, deliveryRadiusMeters: r.deliveryRadius,
-        workingHours: [1, 2, 3, 4, 5, 6, 7].map((d) => ({ dayOfWeek: d, opensAt: "09:00", closesAt: d >= 5 ? "24:00" : "22:00" })),
-        scheduleExceptions: [{ date: future, closed: true, note: "Санитарный день" }],
+        ...restaurantSchedule(r.timezone, now()),
       });
     }),
     http.get(`${API}/restaurants/:id/menu`, ({ params }) => {
@@ -153,6 +152,7 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       return HttpResponse.json({ menuVersion: 1, valid: lines.every((l) => l.available), lines, total: money(lines.reduce((s, l) => s + (l.lineTotal?.amount ?? 0), 0)) });
     }),
     http.get(`${API}/promotions`, ({ request }) => {
+      if (db.promotionsUnavailable) return problem(503, "PROMOTIONS_UNAVAILABLE", "Акции временно недоступны");
       const rid = new URL(request.url).searchParams.get("restaurantId");
       const t = now();
       return HttpResponse.json(activePromos().filter((p) => Date.parse(p.startsAt) <= t && t < Date.parse(p.endsAt) && (p.scope === "national" || (rid && p.restaurantId === rid))).map(publicPromo));
@@ -299,8 +299,13 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       const f = Date.parse(from), t = Date.parse(to);
       if (m.order.fulfillment.type !== "pickup" || !(f < t) || f < Date.now() - 60_000 || t - f > 4 * 3600_000 || f > Date.now() + 7 * 86400_000) return problem(422, "INVALID_SLOT", "Недопустимый слот");
       if (!["pending_payment", "accepted"].includes(m.order.status)) return problem(409, "ORDER_STATE_CONFLICT", "Заказ уже готовится");
+      const restaurant = RESTAURANTS.find((r) => r.id === m.order.restaurantId);
+      if (!restaurant) return problem(404, "RESTAURANT_NOT_FOUND", "Ресторан не найден");
+      if (!pickupSlotIsOpen(restaurant.timezone, restaurantSchedule(restaurant.timezone, now()), f, t)) {
+        return problem(422, "INVALID_SLOT", "Интервал должен попадать в рабочее время ресторана");
+      }
       m.order.pickupSlot = { from, to };
-      return HttpResponse.json({ approximate: false, estimateMinutes: Math.max(0, Math.round((f - Date.now()) / 60000)), readyAt: from });
+      return HttpResponse.json(m.order);
     }),
 
     /* ---------------- payment ---------------- */
@@ -343,8 +348,9 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       const m = db.orders.get(params.id as string);
       if (!m || m.order.fulfillment.type !== "delivery" || m.order.status === "pending_payment") return problem(404, "DELIVERY_NOT_FOUND", "Доставка ещё не создана", {}, { "Retry-After": "1" });
       const s = m.order.status;
-      const status = s === "delivered" || s === "closed" ? "delivered" : s === "on_delivery" ? "en_route" : s === "ready" ? "assigned" : "searching";
+      const status = m.order.delivery?.status ?? (s === "delivered" || s === "closed" ? "delivered" : s === "on_delivery" ? "en_route" : s === "ready" ? "assigned" : "searching");
       return HttpResponse.json({ orderId: m.order.id, status, updatedAt: new Date().toISOString(), etaAt: new Date(Date.now() + 20 * 60_000).toISOString(), payOnDelivery: m.order.paymentMethod === "courier_card",
+        ...(m.order.delivery?.failReason ? { failReason: m.order.delivery.failReason } : {}),
         ...(status === "assigned" || status === "en_route" ? { courier: { name: "Алексей", phone: "+79990001122" } } : {}) });
     }),
     http.get(`${API}/orders/:id/delivery/courier-location`, ({ params }) => {

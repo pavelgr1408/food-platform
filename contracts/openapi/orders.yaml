@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: orders-service — REST API
-  version: 1.10.1
+  version: 1.10.2
   description: >-
     Корзина, оформление и жизненный цикл заказа: расчёт суммы с учётом акций,
     выбор способа получения, оценка времени готовности (ETA), поиск заказа и
@@ -479,9 +479,11 @@ paths:
         Сохраняет выбранный клиентом интервал получения (отложенное время, UC-ORD-05
         A1). Только для самовывоза и только пока заказ в `pending_payment|accepted`
         (`409 ORDER_STATE_CONFLICT`). Интервал: `from < to`, `from` не в прошлом,
-        длительность ≤ 4 ч, не дальше 7 суток вперёд (`422 INVALID_SLOT`); совпадение
-        с режимом работы ресторана — S4. Изменение публикует `orders.state` с
-        `revision+1`.
+        длительность ≤ 4 ч, не дальше 7 суток вперёд. Весь интервал должен попадать
+        в рабочее время ресторана с учётом его часового пояса, перерывов, ночных
+        смен и исключений (`422 INVALID_SLOT`). При недоступности расписания
+        возвращается `503 RESTAURANT_UNAVAILABLE`. Изменение публикует `orders.state`
+        с `revision+1`.
       parameters:
         - { $ref: '_common.yaml#/components/parameters/OrderId' }
       requestBody:
@@ -503,6 +505,11 @@ paths:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
         '422': { $ref: '_common.yaml#/components/responses/UnprocessableEntity' }
+        '503':
+          description: Расписание ресторана недоступно (`RESTAURANT_UNAVAILABLE`)
+          content:
+            application/problem+json:
+              schema: { $ref: '_common.yaml#/components/schemas/Problem' }
 
   /orders/queue:
     get:

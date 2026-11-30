@@ -619,7 +619,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('слот сохранён', () => { const s = pm.response.json().pickupSlot; pm.expect(new Date(s.from).toISOString()).to.eql(pm.collectionVariables.get('slotFrom')); });"
+                  "pm.test('сохранены обе границы слота', () => { const s = pm.response.json().pickupSlot; pm.expect(new Date(s.from).toISOString()).to.eql(pm.collectionVariables.get('slotFrom')); pm.expect(new Date(s.to).toISOString()).to.eql(pm.collectionVariables.get('slotTo')); });"
                 ]
               }
             }
@@ -649,6 +649,24 @@
                 "exec": [
                   "pm.test('status 422', () => pm.response.to.have.status(422));",
                   "pm.test('problem+json с кодом INVALID_SLOT', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().code).to.eql('INVALID_SLOT'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "getOrder: отклонённый слот не заменяет сохранённый",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ранее сохранённый интервал остался в заказе', () => { pm.response.to.have.status(200); const s = pm.response.json().pickupSlot; pm.expect(new Date(s.from).toISOString()).to.eql(pm.collectionVariables.get('slotFrom')); pm.expect(new Date(s.to).toISOString()).to.eql(pm.collectionVariables.get('slotTo')); });"
                 ]
               }
             }

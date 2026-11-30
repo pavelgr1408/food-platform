@@ -16,6 +16,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/kafka"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil/pgtest"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/orders/migrations"
@@ -174,10 +175,14 @@ type FakeRestaurants struct {
 
 // NewRestaurants: ресторан 1 открыт, с доставкой в радиусе 5 км от Красной площади, Москва; ресторан 2 — открыт, без доставки, Владивосток.
 func NewRestaurants() *FakeRestaurants {
+	var hours []restaurantschedule.WorkingHours
+	for day := 1; day <= 7; day++ {
+		hours = append(hours, restaurantschedule.WorkingHours{DayOfWeek: day, Interval: restaurantschedule.Interval{Closes: restaurantschedule.MinutesPerDay}})
+	}
 	return &FakeRestaurants{info: map[string]clients.RestaurantInfo{
 		Restaurant1: {ID: Restaurant1, Timezone: "Europe/Moscow", DeliveryEnabled: true, OpenNow: true,
-			Lat: 55.7512, Lon: 37.6184, HasLocation: true, DeliveryRadiusM: 5000},
-		Restaurant2: {ID: Restaurant2, Timezone: "Asia/Vladivostok", DeliveryEnabled: false, OpenNow: true},
+			Lat: 55.7512, Lon: 37.6184, HasLocation: true, DeliveryRadiusM: 5000, Schedule: &restaurantschedule.Schedule{Hours: hours}},
+		Restaurant2: {ID: Restaurant2, Timezone: "Asia/Vladivostok", DeliveryEnabled: false, OpenNow: true, Schedule: &restaurantschedule.Schedule{Hours: hours}},
 	}}
 }
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/store"
 )
@@ -37,14 +38,14 @@ func (f fakeRepo) Candidates(_ context.Context, c *domain.Point, radius int, _, 
 }
 
 func rest(id string, p domain.Point, delivery int, open bool) domain.Restaurant {
-	hours := []domain.WorkingHours{}
+	hours := []restaurantschedule.WorkingHours{}
 	if open {
 		for d := 1; d <= 7; d++ {
-			hours = append(hours, domain.WorkingHours{DayOfWeek: d, Interval: domain.Interval{Opens: 0, Closes: 1440}})
+			hours = append(hours, restaurantschedule.WorkingHours{DayOfWeek: d, Interval: restaurantschedule.Interval{Opens: 0, Closes: 1440}})
 		}
 	}
 	return domain.Restaurant{ID: id, Name: id, Location: p, DeliveryEnabled: delivery > 0, DeliveryRadiusM: delivery, Active: true,
-		Schedule: domain.Schedule{Location: time.UTC, Hours: hours}}
+		Schedule: restaurantschedule.Schedule{Location: time.UTC, Hours: hours}}
 }
 
 var moscow = domain.Point{Lat: 55.7558, Lon: 37.6173}
