@@ -17,6 +17,7 @@ test("самовывоз после no_courier появляется после �
   await page.goto(`/orders/${order.id}`);
   const pickup = page.getByText(/готов к самовывозу/);
   await expect(page.getByText(/оплатить этот заказ на кассе нельзя/)).toBeVisible();
+  await expect(page.getByText("Можно забирать.")).toHaveCount(0);
   await expect(pickup).toHaveCount(0);
   await expect(page.getByText(/ссылку на оплату получит курьер/i)).toHaveCount(0);
 
@@ -29,6 +30,14 @@ test("самовывоз после no_courier появляется после �
   await expect(pickup).toHaveCount(0);
   await paymentStatus("paid");
   await expect(pickup).toBeVisible({ timeout: 10_000 });
+  await page.evaluate((id) => {
+    const { db } = (window as unknown as { __mock: { db: { orders: Map<string, { order: Order }> } } }).__mock;
+    const issued = db.orders.get(id)!.order;
+    issued.status = "closed";
+    issued.statusReason = "issued";
+  }, order.id);
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/Выдан/, { timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "Доставка", exact: true })).toHaveCount(0);
 });
 
 // Сквозной сценарий гостя на мок-бэкенде: поиск → меню → корзина → самовывоз → онлайн-оплата → мок-шлюз → заказ принят.

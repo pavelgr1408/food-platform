@@ -22,6 +22,7 @@ test("адрес даёт предварительный результат, т�
 });
 
 test("при сбое акций меню работает, повтор возвращает предложения", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await page.goto("/");
   const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
   await expect(restaurant).toBeVisible();
@@ -53,7 +54,7 @@ test("пустой список акций не показывает ошибк�
   expect(await (await promotions).json()).toEqual([]);
   await expect(page.getByRole("heading", { name: "Меню" })).toBeVisible();
   await expect(page.getByText("Не удалось загрузить акции.")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Акции", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Акции", exact: true })).toHaveCount(0);
 });
 
 async function inViewport(page: Page, selector: string) {

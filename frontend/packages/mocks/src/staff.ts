@@ -90,7 +90,7 @@ export function createStaffHandlers(db: MockDb, ctx: Ctx): HttpHandler[] {
     if (o.status !== "ready") return problem(409, "ORDER_STATE_CONFLICT", "Заказ не готов к выдаче");
     if (o.paymentStatus !== "paid") return problem(409, "ORDER_NOT_PAID", "Оплата не принята");
     o.status = "closed";
-    o.statusReason = "handed_over";
+    o.statusReason = "issued";
     return HttpResponse.json(o);
   });
 

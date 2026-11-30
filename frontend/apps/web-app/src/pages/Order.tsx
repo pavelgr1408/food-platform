@@ -48,7 +48,9 @@ export function Order() {
   }
   const o = q.data!;
   const delivery = o.fulfillment.type === "delivery";
-  const steps = stepsFor(delivery ? "delivery" : "pickup", o.paymentMethod === "online_card");
+  const pickedUp = o.status === "handed_over" || (o.status === "closed" && o.statusReason === "issued");
+  const pickupFallback = o.delivery?.status === "failed" && o.delivery.failReason === "no_courier" && o.paymentStatus === "paid";
+  const steps = stepsFor(delivery && !pickedUp && !pickupFallback ? "delivery" : "pickup", o.paymentMethod === "online_card");
   const idx = steps.indexOf(o.status === "closed" ? (steps[steps.length - 1] as typeof o.status) : o.status);
   const dead = o.status === "cancelled" || o.status === "not_received";
 
@@ -70,7 +72,7 @@ export function Order() {
           </Surface>
         ) : null}
         {!dead && o.fulfillment.type === "pickup" && (o.status === "pending_payment" || o.status === "accepted") ? <PickupSlot o={o} tz={tz} /> : null}
-        {delivery && o.status !== "cancelled" ? <DeliveryBlock o={o} /> : null}
+        {delivery && !pickedUp && o.status !== "cancelled" ? <DeliveryBlock o={o} /> : null}
       </div>
 
       <aside className="grid content-start gap-5 lg:sticky lg:top-20 lg:self-start">
@@ -134,6 +136,7 @@ const HERO: Partial<Record<OrderT["status"], { bg: string; text: string }>> = {
 function StatusHero({ o, dead }: { o: OrderT; dead: boolean }) {
   const [copied, setCopied] = useState(false);
   const h = dead ? { bg: "bg-coral/40", text: "" } : HERO[o.status] ?? { bg: "bg-white", text: "" };
+  const text = o.status === "ready" && o.fulfillment.type === "delivery" ? "Заказ приготовлен." : h.text;
   const copy = async () => {
     try { await navigator.clipboard.writeText(o.number); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* буфер недоступен */ }
   };
@@ -148,7 +151,7 @@ function StatusHero({ o, dead }: { o: OrderT; dead: boolean }) {
         <StatusPill status={o.status} />
         {reasonText(o.statusReason) ? <span className="font-medium">{reasonText(o.statusReason)}</span> : null}
       </div>
-      {h.text ? <p className="mt-2 font-medium">{h.text}</p> : null}
+      {text ? <p className="mt-2 font-medium">{text}</p> : null}
     </header>
   );
 }
