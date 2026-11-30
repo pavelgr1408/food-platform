@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/pavelgr1408/food-platform/pkg/logging"
 	"github.com/pavelgr1408/food-platform/services/loyalty/internal/authz"
 	"github.com/pavelgr1408/food-platform/services/loyalty/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/loyalty/internal/service"
@@ -197,6 +199,9 @@ func TestRights(t *testing.T) {
 	if _, err := e.svc.Get(ctx, hq, other.ID); err != nil {
 		t.Fatalf("hq: %v", err)
 	}
+	if got, err := e.svc.History(ctx, hq, other.ID); err != nil || len(got) != 1 || got[0].Action != "created" || len(e.events(t)) != 0 {
+		t.Fatalf("denied attempts changed the promotion history or outbox: history=%+v err=%v", got, err)
+	}
 
 	// владелец не может «переехать» чужой акцией на свой ресторан и не расширяет охват
 	mine := e.must(t, owner, e.input(domain.ScopeLocal, r4, 0))
@@ -232,6 +237,48 @@ func TestRights(t *testing.T) {
 	e.au.down.Store(true)
 	if _, err := e.svc.ListActive(ctx, ""); err != nil {
 		t.Fatalf("list must not depend on auth: %v", err)
+	}
+}
+
+func TestDeniedPromotionMutationAudit(t *testing.T) {
+	const actorID = "e1000000-0000-4000-8000-000000000001"
+	var logs bytes.Buffer
+	svc := service.New(service.Deps{Authz: authz.Claims{}, Log: logging.New(logging.Options{Writer: &logs})})
+	a := owner
+	a.Principal.UserID = actorID
+	a.Authorization = "synthetic-header-for-test"
+	e := &env{clock: testkit.NewClock()}
+	ctx := logging.WithRequestID(context.Background(), "audit-request")
+	for _, tc := range []struct {
+		scope      domain.Scope
+		restaurant string
+		reason     string
+	}{
+		{domain.ScopeLocal, r1, authz.ReasonNotBoundToRestaurant},
+		{domain.ScopeNational, "", authz.ReasonScopeNotAllowed},
+	} {
+		logs.Reset()
+		_, err := svc.Create(ctx, a, e.input(tc.scope, tc.restaurant, 0))
+		var he *httpx.Error
+		if !errors.As(err, &he) || he.Status != 403 || he.Code != tc.reason {
+			t.Fatalf("unexpected result: %v", err)
+		}
+		var event map[string]any
+		if err := json.Unmarshal(logs.Bytes(), &event); err != nil {
+			t.Fatal(err)
+		}
+		for key, value := range map[string]string{
+			"msg": "promotion mutation denied", "action": "create", "reason": tc.reason,
+			"scope": string(tc.scope), "actor_id": actorID, "request_id": "audit-request",
+		} {
+			if event[key] != value {
+				t.Errorf("%s: got %v, want %q", key, event[key], value)
+			}
+		}
+		restaurant, _ := event["restaurant_id"].(string)
+		if restaurant != tc.restaurant || bytes.Contains(logs.Bytes(), []byte(a.Authorization)) || bytes.Contains(logs.Bytes(), []byte("Акция")) {
+			t.Fatalf("unexpected audit fields: %v", event)
+		}
 	}
 }
 

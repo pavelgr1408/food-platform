@@ -1,4 +1,4 @@
-package domain
+package restaurantschedule
 
 import (
 	"testing"
@@ -162,6 +162,35 @@ func TestExceptionOnYesterdayCancelsOvernightTail(t *testing.T) {
 	}
 	if !s.IsOpen(at(t, msk, "2026-10-25 01:00")) {
 		t.Error("Saturday's tail still applies")
+	}
+}
+
+func TestCoversEntirePickupWindow(t *testing.T) {
+	msk := loc(t, "Europe/Moscow")
+	s := Schedule{
+		Location: msk,
+		Hours: []WorkingHours{
+			{1, Interval{9 * 60, 13 * 60}}, {1, Interval{14 * 60, 22 * 60}},
+			{5, Interval{20 * 60, 2 * 60}}, {6, Interval{20 * 60, 2 * 60}},
+		},
+		Exceptions: []Exception{{Date: "2026-10-25", Closed: true}},
+	}
+	for _, tc := range []struct {
+		name, from, to string
+		want           bool
+	}{
+		{"end at closing", "2026-10-19 12:30", "2026-10-19 13:00", true},
+		{"lunch break between open endpoints", "2026-10-19 12:30", "2026-10-19 14:30", false},
+		{"overnight", "2026-10-23 23:00", "2026-10-24 02:00", true},
+		{"past overnight close", "2026-10-23 23:00", "2026-10-24 02:01", false},
+		{"closed holiday overrides overnight tail", "2026-10-24 23:00", "2026-10-25 01:00", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			from, to := at(t, msk, tc.from).UTC(), at(t, msk, tc.to).UTC()
+			if got := s.Covers(from, to); got != tc.want {
+				t.Errorf("Covers(%v, %v) = %v, want %v", from, to, got, tc.want)
+			}
+		})
 	}
 }
 

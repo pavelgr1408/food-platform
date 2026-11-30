@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
@@ -792,6 +793,42 @@ func TestPickupSlot(t *testing.T) {
 	}
 	_, err = e.svc.SetPickupSlot(ctx, "", d.ID, from, to)
 	wantCode(t, err, "INVALID_SLOT")
+}
+
+func TestPickupSlotUsesRestaurantSchedule(t *testing.T) {
+	e := newEnv(t)
+	o := e.order(t, "", domain.PayOnlineCard)
+	msk, err := time.LoadLocation("Europe/Moscow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedule := restaurantschedule.Schedule{
+		Location: msk,
+		Hours:    []restaurantschedule.WorkingHours{{DayOfWeek: 5, Interval: restaurantschedule.Interval{Opens: 20 * 60, Closes: 2 * 60}}},
+	}
+	e.rest.Update(o.RestaurantID, func(r *clients.RestaurantInfo) { r.Schedule = &schedule })
+	from := time.Date(2026, 10, 23, 20, 30, 0, 0, time.UTC) // 23:30 по времени ресторана
+	to := from.Add(2 * time.Hour)
+	got, err := e.svc.SetPickupSlot(ctx, "", o.ID, from, to)
+	if err != nil || got.Revision != o.Revision+1 {
+		t.Fatalf("valid overnight slot: %+v, %v", got, err)
+	}
+	count := len(e.outbox(t))
+	_, err = e.svc.SetPickupSlot(ctx, "", o.ID, from, to.Add(time.Hour))
+	wantCode(t, err, "INVALID_SLOT")
+	schedule.Exceptions = []restaurantschedule.Exception{{Date: "2026-10-24", Closed: true}}
+	_, err = e.svc.SetPickupSlot(ctx, "", o.ID, from, to)
+	wantCode(t, err, "INVALID_SLOT")
+	e.rest.Update(o.RestaurantID, func(r *clients.RestaurantInfo) { r.Schedule = nil })
+	_, err = e.svc.SetPickupSlot(ctx, "", o.ID, from, to)
+	wantCode(t, err, "RESTAURANT_UNAVAILABLE")
+	stored, err := e.svc.GetOrder(ctx, "", o.ID)
+	if err != nil || stored.Revision != got.Revision || stored.PickupFrom == nil || !stored.PickupFrom.Equal(from) || stored.PickupTo == nil || !stored.PickupTo.Equal(to) {
+		t.Fatalf("slot changed after rejection: %+v, %v", stored, err)
+	}
+	if len(e.outbox(t)) != count {
+		t.Fatal("an invalid slot published a new revision")
+	}
 }
 
 func TestEtaIsApproximate(t *testing.T) {

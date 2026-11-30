@@ -91,17 +91,17 @@ func (s *Service) ListManaged(ctx context.Context, a Actor, in ManagedInput) (Ma
 		if in.Scope == string(domain.ScopeNational) {
 			return ManagedPage{}, badParam("restaurantId cannot be combined with scope=national")
 		}
-		if err := s.can(ctx, a, domain.ScopeLocal, id); err != nil {
+		if err := s.can(ctx, a, domain.ScopeLocal, id, ""); err != nil {
 			return ManagedPage{}, err
 		}
 		f.RestaurantIDs = []string{id}
 	case in.Scope == string(domain.ScopeNational):
-		if err := s.can(ctx, a, domain.ScopeNational, ""); err != nil {
+		if err := s.can(ctx, a, domain.ScopeNational, "", ""); err != nil {
 			return ManagedPage{}, err
 		}
 	default:
 		// Кто это: HQ (может управлять национальными) или владелец (SCOPE_NOT_ALLOWED)? Остальные отказы — как есть.
-		err := s.can(ctx, a, domain.ScopeNational, "")
+		err := s.can(ctx, a, domain.ScopeNational, "", "")
 		var he *httpx.Error
 		switch {
 		case err == nil: // HQ: без ограничения по ресторану
@@ -138,7 +138,7 @@ func (s *Service) ownerRestaurants(ctx context.Context, a Actor) ([]string, erro
 		if !ok {
 			continue
 		}
-		err := s.can(ctx, a, domain.ScopeLocal, id)
+		err := s.can(ctx, a, domain.ScopeLocal, id, "")
 		switch {
 		case err == nil:
 			ids = append(ids, id)
@@ -160,7 +160,7 @@ func (s *Service) ownerRestaurants(ctx context.Context, a Actor) ([]string, erro
 // проигрывает (тогда уже удалено и активация получит 404).
 func (s *Service) Delete(ctx context.Context, a Actor, id string) (err error) {
 	defer func() { s.result("delete", err) }()
-	if _, err = s.load(ctx, a, id); err != nil {
+	if _, err = s.load(ctx, a, id, "delete"); err != nil {
 		return err
 	}
 	id, _ = validID(id)

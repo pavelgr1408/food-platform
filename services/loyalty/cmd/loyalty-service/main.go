@@ -98,7 +98,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	wg.Add(1)
 	go func() { defer wg.Done(); idem.Run(ctx, log) }()
 
-	svc := service.New(service.Deps{Pool: pool, Authz: authorizer, Waker: waker, Metrics: m})
+	svc := service.New(service.Deps{Pool: pool, Authz: authorizer, Waker: waker, Metrics: m, Log: log})
 	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Auth: auth, Checks: checks, Promotions: svc, Idempotency: idem})
 	srv := httpx.NewServer(":"+cfg.HTTPPort, handler)
 	err = httpx.Run(ctx, srv, log, 10*time.Second)

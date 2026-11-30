@@ -16,8 +16,15 @@ export type Verdict = { ok: true } | { ok: false; reason: string };
 export function issueVerdict(o: Pick<Order, "status" | "paymentStatus" | "paymentMethod" | "fulfillment" | "delivery">): Verdict {
   if (o.status === "closed" || o.status === "handed_over") return { ok: false, reason: "Заказ уже выдан" };
   if (o.status === "cancelled") return { ok: false, reason: "Заказ отменён" };
+  if (o.status === "not_received") return { ok: false, reason: "Заказ не получен" };
   const noCourier = o.delivery?.status === "failed" && o.delivery.failReason === "no_courier";
   if (o.fulfillment.type === "delivery" && !noCourier) return { ok: false, reason: "Заказ с доставкой выдаёт курьер" };
+  if (noCourier && (o.paymentStatus === "unknown" || o.paymentStatus === "authorized")) {
+    return { ok: false, reason: "Дождитесь сверки платежа перед выдачей" };
+  }
+  if (noCourier && o.paymentMethod === "courier_card" && o.paymentStatus !== "paid") {
+    return { ok: false, reason: "Оплата не подтверждена. Касса не принимает оплату за этот заказ" };
+  }
   if (o.status !== "ready") return { ok: false, reason: "Заказ ещё не готов" };
   if (o.paymentStatus !== "paid") return { ok: false, reason: o.paymentMethod === "pos" ? "Сначала примите оплату" : "Заказ не оплачен" };
   return { ok: true };
@@ -34,7 +41,7 @@ export function cancelVerdict(o: Pick<Order, "status">): Verdict {
 export type Tone = "neutral" | "ok" | "warn" | "hot";
 
 /** Состояние оплаты одной фразой для кассира. */
-export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "status">): { text: string; tone: Tone } {
+export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "status" | "delivery">): { text: string; tone: Tone } {
   if (o.status === "cancelled" && o.paymentStatus !== "paid") return { text: "Не оплачен", tone: "neutral" };
   switch (o.paymentStatus) {
     case "paid": return { text: "Оплачен", tone: "ok" };
@@ -43,7 +50,9 @@ export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "sta
     case "authorized": return { text: "Оплата в обработке", tone: "warn" };
     default:
       if (o.paymentMethod === "pos") return { text: "К оплате на кассе", tone: "warn" };
-      if (o.paymentMethod === "courier_card") return { text: "Оплата курьеру", tone: "neutral" };
+      if (o.paymentMethod === "courier_card") {
+        return { text: o.delivery?.failReason === "no_courier" ? "Оплата не подтверждена" : "Оплата курьеру", tone: "neutral" };
+      }
       return { text: "Ждёт онлайн-оплаты", tone: "neutral" };
   }
 }

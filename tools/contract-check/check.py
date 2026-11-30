@@ -187,8 +187,14 @@ def orders(r, m, o):
     t = time.gmtime(time.time() + 7200)
     frm = time.strftime("%Y-%m-%dT%H:%M:%SZ", t)
     to = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 9000))
-    check(S, "PUT", o, f"/orders/{oid}/pickup-slot", 200, {"from": frm, "to": to}, label="setPickupSlot")
-    check(S, "PUT", o, f"/orders/{oid}/pickup-slot", 422, {"from": to, "to": frm}, label="setPickupSlot: 422")
+    slot = {"from": frm, "to": to}
+    saved = check(S, "PUT", o, f"/orders/{oid}/pickup-slot", 200, slot, label="setPickupSlot")
+    rejected = check(S, "PUT", o, f"/orders/{oid}/pickup-slot", 422, {"from": to, "to": frm}, label="setPickupSlot: 422")
+    after_rejection = check(S, "GET", o, f"/orders/{oid}", 200, label="getOrder: после отклонения слота")
+    if (saved or {}).get("pickupSlot") != slot or (rejected or {}).get("code") != "INVALID_SLOT" or (after_rejection or {}).get("pickupSlot") != slot:
+        label = "setPickupSlot: сохраняется только допустимый интервал"
+        print("FAIL " + label)
+        FAILS.append(label)
     check(S, "PUT", o, f"/orders/{oid}/pickup-slot", 400, {"from": frm}, label="setPickupSlot: 400")
     # заказ пользователя и чужой доступ
     ac = check(S, "POST", o, "/carts", 201, {"restaurantId": R4}, headers=alice, label="createCart: пользователь")

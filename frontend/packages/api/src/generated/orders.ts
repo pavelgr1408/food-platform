@@ -194,7 +194,7 @@ export interface paths {
         get?: never;
         /**
          * Зафиксировать желаемый интервал получения
-         * @description Сохраняет выбранный клиентом интервал получения (отложенное время, UC-ORD-05 A1). Только для самовывоза и только пока заказ в `pending_payment|accepted` (`409 ORDER_STATE_CONFLICT`). Интервал: `from < to`, `from` не в прошлом, длительность ≤ 4 ч, не дальше 7 суток вперёд (`422 INVALID_SLOT`); совпадение с режимом работы ресторана — S4. Изменение публикует `orders.state` с `revision+1`.
+         * @description Сохраняет выбранный клиентом интервал получения (отложенное время, UC-ORD-05 A1). Только для самовывоза и только пока заказ в `pending_payment|accepted` (`409 ORDER_STATE_CONFLICT`). Интервал: `from < to`, `from` не в прошлом, длительность ≤ 4 ч, не дальше 7 суток вперёд. Весь интервал должен попадать в рабочее время ресторана с учётом его часового пояса, перерывов, ночных смен и исключений (`422 INVALID_SLOT`). При недоступности расписания возвращается `503 RESTAURANT_UNAVAILABLE`. Изменение публикует `orders.state` с `revision+1`.
          */
         put: operations["setPickupSlot"];
         post?: never;
@@ -1055,6 +1055,15 @@ export interface operations {
                 };
             };
             422: components["responses"]["UnprocessableEntity"];
+            /** @description Расписание ресторана недоступно (`RESTAURANT_UNAVAILABLE`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listRestaurantOrders: {

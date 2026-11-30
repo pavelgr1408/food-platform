@@ -2,6 +2,60 @@ import { expect, test, type Page } from "@playwright/test";
 
 const R1 = "/r/11111111-1111-4111-8111-111111111111";
 
+test("адрес даёт предварительный результат, точка даёт точное расстояние", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Город или адрес").fill("Москва, МКАД, 65-й километр");
+  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  const approximate = page.getByText(/Поиск ведётся от центра города/);
+  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  await expect(approximate).toBeVisible();
+  await expect(restaurant).toContainText(/Около \d/);
+  await expect(restaurant).toContainText("Предварительно есть доставка");
+
+  await page.getByRole("button", { name: "укажите точку на карте" }).click();
+  await page.getByLabel("Широта").fill("55.7577");
+  await page.getByLabel("Долгота").fill("37.6137");
+  await page.getByLabel("Долгота").press("Enter");
+  await expect(restaurant.getByText("0 м", { exact: true })).toBeVisible();
+  await expect(restaurant.getByText("Есть доставка", { exact: true })).toBeVisible();
+  await expect(approximate).toHaveCount(0);
+});
+
+test("при сбое акций меню работает, повтор возвращает предложения", async ({ page }) => {
+  await page.goto("/");
+  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  await expect(restaurant).toBeVisible();
+  const setPromotionsUnavailable = (unavailable: boolean) => page.evaluate((value) => {
+    (window as unknown as { __mock: { db: { promotionsUnavailable: boolean } } }).__mock.db.promotionsUnavailable = value;
+  }, unavailable);
+  await setPromotionsUnavailable(true);
+  await restaurant.click();
+  const error = page.getByText("Не удалось загрузить акции.");
+  await expect(error).toBeVisible();
+  await page.getByRole("button", { name: "Добавить «Чикен-ролл»" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "в корзине" })).toBeVisible();
+
+  await setPromotionsUnavailable(false);
+  await page.getByRole("button", { name: "Повторить загрузку акций" }).click();
+  await expect(page.getByText("−100 ₽ на самовывоз", { exact: true })).toBeVisible();
+  await expect(error).toHaveCount(0);
+});
+
+test("пустой список акций не показывает ошибку", async ({ page }) => {
+  await page.goto("/");
+  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  await expect(restaurant).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { __mock: { db: { promotions: Map<string, unknown> } } }).__mock.db.promotions.clear();
+  });
+  const promotions = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/promotions" && response.ok());
+  await restaurant.click();
+  expect(await (await promotions).json()).toEqual([]);
+  await expect(page.getByRole("heading", { name: "Меню" })).toBeVisible();
+  await expect(page.getByText("Не удалось загрузить акции.")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Акции", exact: true })).toHaveCount(0);
+});
+
 async function inViewport(page: Page, selector: string) {
   await page.waitForTimeout(400); // конец анимации появления
   const box = await page.locator(selector).first().boundingBox();

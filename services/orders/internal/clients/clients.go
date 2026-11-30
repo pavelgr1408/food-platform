@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
 )
 
@@ -165,6 +167,7 @@ type RestaurantInfo struct {
 	Timezone        string
 	DeliveryEnabled bool
 	OpenNow         bool
+	Schedule        *restaurantschedule.Schedule
 	// S7: точка ресторана и радиус доставки (для проверки адреса клиента). HasLocation=false — координат нет.
 	Lat, Lon        float64
 	HasLocation     bool
@@ -205,7 +208,9 @@ func (c *Restaurant) Get(ctx context.Context, id string) (RestaurantInfo, error)
 			Lat float64 `json:"lat"`
 			Lon float64 `json:"lon"`
 		} `json:"location"`
-		DeliveryRadiusMeters int `json:"deliveryRadiusMeters"`
+		DeliveryRadiusMeters int                 `json:"deliveryRadiusMeters"`
+		WorkingHours         []workingHours      `json:"workingHours"`
+		ScheduleExceptions   []scheduleException `json:"scheduleExceptions"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
 		return RestaurantInfo{}, fmt.Errorf("%w: restaurant: decode: %v", ErrUnavailable, err)
@@ -214,5 +219,68 @@ func (c *Restaurant) Get(ctx context.Context, id string) (RestaurantInfo, error)
 	if r.Location != nil {
 		info.Lat, info.Lon, info.HasLocation = r.Location.Lat, r.Location.Lon, true
 	}
+	if r.WorkingHours != nil && r.Timezone != "" {
+		info.Schedule, err = parseSchedule(r.Timezone, r.WorkingHours, r.ScheduleExceptions)
+		if err != nil {
+			return RestaurantInfo{}, fmt.Errorf("%w: restaurant: invalid schedule: %v", ErrUnavailable, err)
+		}
+	}
 	return info, nil
+}
+
+type scheduleInterval struct {
+	OpensAt  string `json:"opensAt"`
+	ClosesAt string `json:"closesAt"`
+}
+
+func (i scheduleInterval) parse() (restaurantschedule.Interval, error) {
+	opens, err := restaurantschedule.ParseClock(i.OpensAt, false)
+	if err != nil {
+		return restaurantschedule.Interval{}, err
+	}
+	closes, err := restaurantschedule.ParseClock(i.ClosesAt, true)
+	return restaurantschedule.Interval{Opens: opens, Closes: closes}, err
+}
+
+type workingHours struct {
+	DayOfWeek int `json:"dayOfWeek"`
+	scheduleInterval
+}
+
+type scheduleException struct {
+	Date   string `json:"date"`
+	Closed bool   `json:"closed"`
+	scheduleInterval
+}
+
+func parseSchedule(timezone string, hours []workingHours, exceptions []scheduleException) (*restaurantschedule.Schedule, error) {
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		return nil, err
+	}
+	schedule := &restaurantschedule.Schedule{Location: location}
+	for _, h := range hours {
+		if h.DayOfWeek < 1 || h.DayOfWeek > 7 {
+			return nil, fmt.Errorf("invalid weekday %d", h.DayOfWeek)
+		}
+		interval, err := h.parse()
+		if err != nil {
+			return nil, err
+		}
+		schedule.Hours = append(schedule.Hours, restaurantschedule.WorkingHours{DayOfWeek: h.DayOfWeek, Interval: interval})
+	}
+	for _, e := range exceptions {
+		if _, err := time.Parse(time.DateOnly, e.Date); err != nil {
+			return nil, err
+		}
+		exception := restaurantschedule.Exception{Date: e.Date, Closed: e.Closed}
+		if !e.Closed {
+			exception.Interval, err = e.parse()
+			if err != nil {
+				return nil, err
+			}
+		}
+		schedule.Exceptions = append(schedule.Exceptions, exception)
+	}
+	return schedule, nil
 }

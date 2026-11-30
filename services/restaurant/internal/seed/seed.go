@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/pavelgr1408/food-platform/pkg/imageurl"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
 )
 
@@ -71,7 +72,7 @@ func Parse(data []byte) ([]domain.Restaurant, error) {
 			ID: f.ID, Name: f.Name, City: f.City, Address: f.Address, ImageURL: f.ImageURL,
 			Location: domain.Point{Lat: f.Lat, Lon: f.Lon}, Timezone: f.Timezone,
 			DeliveryEnabled: f.DeliveryEnabled, DeliveryRadiusM: f.DeliveryRadiusMeters, Active: f.Active,
-			Schedule: domain.Schedule{Location: loc},
+			Schedule: restaurantschedule.Schedule{Location: loc},
 		}
 		for _, h := range f.Hours {
 			iv, err := interval(h.OpensAt, h.ClosesAt)
@@ -82,14 +83,14 @@ func Parse(data []byte) ([]domain.Restaurant, error) {
 				if d < 1 || d > 7 {
 					return nil, fmt.Errorf("seed %q: day %d out of 1..7", f.Name, d)
 				}
-				r.Schedule.Hours = append(r.Schedule.Hours, domain.WorkingHours{DayOfWeek: d, Interval: iv})
+				r.Schedule.Hours = append(r.Schedule.Hours, restaurantschedule.WorkingHours{DayOfWeek: d, Interval: iv})
 			}
 		}
 		for _, e := range f.Exceptions {
 			if _, err := time.Parse("2006-01-02", e.Date); err != nil {
 				return nil, fmt.Errorf("seed %q: exception date %q: %w", f.Name, e.Date, err)
 			}
-			ex := domain.Exception{Date: e.Date, Closed: e.Closed, Note: e.Note}
+			ex := restaurantschedule.Exception{Date: e.Date, Closed: e.Closed, Note: e.Note}
 			if !e.Closed {
 				if ex.Interval, err = interval(e.OpensAt, e.ClosesAt); err != nil {
 					return nil, fmt.Errorf("seed %q: %w", f.Name, err)
@@ -102,17 +103,17 @@ func Parse(data []byte) ([]domain.Restaurant, error) {
 	return out, nil
 }
 
-func interval(opens, closes string) (domain.Interval, error) {
-	o, err := domain.ParseClock(opens, false)
+func interval(opens, closes string) (restaurantschedule.Interval, error) {
+	o, err := restaurantschedule.ParseClock(opens, false)
 	if err != nil {
-		return domain.Interval{}, err
+		return restaurantschedule.Interval{}, err
 	}
-	c, err := domain.ParseClock(closes, true)
+	c, err := restaurantschedule.ParseClock(closes, true)
 	if err != nil {
-		return domain.Interval{}, err
+		return restaurantschedule.Interval{}, err
 	}
 	if c == 0 || o == c {
-		return domain.Interval{}, fmt.Errorf("interval %s–%s is empty or invalid", opens, closes)
+		return restaurantschedule.Interval{}, fmt.Errorf("interval %s–%s is empty or invalid", opens, closes)
 	}
-	return domain.Interval{Opens: o, Closes: c}, nil
+	return restaurantschedule.Interval{Opens: o, Closes: c}, nil
 }

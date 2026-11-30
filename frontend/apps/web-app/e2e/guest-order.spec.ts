@@ -1,4 +1,35 @@
 import { expect, test } from "@playwright/test";
+import type { Order } from "@fp/api";
+
+test("самовывоз после no_courier появляется после подтверждения оплаты", async ({ page }) => {
+  const total = { amount: 24900, currency: "RUB" };
+  const at = new Date().toISOString();
+  const order: Order = {
+    id: "00000000-0000-4000-8000-0000000000cc", number: "R1-261130-0001",
+    restaurantId: "11111111-1111-4111-8111-111111111111", createdAt: at,
+    status: "ready", paymentStatus: "pending", paymentMethod: "courier_card",
+    fulfillment: { type: "delivery" }, delivery: { status: "failed", failReason: "no_courier", updatedAt: at },
+    items: [], subtotal: total, total, discountTotal: { ...total, amount: 0 },
+  };
+  await page.addInitScript((initialOrder) => {
+    localStorage.setItem("fp.mockdb", JSON.stringify({ orders: [[initialOrder.id, { order: initialOrder, owner: null, attempt: 0, polls: 0 }]] }));
+  }, order);
+  await page.goto(`/orders/${order.id}`);
+  const pickup = page.getByText(/готов к самовывозу/);
+  await expect(page.getByText(/оплатить этот заказ на кассе нельзя/)).toBeVisible();
+  await expect(pickup).toHaveCount(0);
+  await expect(page.getByText(/ссылку на оплату получит курьер/i)).toHaveCount(0);
+
+  const paymentStatus = (status: Order["paymentStatus"]) => page.evaluate(({ id, status }) => {
+    const { db } = (window as unknown as { __mock: { db: { orders: Map<string, { order: Order }> } } }).__mock;
+    db.orders.get(id)!.order.paymentStatus = status;
+  }, { id: order.id, status });
+  await paymentStatus("unknown");
+  await expect(page.getByText(/Дождитесь обновления статуса перед поездкой/)).toBeVisible({ timeout: 10_000 });
+  await expect(pickup).toHaveCount(0);
+  await paymentStatus("paid");
+  await expect(pickup).toBeVisible({ timeout: 10_000 });
+});
 
 // Сквозной сценарий гостя на мок-бэкенде: поиск → меню → корзина → самовывоз → онлайн-оплата → мок-шлюз → заказ принят.
 test("гость: от поиска до оплаченного заказа", async ({ page }) => {

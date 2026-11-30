@@ -119,7 +119,14 @@ export function Restaurant() {
         <Hours r={r} />
       </Surface>
 
-      {promos.data && promos.data.length > 0 ? <Promos list={promos.data} /> : null}
+      {promos.isError ? (
+        <Notice className="mb-5">
+          Не удалось загрузить акции.{" "}
+          <button type="button" className="inline-flex min-h-11 items-center font-semibold underline" onClick={() => void promos.refetch()} disabled={promos.isFetching}>
+            {promos.isFetching ? "Загружаем акции…" : "Повторить загрузку акций"}
+          </button>
+        </Notice>
+      ) : promos.data && promos.data.length > 0 ? <Promos list={promos.data} /> : null}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[length:var(--lt-fs-h2)]">Меню</h2>

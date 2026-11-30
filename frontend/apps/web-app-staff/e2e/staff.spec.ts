@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { Order } from "@fp/api";
 
 async function login(page: Page, phone: string) {
   await page.goto("/");
@@ -6,6 +7,45 @@ async function login(page: Page, phone: string) {
   await page.getByLabel("Пароль").fill("secret1");
   await page.getByRole("button", { name: "Войти" }).click();
 }
+
+test("кассир: выдача после no_courier только после подтверждения оплаты", async ({ page }) => {
+  const total = { amount: 24900, currency: "RUB" };
+  const at = new Date().toISOString();
+  const order: Order = {
+    id: "00000000-0000-4000-8000-0000000000cc", number: "R1-261130-0001",
+    restaurantId: "11111111-1111-4111-8111-111111111111", createdAt: at,
+    status: "ready", paymentStatus: "pending", paymentMethod: "courier_card",
+    fulfillment: { type: "delivery" }, delivery: { status: "failed", failReason: "no_courier", updatedAt: at },
+    items: [], subtotal: total, total, discountTotal: { ...total, amount: 0 },
+  };
+  await page.addInitScript((initialOrder) => {
+    localStorage.setItem("fp.mockdb", JSON.stringify({ orders: [[initialOrder.id, { order: initialOrder, owner: null, attempt: 0, polls: 0 }]] }));
+  }, order);
+  await login(page, "+79990000010");
+  await page.getByLabel("Номер заказа").fill(order.number);
+  await page.getByRole("button", { name: "Найти заказ" }).click();
+
+  const issue = page.getByRole("button", { name: "Выдать заказ" });
+  const offer = page.getByText(/Предложите клиенту забрать оплаченный заказ/);
+  await expect(issue).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Принять оплату/ })).toHaveCount(0);
+  await expect(page.getByText(/Касса не принимает оплату за этот заказ/)).toBeVisible();
+  await expect(offer).toHaveCount(0);
+
+  const paymentStatus = (status: Order["paymentStatus"]) => page.evaluate(({ id, status }) => {
+    const { db } = (window as unknown as { __mock: { db: { orders: Map<string, { order: Order }> } } }).__mock;
+    db.orders.get(id)!.order.paymentStatus = status;
+  }, { id: order.id, status });
+  await paymentStatus("unknown");
+  await expect(page.getByText(/Дождитесь сверки платежа перед выдачей/)).toBeVisible({ timeout: 10_000 });
+  await expect(issue).toBeDisabled();
+  await paymentStatus("paid");
+  await expect(offer).toBeVisible({ timeout: 10_000 });
+  await expect(issue).toBeEnabled();
+  await issue.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Выдать и закрыть" }).click();
+  await expect(page.getByText(`Заказ ${order.number} выдан и закрыт.`)).toBeVisible();
+});
 
 // Сквозной сценарий кассира на мок-бэкенде: вход → заказ по факсу → оплата на кассе → готов → выдача.
 test("кассир: факс → оплата на кассе → выдача", async ({ page }) => {

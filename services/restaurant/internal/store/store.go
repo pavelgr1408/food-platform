@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
 )
 
@@ -165,8 +166,8 @@ func (s *Store) loadSchedules(ctx context.Context, m map[string]*domain.Restaura
 			return err
 		}
 		r := m[id]
-		r.Schedule.Hours = append(r.Schedule.Hours, domain.WorkingHours{
-			DayOfWeek: int(dow), Interval: domain.Interval{Opens: int(o), Closes: int(c)}})
+		r.Schedule.Hours = append(r.Schedule.Hours, restaurantschedule.WorkingHours{
+			DayOfWeek: int(dow), Interval: restaurantschedule.Interval{Opens: int(o), Closes: int(c)}})
 	}
 	hr.Close()
 	if err := hr.Err(); err != nil {
@@ -192,11 +193,11 @@ func (s *Store) loadSchedules(ctx context.Context, m map[string]*domain.Restaura
 		if err := er.Scan(&id, &date, &o, &c, &note); err != nil {
 			return err
 		}
-		e := domain.Exception{Date: date, Note: note}
+		e := restaurantschedule.Exception{Date: date, Note: note}
 		if o == nil {
 			e.Closed = true
 		} else {
-			e.Interval = domain.Interval{Opens: int(*o), Closes: int(*c)}
+			e.Interval = restaurantschedule.Interval{Opens: int(*o), Closes: int(*c)}
 		}
 		r := m[id]
 		r.Schedule.Exceptions = append(r.Schedule.Exceptions, e)

@@ -364,6 +364,8 @@ sequenceDiagram
 
 Метрики: `loyalty_promotion_actions_total{action,result}` (`result ∈ ok|conflict|forbidden|invalid|error`), `loyalty_authz_total{result ∈ allowed|denied|unavailable}`. **Алерты-кандидаты:** рост `authz{unavailable}`, рост `actions{error}`.
 
+Отказ в изменении акции по её охвату записывается в существующий JSON-журнал как `promotion mutation denied`. Запись содержит операцию, причину, охват, `request_id`, UUID субъекта и UUID ресторана при наличии. Запись используется для аудита отклонённых действий. История версий и outbox фиксируют успешные изменения.
+
 ### Известные ограничения и находки
 
 1. **Нет автоматического завершения по сроку.** После `endsAt` акция остаётся в статусе `active`, событие `completed` не публикуется. Корректность держится на том, что `ListCurrent` и `orders` проверяют `validTo`. Следствия: в `promotions_active_idx` копятся просроченные строки, а `ListActive` при проверке конфликтов отсекает их только условием `ends_at > now`; в реплике orders акция остаётся `active` с прошедшим `validTo`.

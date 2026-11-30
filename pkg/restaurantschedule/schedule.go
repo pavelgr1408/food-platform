@@ -1,5 +1,5 @@
-// Package domain — модель ресторана и чистая логика расписания/геометрии (без I/O).
-package domain
+// Package restaurantschedule рассчитывает время работы по локальным часам ресторана.
+package restaurantschedule
 
 import (
 	"fmt"
@@ -45,7 +45,7 @@ type Schedule struct {
 }
 
 // intervalsFor возвращает интервалы, начинающиеся в календарный день d (локальная дата).
-func (s Schedule) intervalsFor(d time.Time) []Interval {
+func (s Schedule) intervalsFor(d time.Time) ([]Interval, bool) {
 	date := d.Format("2006-01-02")
 	var exc []Interval
 	has := false
@@ -59,7 +59,7 @@ func (s Schedule) intervalsFor(d time.Time) []Interval {
 		}
 	}
 	if has {
-		return exc
+		return exc, true
 	}
 	dow := isoWeekday(d)
 	var out []Interval
@@ -68,7 +68,7 @@ func (s Schedule) intervalsFor(d time.Time) []Interval {
 			out = append(out, h.Interval)
 		}
 	}
-	return out
+	return out, false
 }
 
 // IsOpen — открыт ли ресторан в момент now. Учитывает часовой пояс, исключения по датам
@@ -81,7 +81,8 @@ func (s Schedule) IsOpen(now time.Time) bool {
 	t := now.In(loc)
 	min := t.Hour()*60 + t.Minute()
 
-	for _, iv := range s.intervalsFor(t) {
+	today, exception := s.intervalsFor(t)
+	for _, iv := range today {
 		if iv.overnight() {
 			if min >= iv.Opens {
 				return true
@@ -90,14 +91,32 @@ func (s Schedule) IsOpen(now time.Time) bool {
 			return true
 		}
 	}
+	if exception {
+		return false // исключение заменяет режим всей даты, включая ночной хвост
+	}
 	// Хвост вчерашних ночных интервалов (по режиму вчерашнего дня, включая его исключения).
-	y := t.AddDate(0, 0, -1)
-	for _, iv := range s.intervalsFor(y) {
+	yesterday, _ := s.intervalsFor(t.AddDate(0, 0, -1))
+	for _, iv := range yesterday {
 		if iv.overnight() && min < iv.Closes {
 			return true
 		}
 	}
 	return false
+}
+
+// Covers проверяет весь интервал [from, to), включая перерывы и календарные исключения.
+// Режим задан с точностью до минуты. Идём по абсолютному времени, чтобы учесть
+// обе части повторённого часа при переводе часов.
+func (s Schedule) Covers(from, to time.Time) bool {
+	if !from.Before(to) {
+		return false
+	}
+	for at := from; at.Before(to); at = at.Truncate(time.Minute).Add(time.Minute) {
+		if !s.IsOpen(at) {
+			return false
+		}
+	}
+	return true
 }
 
 func isoWeekday(t time.Time) int {

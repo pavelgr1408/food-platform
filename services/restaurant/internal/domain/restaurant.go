@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
+
 // Restaurant — ресторан сети.
 type Restaurant struct {
 	ID               string
@@ -12,7 +14,7 @@ type Restaurant struct {
 	DeliveryEnabled  bool
 	DeliveryRadiusM  int
 	Active           bool
-	Schedule         Schedule
+	Schedule         restaurantschedule.Schedule
 	DistanceM        *int // заполняется при поиске с центром
 	DeliveryInRadius bool // центр попадает в зону доставки (при поиске с центром)
 }

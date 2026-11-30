@@ -8,6 +8,7 @@ import (
 
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil/pgtest"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/seed"
 	"github.com/pavelgr1408/food-platform/services/restaurant/migrations"
@@ -165,7 +166,7 @@ func TestAntimeridianCandidates(t *testing.T) {
 	s := newStore(t)
 	mk := func(id string, lat, lon float64) domain.Restaurant {
 		return domain.Restaurant{ID: id, Name: id, Location: domain.Point{Lat: lat, Lon: lon}, Timezone: "UTC", Active: true,
-			Schedule: domain.Schedule{Hours: []domain.WorkingHours{{DayOfWeek: 1, Interval: domain.Interval{Opens: 60, Closes: 120}}}}}
+			Schedule: restaurantschedule.Schedule{Hours: []restaurantschedule.WorkingHours{{DayOfWeek: 1, Interval: restaurantschedule.Interval{Opens: 60, Closes: 120}}}}}
 	}
 	east := mk("b1000000-0000-4000-8000-000000000001", 64.7, 179.9)
 	west := mk("b1000000-0000-4000-8000-000000000002", 64.7, -179.9)

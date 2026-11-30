@@ -106,7 +106,7 @@ export function OrderPage() {
             {eta.data && eta.data.readyAt && o.status !== "ready" ? (
               <p className="mt-3 text-sm text-muted">Будет готов к <strong>{fmtTime(eta.data.readyAt, tz)}</strong>{eta.data.estimateMinutes !== undefined ? ` · ${eta.data.approximate ? "около " : ""}${eta.data.estimateMinutes} мин` : ""}</p>
             ) : null}
-            {o.delivery ? <DeliveryLine d={o.delivery} tz={tz} /> : null}
+            {o.delivery ? <DeliveryLine d={o.delivery} status={o.status} paymentStatus={o.paymentStatus} tz={tz} /> : null}
           </Surface>
         ) : null}
 
@@ -183,13 +183,19 @@ function RefundNotice({ status }: { status: NonNullable<StaffOrder["refundStatus
   return <Notice>Возврат не прошёл. Обработайте вручную: обратитесь в поддержку и назовите номер заказа.</Notice>;
 }
 
-function DeliveryLine({ d, tz }: { d: NonNullable<StaffOrder["delivery"]>; tz?: string }) {
+function DeliveryLine({ d, status, paymentStatus, tz }: {
+  d: NonNullable<StaffOrder["delivery"]>;
+  status: StaffOrder["status"];
+  paymentStatus: StaffOrder["paymentStatus"];
+  tz?: string;
+}) {
   const L: Record<string, string> = { searching: "ищем курьера", assigned: "курьер назначен", picked_up: "курьер забрал заказ", en_route: "курьер в пути", delivered: "доставлено", failed: "доставка не состоялась" };
   const noCourier = d.status === "failed" && d.failReason === "no_courier";
   return (
     <p className="mt-2 text-sm text-muted">
       Доставка: {L[d.status] ?? d.status}{d.etaAt && d.status !== "delivered" && d.status !== "failed" ? ` · к ${fmtTime(d.etaAt, tz)}` : ""}
-      {noCourier ? " — курьера нет. Предложите клиенту забрать заказ в ресторане: выдать можно после оплаты." : ""}
+      {noCourier ? " — курьер не найден." : ""}
+      {noCourier && paymentStatus === "paid" && status === "ready" ? " Предложите клиенту забрать оплаченный заказ в ресторане." : ""}
     </p>
   );
 }
@@ -295,7 +301,7 @@ function IssueDialog({ o, onClose, onDone, onPay }: { o: StaffOrder; onClose: ()
       {err ? (
         <Notice className="mt-4">
           {errorText(err)}
-          {err.code === "ORDER_NOT_PAID" ? <> <button className="font-bold underline" onClick={onPay}>Принять оплату</button></> : null}
+          {err.code === "ORDER_NOT_PAID" && o.paymentMethod === "pos" ? <> <button className="font-bold underline" onClick={onPay}>Принять оплату</button></> : null}
         </Notice>
       ) : null}
     </Modal>

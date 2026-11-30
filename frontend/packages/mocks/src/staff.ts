@@ -84,7 +84,9 @@ export function createStaffHandlers(db: MockDb, ctx: Ctx): HttpHandler[] {
     settle(m);
     const o = m.order;
     if (o.status === "closed") return HttpResponse.json(o); // повтор — 200 без эффекта
-    if (o.fulfillment.type !== "pickup") return problem(422, "NOT_PICKUP_ORDER", "Заказ с доставкой выдаёт курьер");
+    if (o.fulfillment.type !== "pickup" && !(o.delivery?.status === "failed" && o.delivery.failReason === "no_courier")) {
+      return problem(422, "NOT_PICKUP_ORDER", "Заказ с доставкой выдаёт курьер");
+    }
     if (o.status !== "ready") return problem(409, "ORDER_STATE_CONFLICT", "Заказ не готов к выдаче");
     if (o.paymentStatus !== "paid") return problem(409, "ORDER_NOT_PAID", "Оплата не принята");
     o.status = "closed";

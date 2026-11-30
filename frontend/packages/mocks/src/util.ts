@@ -24,7 +24,7 @@ export function advanceOrder(db: MockDb, m: MockOrder) {
   if (db.advanceEvery <= 0 || o.status === "pending_payment" || o.status === "cancelled") return;
   m.polls++;
   if (m.polls % db.advanceEvery !== 0) return;
-  const chain = o.fulfillment.type === "delivery" ? DELIVERY : PICKUP;
+  const chain = o.fulfillment.type === "delivery" && o.delivery?.status !== "failed" ? DELIVERY : PICKUP;
   const i = chain.indexOf(o.status);
   if (i >= 0 && i < chain.length - 1) o.status = chain[i + 1]!;
 }
