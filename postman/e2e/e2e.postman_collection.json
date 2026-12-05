@@ -3000,6 +3000,509 @@
       ]
     },
     {
+      "name": "11. S7: нет курьера — самовывоз с оплатой на кассе",
+      "item": [
+        {
+          "name": "h: mock курьера — следующая заявка без назначения",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{courierUrl}}/_admin/courier/next?outcome=nocourier"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('сброс выполнен', () => pm.expect(pm.response.code).to.be.within(200, 204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: createCart (гость)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ordersUrl}}/carts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"restaurantId\": \"{{restaurantId}}\",\n  \"guest\": true,\n  \"contact\": {\n    \"name\": \"Иван\",\n    \"phone\": \"+7 (999) 123-45-67\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('hCart', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: updateCartItems",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ordersUrl}}/carts/{{hCart}}/items",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"menuItemId\": \"{{burgerId}}\",\n      \"quantity\": 1\n    },\n    {\n      \"menuItemId\": \"{{colaId}}\",\n      \"quantity\": 1\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: setCartFulfillment — доставка в зоне",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ordersUrl}}/carts/{{hCart}}/fulfillment",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"delivery\",\n  \"address\": {\n    \"raw\": \"Санкт-Петербург, Невский пр., 30\",\n    \"location\": {\n      \"lat\": 59.94,\n      \"lon\": 30.33\n    }\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('адрес с координатами сохранён', () => pm.expect(pm.response.json().fulfillment.address.location.lat).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: createOrder (courier_card)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{hKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ordersUrl}}/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cartId\": \"{{hCart}}\",\n  \"paymentMethod\": \"courier_card\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('hKey', 'newman-' + Date.now() + '-' + Math.random().toString(36).slice(2));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const o = pm.response.json(); pm.collectionVariables.set('hOrder', o.id);",
+                  "pm.test('сумма — целые копейки', () => { pm.expect(Number.isInteger(o.total.amount)).to.be.true; pm.expect(o.total.amount).to.eql(47800); });",
+                  "pm.test('доставка', () => pm.expect(o.fulfillment.type).to.eql('delivery'));",
+                  "pm.test('оплата курьеру: заказ принят сразу (ADR-10)', () => { pm.expect(o.status).to.eql('accepted'); pm.expect(o.paymentStatus).to.eql('pending'); });",
+                  "pm.collectionVariables.set('hNumber', o.number); pm.collectionVariables.set('hTotal', JSON.stringify(o.total));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: mock курьера получил платёжную ссылку (orders.payments.link)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{courierUrl}}/_inspect/courier"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cv = pm.collectionVariables;",
+                  "const k = 'poll_h_link'; const n = Number(cv.get(k) || 0);",
+                  "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+                  "const code = pm.response.code;",
+                  "const done = ((j.deliveries || []).some(d => d.orderId === pm.collectionVariables.get('hOrder') && !!d.paymentUrl));",
+                  "if (!done && n < 60) { cv.set(k, n + 1); setTimeout(() => {}, 500); (pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest : postman.setNextRequest)(pm.info.requestName); }",
+                  "else { cv.unset(k); pm.test(\"ссылка на оплату передана курьерской системе\", () => pm.expect(done, 'не дождались: ' + pm.response.text()).to.be.true); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: mock курьера — id заявки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{courierUrl}}/_inspect/courier"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().deliveries.find(x => x.orderId === pm.collectionVariables.get('hOrder'));",
+                  "pm.expect(d, 'заявка не найдена').to.exist; pm.collectionVariables.set('hCourierJob', d.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: mock курьера — «курьера не нашлось»",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{courierUrl}}/_admin/courier/advance?id={{hCourierJob}}&status=failed"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('сброс выполнен', () => pm.expect(pm.response.code).to.be.within(200, 204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: заказ готов, курьер не найден, оплаты нет",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ordersUrl}}/orders/{{hOrder}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cv = pm.collectionVariables;",
+                  "const key = 'poll_h_no_courier'; const n = Number(cv.get(key) || 0);",
+                  "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+                  "const done = pm.response.code === 200 && (j.status === 'ready' && j.delivery?.failReason === 'no_courier' && j.paymentStatus === 'pending');",
+                  "if (!done && n < 60) { cv.set(key, n + 1); setTimeout(() => {}, 500); pm.execution.setNextRequest(pm.info.requestName); }",
+                  "else { cv.unset(key); pm.test(pm.info.requestName, () => pm.expect(done, pm.response.text()).to.be.true); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: клиент меняет доставку на самовывоз",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ordersUrl}}/orders/{{hOrder}}/fulfillment",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"pickup\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('самовывоз и оплата на кассе', () => {",
+                  "  pm.response.to.have.status(200); const o = pm.response.json();",
+                  "  pm.expect(o.id).to.eql(pm.collectionVariables.get('hOrder')); pm.expect(o.number).to.eql(pm.collectionVariables.get('hNumber'));",
+                  "  pm.expect(o.total).to.deep.eql(JSON.parse(pm.collectionVariables.get('hTotal')));",
+                  "  pm.expect(o.fulfillment).to.deep.eql({ type: 'pickup' }); pm.expect(o.paymentMethod).to.eql('pos');",
+                  "  pm.expect(o.status).to.eql('ready'); pm.expect(o).not.to.have.property('delivery');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: повтор выбора возвращает тот же заказ",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ordersUrl}}/orders/{{hOrder}}/fulfillment",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"pickup\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('самовывоз и оплата на кассе', () => {",
+                  "  pm.response.to.have.status(200); const o = pm.response.json();",
+                  "  pm.expect(o.id).to.eql(pm.collectionVariables.get('hOrder')); pm.expect(o.number).to.eql(pm.collectionVariables.get('hNumber'));",
+                  "  pm.expect(o.total).to.deep.eql(JSON.parse(pm.collectionVariables.get('hTotal')));",
+                  "  pm.expect(o.fulfillment).to.deep.eql({ type: 'pickup' }); pm.expect(o.paymentMethod).to.eql('pos');",
+                  "  pm.expect(o.status).to.eql('ready'); pm.expect(o).not.to.have.property('delivery');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: курьерский платёж закрыт",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mockUrl}}/_inspect/payments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cv = pm.collectionVariables;",
+                  "const key = 'poll_h_cancelled_payment'; const n = Number(cv.get(key) || 0);",
+                  "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+                  "const done = pm.response.code === 200 && ((j.operations || []).filter(op => op.orderId === cv.get('hOrder')).length === 1 && j.operations.some(op => op.orderId === cv.get('hOrder') && op.status === 'declined'));",
+                  "if (!done && n < 60) { cv.set(key, n + 1); setTimeout(() => {}, 500); pm.execution.setNextRequest(pm.info.requestName); }",
+                  "else { cv.unset(key); pm.test(pm.info.requestName, () => pm.expect(done, pm.response.text()).to.be.true); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: касса может принять оплату после сверки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ordersUrl}}/orders/{{hOrder}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cv = pm.collectionVariables;",
+                  "const key = 'poll_h_reconciled_order'; const n = Number(cv.get(key) || 0);",
+                  "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+                  "const done = pm.response.code === 200 && (j.paymentStatus === 'declined' && !j.paymentConfirmationPending);",
+                  "if (!done && n < 60) { cv.set(key, n + 1); setTimeout(() => {}, 500); pm.execution.setNextRequest(pm.info.requestName); }",
+                  "else { cv.unset(key); pm.test(pm.info.requestName, () => pm.expect(done, pm.response.text()).to.be.true); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: сотрудник принимает оплату на кассе",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "e2e-staff"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "STAFF"
+              },
+              {
+                "key": "X-Restaurant-Ids",
+                "value": "{{restaurantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{hKey}}-pos"
+              }
+            ],
+            "url": "{{paymentUrl}}/orders/{{hOrder}}/payments/pos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tender\": \"card\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// через gateway (jwks) токен сотрудника задаёт раннер (staffToken); напрямую (dev) личность берётся из X-User-*",
+                  "const t = pm.collectionVariables.get('staffToken') || pm.environment.get('staffToken');",
+                  "if (t) { ['X-User-Id', 'X-User-Roles', 'X-Restaurant-Ids'].forEach(h => pm.request.headers.remove(h)); pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + t }); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('отдельная кассовая попытка', () => { const p = pm.response.json(); pm.expect(p.method).to.eql('pos'); pm.expect(p.attempt).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: подтверждение оплаты кассой дошло до заказа",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ordersUrl}}/orders/{{hOrder}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cv = pm.collectionVariables;",
+                  "const key = 'poll_h_pos'; const n = Number(cv.get(key) || 0);",
+                  "let j = {}; try { j = pm.response.json(); } catch (e) {}",
+                  "const done = pm.response.code === 200 && (j.paymentStatus === 'paid' && !j.paymentConfirmationPending);",
+                  "if (!done && n < 60) { cv.set(key, n + 1); setTimeout(() => {}, 500); pm.execution.setNextRequest(pm.info.requestName); }",
+                  "else { cv.unset(key); pm.test(pm.info.requestName, () => pm.expect(done, pm.response.text()).to.be.true); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: markOrderIssued — сотрудник выдаёт заказ клиенту (самовывоз после E2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "e2e-staff"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "STAFF"
+              },
+              {
+                "key": "X-Restaurant-Ids",
+                "value": "{{restaurantId}}"
+              }
+            ],
+            "url": "{{ordersUrl}}/orders/{{hOrder}}/issuance"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// через gateway (jwks) токен сотрудника задаёт раннер (staffToken); напрямую (dev) личность берётся из X-User-*",
+                  "const t = pm.collectionVariables.get('staffToken') || pm.environment.get('staffToken');",
+                  "if (t) { ['X-User-Id', 'X-User-Roles', 'X-Restaurant-Ids'].forEach(h => pm.request.headers.remove(h)); pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + t }); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "h: заказ выдан и закрыт",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ordersUrl}}/orders/{{hOrder}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('выдан оплаченный заказ самовывоза', () => { const o = pm.response.json(); pm.expect(o.status).to.eql('closed'); pm.expect(o.statusReason).to.eql('issued'); pm.expect(o.paymentStatus).to.eql('paid'); pm.expect(o.fulfillment.type).to.eql('pickup'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "12. S8: акция → скидка в корзине и заказе (loyalty → Kafka → orders)",
       "description": "Требует loyalty и Kafka в срезе. Без Kafka шаги ожидания реплики исчерпают 40 попыток и упадут.",
       "item": [

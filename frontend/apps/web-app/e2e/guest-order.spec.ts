@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { Order } from "@fp/api";
 
-test("самовывоз после no_courier появляется после подтверждения оплаты", async ({ page }) => {
+async function seedUnpaidDelivery(page: Page) {
   const total = { amount: 24900, currency: "RUB" };
   const at = new Date().toISOString();
   const order: Order = {
@@ -12,11 +12,18 @@ test("самовывоз после no_courier появляется после �
     items: [], subtotal: total, total, discountTotal: { ...total, amount: 0 },
   };
   await page.addInitScript((initialOrder) => {
-    localStorage.setItem("fp.mockdb", JSON.stringify({ orders: [[initialOrder.id, { order: initialOrder, owner: null, attempt: 0, polls: 0 }]] }));
+    if (!localStorage.getItem("fp.mockdb")) {
+      localStorage.setItem("fp.mockdb", JSON.stringify({ orders: [[initialOrder.id, { order: initialOrder, owner: null, attempt: 0, polls: 0 }]] }));
+    }
   }, order);
   await page.goto(`/orders/${order.id}`);
+  return order;
+}
+
+test("оплаченный заказ после no_courier можно забрать в ресторане", async ({ page }) => {
+  const order = await seedUnpaidDelivery(page);
   const pickup = page.getByText(/готов к самовывозу/);
-  await expect(page.getByText(/оплатить этот заказ на кассе нельзя/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Выбрать самовывоз" })).toBeVisible();
   await expect(page.getByText("Можно забирать.")).toHaveCount(0);
   await expect(pickup).toHaveCount(0);
   await expect(page.getByText(/ссылку на оплату получит курьер/i)).toHaveCount(0);
@@ -38,6 +45,17 @@ test("самовывоз после no_courier появляется после �
   }, order.id);
   await expect(page.locator('[aria-current="step"]')).toHaveText(/Выдан/, { timeout: 10_000 });
   await expect(page.getByRole("heading", { name: "Доставка", exact: true })).toHaveCount(0);
+});
+
+test("гость выбирает самовывоз для неоплаченного заказа после no_courier", async ({ page }) => {
+  const order = await seedUnpaidDelivery(page);
+  await expect(page.getByText(/Курьер не найден/)).toBeVisible();
+  await page.getByRole("button", { name: "Выбрать самовывоз" }).click();
+  await expect(page.getByRole("heading", { name: "Оплата на кассе" })).toBeVisible();
+  await expect(page.getByTestId("pos-number")).toHaveText(order.number);
+  await expect(page.getByRole("heading", { name: "Доставка", exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("pos-number")).toHaveText(order.number);
 });
 
 // Сквозной сценарий гостя на мок-бэкенде: поиск → меню → корзина → самовывоз → онлайн-оплата → мок-шлюз → заказ принят.

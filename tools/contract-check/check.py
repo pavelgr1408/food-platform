@@ -184,6 +184,8 @@ def orders(r, m, o):
     check(S, "GET", o, f"/orders/{oid}", 200, label="getOrder")
     check(S, "GET", o, "/orders/a1000000-0000-4000-8000-0000000000ff", 404, label="getOrder: 404")
     check(S, "GET", o, f"/orders/{oid}/eta", 200, label="getOrderEta")
+    check(S, "PUT", o, f"/orders/{oid}/fulfillment", 409, {"type": "pickup"}, label="setOrderFulfillment: требуется failed/no_courier")
+    check(S, "PUT", o, f"/orders/{oid}/fulfillment", 400, {"type": "delivery"}, label="setOrderFulfillment: допускается только pickup")
     t = time.gmtime(time.time() + 7200)
     frm = time.strftime("%Y-%m-%dT%H:%M:%SZ", t)
     to = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 9000))
@@ -203,6 +205,7 @@ def orders(r, m, o):
     check(S, "GET", o, f"/carts/{ac['id']}", 404, label="getCart: чужая корзина → 404")
     ao = check(S, "POST", o, "/orders", 201, {"cartId": ac["id"], "paymentMethod": "pos"}, headers={**alice, "Idempotency-Key": "ac-" + run}, label="createOrder: пользователь, pos → accepted")
     check(S, "GET", o, f"/orders/{ao['id']}", 404, label="getOrder: чужой заказ → 404")
+    check(S, "PUT", o, f"/orders/{ao['id']}/fulfillment", 404, {"type": "pickup"}, label="setOrderFulfillment: чужой заказ → 404")
     # история заказов (долг №80): страница OrderPage валидируется по схеме, ошибки — Problem
     check(S, "GET", o, "/orders", 401, label="listOrders: гость → 401")
     check(S, "GET", o, "/orders", 200, headers=alice, label="listOrders: свои заказы")

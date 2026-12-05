@@ -68,7 +68,7 @@ export function OrderPage() {
   const cancel = cancelVerdict(o);
   const takePay = canTakePosPayment(o);
   const paymentId = localPayments.get(o.id);
-  const waitingPayment = o.paymentStatus === "unknown"; // pending на кассе — это «ещё не оплачено», а не ожидание
+  const waitingPayment = o.paymentConfirmationPending || o.paymentStatus === "unknown" || o.paymentStatus === "authorized";
   const steps = stepsFor(o.fulfillment.type, o.paymentMethod === "online_card");
   const cur = steps.indexOf(o.status);
   const slot = o.pickupSlot;
@@ -259,7 +259,7 @@ function PayDialog({ o, onClose, onDone }: { o: StaffOrder; onClose: () => void;
   return (
     <Modal title="Принять оплату" onClose={onClose}
       footer={<div className="flex flex-wrap gap-2">
-        <Button variant="accent" cta className="flex-1" disabled={pay.isPending} onClick={() => { if (busy.current) return; busy.current = true; pay.mutate(); }}>
+        <Button variant="accent" cta className="flex-1" disabled={pay.isPending || o.paymentConfirmationPending || o.paymentStatus === "paid"} onClick={() => { if (busy.current) return; busy.current = true; pay.mutate(); }}>
           {pay.isPending ? "Отправляем на терминал…" : `Принять ${formatMoney(o.total.amount, o.total.currency)}`}
         </Button>
         <Button variant="outline" onClick={onClose}>Отмена</Button>

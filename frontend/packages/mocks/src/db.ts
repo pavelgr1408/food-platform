@@ -54,6 +54,7 @@ export interface MockOrder {
   contact?: { name?: string; phone?: string; email?: string }; createdBy?: string;
   /** Касса: когда «терминал подтвердит» оплату и каким способом; итог читается лениво (вебхук кассы в реальной системе). */
   pos?: { tender: "card" | "cash"; settleAt: number; outcome: "paid" | "unknown"; paidAt?: string };
+  pickupFallback?: { delivery: NonNullable<Order["delivery"]>; settleAt?: number };
   refund?: { requestedAt: string; refundedAt?: string };
 }
 

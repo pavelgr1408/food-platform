@@ -143,6 +143,8 @@ type orderDTO struct {
 	Total         money          `json:"total"`
 	Delivery      *deliveryDTO   `json:"delivery,omitempty"`
 	CreatedAt     time.Time      `json:"createdAt"`
+
+	PaymentConfirmationPending bool `json:"paymentConfirmationPending,omitempty"`
 }
 
 // deliveryDTO — OrderDelivery из orders.yaml: снимок доставки.
@@ -249,6 +251,9 @@ func toOrder(o domain.Order) orderDTO {
 		if dl.Status != domain.DeliveryDelivered && dl.Status != domain.DeliveryFailed {
 			d.Delivery.EtaAt = dl.EtaAt
 		}
+	}
+	if o.Fulfillment == domain.FulfillmentPickup && o.Delivery != nil && o.Delivery.Hint() == "pickup" && o.PaymentUpdatedAt != nil {
+		d.PaymentConfirmationPending = o.PaymentStatus == domain.PaymentPending || o.PaymentStatus == domain.PaymentUnknown
 	}
 	return d
 }

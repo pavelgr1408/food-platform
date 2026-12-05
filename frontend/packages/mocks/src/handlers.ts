@@ -292,6 +292,23 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       const at = new Date(Date.now() + mins * 60_000).toISOString();
       return HttpResponse.json({ approximate: true, estimateMinutes: o.fulfillment.type === "delivery" && mins > 0 ? mins + 15 : mins, readyAt: at, ...(o.fulfillment.type === "delivery" ? { deliveryAt: new Date(Date.now() + (mins + 15) * 60_000).toISOString() } : {}) });
     }),
+    http.put(`${API}/orders/:id/fulfillment`, async ({ params, request }) => {
+      const body = await request.json().catch(() => null) as { type?: string } | null;
+      if (body?.type !== "pickup") return problem(400, "INVALID_PARAMETER", "Выберите самовывоз");
+      const m = db.orders.get(params.id as string);
+      if (!m || (m.owner && m.owner !== principal(request)?.id)) return problem(404, "ORDER_NOT_FOUND", "Заказ не найден");
+      settle(m);
+      if (m.pickupFallback) return HttpResponse.json(m.order);
+      const o = m.order;
+      if (o.fulfillment.type !== "delivery" || o.paymentMethod !== "courier_card" || o.paymentStatus === "paid"
+        || !["accepted", "cooking", "ready"].includes(o.status) || o.delivery?.status !== "failed" || o.delivery.failReason !== "no_courier") {
+        return problem(409, "ORDER_STATE_CONFLICT", "Способ получения сейчас изменить нельзя");
+      }
+      const confirmationPending = o.paymentStatus !== "declined";
+      m.pickupFallback = { delivery: o.delivery, ...(confirmationPending ? { settleAt: now() + db.posDelayMs } : {}) };
+      m.order = { ...o, fulfillment: { type: "pickup" }, paymentMethod: "pos", delivery: undefined, paymentConfirmationPending: confirmationPending || undefined };
+      return HttpResponse.json(m.order);
+    }),
     http.put(`${API}/orders/:id/pickup-slot`, async ({ params, request }) => {
       const m = db.orders.get(params.id as string);
       if (!m) return problem(404, "ORDER_NOT_FOUND", "Заказ не найден");
@@ -346,6 +363,7 @@ export function createHandlers(db: MockDb): HttpHandler[] {
     /* ---------------- delivery ---------------- */
     http.get(`${API}/orders/:id/delivery`, ({ params }) => {
       const m = db.orders.get(params.id as string);
+      if (m?.pickupFallback) return HttpResponse.json({ orderId: m.order.id, ...m.pickupFallback.delivery, hint: "pickup", payOnDelivery: true });
       if (!m || m.order.fulfillment.type !== "delivery" || m.order.status === "pending_payment") return problem(404, "DELIVERY_NOT_FOUND", "Доставка ещё не создана", {}, { "Retry-After": "1" });
       const s = m.order.status;
       const status = m.order.delivery?.status ?? (s === "delivered" || s === "closed" ? "delivered" : s === "on_delivery" ? "en_route" : s === "ready" ? "assigned" : "searching");

@@ -68,21 +68,25 @@ func (s *Service) reconcile(ctx context.Context, p domain.Payment) string {
 		}
 		return "unknown"
 	}
-	if st.Status == gateway.StatePaid && (st.Amount != p.Amount || (st.Currency != "" && st.Currency != p.Currency)) {
-		s.m.AmountMismatch.Inc()
-		s.log.ErrorContext(ctx, "gateway reports a different amount: not applied", "payment_id", p.ID,
-			"expected", p.Amount, "got", st.Amount)
-		return "error"
-	}
 	switch st.Status {
 	case gateway.StatePaid:
-		return s.settleFiscal(ctx, p, domain.StatusPaid, "", st.Ref, st.Fiscal)
+		return s.settleCaptured(ctx, p, st)
 	case gateway.StateDeclined:
 		return s.settle(ctx, p, domain.StatusDeclined, nonEmpty(st.Reason, "declined"), st.Ref)
 	}
 	// у шлюза всё ещё pending
 	if cancelled, err := s.orderCancelled(ctx, p.OrderID); err == nil && cancelled {
 		return s.expire(ctx, p, "order_cancelled") // заказ отменён: незавершённую операцию отменяем у шлюза
+	}
+	if p.Method == domain.MethodCourierCard {
+		o, err := s.st.GetOrder(ctx, s.pool, p.OrderID, false)
+		if err != nil {
+			s.log.ErrorContext(ctx, "reconcile: cannot load payment method", "payment_id", p.ID, "error", err)
+			return "error"
+		}
+		if o.Method != p.Method {
+			return s.expire(ctx, p, "fulfillment_changed")
+		}
 	}
 	if p.Status == domain.StatusUnknown {
 		return s.settle(ctx, p, domain.StatusPending, "", "")
@@ -107,6 +111,10 @@ func (s *Service) reconcileInit(ctx context.Context, p domain.Payment) string {
 		if err := s.storeOperation(ctx, p, res); err != nil {
 			s.log.ErrorContext(ctx, "cannot store gateway operation", "payment_id", p.ID, "error", err)
 			return "error"
+		}
+		if p.Method == domain.MethodCourierCard && o.Method != p.Method {
+			p.GatewayRef = res.Ref
+			return s.expire(ctx, p, "fulfillment_changed")
 		}
 		if p.Status == domain.StatusUnknown {
 			return s.settle(ctx, p, domain.StatusPending, "", res.Ref)
@@ -135,10 +143,19 @@ func (s *Service) expiry(p domain.Payment) time.Duration {
 // orders.payments.link — ссылку, которую delivery-service передаст курьерской системе (UC-PAY-03).
 func (s *Service) storeOperation(ctx context.Context, p domain.Payment, res gateway.Created) error {
 	err := pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		publishLink := false
+		if p.Method == domain.MethodCourierCard {
+			// Блокировка синхронизирует публикацию ссылки с обновлением способа оплаты.
+			o, err := s.st.GetOrder(ctx, tx, p.OrderID, true)
+			if err != nil {
+				return err
+			}
+			publishLink = o.Method == p.Method
+		}
 		if err := s.st.SetGatewayOperation(ctx, tx, p.ID, res.Ref, res.URL, s.now()); err != nil {
 			return err
 		}
-		if p.Method != domain.MethodCourierCard {
+		if !publishLink {
 			return nil
 		}
 		p.PaymentURL = res.URL
@@ -166,11 +183,21 @@ func (s *Service) expire(ctx context.Context, p domain.Payment, reason string) s
 	}
 	switch st.Status {
 	case gateway.StatePaid:
-		return s.settleFiscal(ctx, p, domain.StatusPaid, "", st.Ref, st.Fiscal)
+		return s.settleCaptured(ctx, p, st)
 	case gateway.StateDeclined:
 		return s.settle(ctx, p, domain.StatusDeclined, reason, st.Ref)
 	}
 	return "pending"
+}
+
+func (s *Service) settleCaptured(ctx context.Context, p domain.Payment, st gateway.State) string {
+	if st.Amount != p.Amount || (st.Currency != "" && st.Currency != p.Currency) {
+		s.m.AmountMismatch.Inc()
+		s.log.ErrorContext(ctx, "gateway reports a different amount: not applied", "payment_id", p.ID,
+			"expected", p.Amount, "got", st.Amount)
+		return "error"
+	}
+	return s.settleFiscal(ctx, p, domain.StatusPaid, "", st.Ref, st.Fiscal)
 }
 
 // orderCancelled — заказ отменён (по последнему orders.status).

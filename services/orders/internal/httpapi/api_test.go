@@ -15,12 +15,67 @@ import (
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
+	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/idempotency"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/httpapi"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/testkit"
 )
+
+type pickupOrders struct {
+	httpapi.Orders
+	choose func(userID, id string) (domain.Order, error)
+}
+
+func (s pickupOrders) ChoosePickup(_ context.Context, userID, id string) (domain.Order, error) {
+	return s.choose(userID, id)
+}
+
+func TestSetOrderFulfillment(t *testing.T) {
+	const id = "00000000-0000-4000-8000-0000000000cc"
+	calls := 0
+	orders := pickupOrders{choose: func(userID, orderID string) (domain.Order, error) {
+		calls++
+		if orderID != id || userID != "customer" {
+			return domain.Order{}, httpx.NewError(404, "ORDER_NOT_FOUND", "order not found")
+		}
+		at := time.Now()
+		return domain.Order{ID: id, Fulfillment: domain.FulfillmentPickup, PaymentMethod: domain.PayPOS, PaymentStatus: domain.PaymentUnknown,
+			PaymentUpdatedAt: &at, Delivery: &domain.DeliverySnapshot{Status: domain.DeliveryFailed, FailReason: domain.FailNoCourier}}, nil
+	}}
+	h := httpapi.New(httpapi.Deps{Log: testkit.Log(), Metrics: metrics.New("orders"), Auth: authclient.DevAuthenticator{}, Orders: orders})
+	for _, tt := range []struct {
+		name, user, body string
+		status           int
+	}{
+		{"invalid type", "customer", `{"type":"delivery"}`, 400},
+		{"other customer", "other", `{"type":"pickup"}`, 404},
+		{"owner", "customer", `{"type":"pickup"}`, 200},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPut, "/orders/"+id+"/fulfillment", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-User-Id", tt.user)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != tt.status {
+				t.Fatalf("status %d: %s", w.Code, w.Body)
+			}
+			if w.Code == http.StatusOK {
+				body := (resp{Body: w.Body.Bytes()}).json(t)
+				if body["fulfillment"].(map[string]any)["type"] != "pickup" || body["paymentMethod"] != "pos" ||
+					body["paymentConfirmationPending"] != true || body["delivery"] != nil {
+					t.Fatalf("unexpected pickup response: %s", w.Body)
+				}
+			}
+		})
+	}
+	if calls != 2 {
+		t.Fatalf("service called %d times, want 2 valid requests", calls)
+	}
+}
 
 func newServer(t *testing.T) (*httptest.Server, *testkit.FakeMenu, *testkit.FakeRestaurants, func(string) int) {
 	t.Helper()

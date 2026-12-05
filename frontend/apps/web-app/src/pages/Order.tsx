@@ -60,15 +60,17 @@ export function Order() {
         <StatusHero o={o} dead={dead} />
 
         {dead ? <DeadNotice o={o} /> : <Stepper steps={steps} current={idx} />}
-        {!dead ? <EtaBlock o={o} tz={tz} /> : null}
+        {!dead && o.delivery?.status !== "failed" ? <EtaBlock o={o} tz={tz} /> : null}
 
         {o.paymentMethod === "online_card" ? <OnlinePayment o={o} /> : null}
         {o.paymentMethod === "pos" ? (
           <Surface>
-            <h2 className="text-[length:var(--lt-fs-price)]">Оплата на кассе</h2>
+            <h2 className="text-[length:var(--lt-fs-price)]">{o.paymentStatus === "paid" ? "Заказ оплачен" : "Оплата на кассе"}</h2>
+            {o.paymentConfirmationPending || o.paymentStatus === "unknown" ? (
+              <Notice tone="info" className="mt-2">Проверяем платёж. Дождитесь результата перед оплатой на кассе.</Notice>
+            ) : null}
             <p className="mt-2 text-muted">Назовите сотруднику номер заказа:</p>
             <p className="mt-1 font-display text-3xl font-semibold" data-testid="pos-number">{o.number}</p>
-            {o.paymentStatus === "paid" ? <p className="mt-2 font-semibold text-ink">Оплачено</p> : null}
           </Surface>
         ) : null}
         {!dead && o.fulfillment.type === "pickup" && (o.status === "pending_payment" || o.status === "accepted") ? <PickupSlot o={o} tz={tz} /> : null}
@@ -136,7 +138,7 @@ const HERO: Partial<Record<OrderT["status"], { bg: string; text: string }>> = {
 function StatusHero({ o, dead }: { o: OrderT; dead: boolean }) {
   const [copied, setCopied] = useState(false);
   const h = dead ? { bg: "bg-coral/40", text: "" } : HERO[o.status] ?? { bg: "bg-white", text: "" };
-  const text = o.status === "ready" && o.fulfillment.type === "delivery" ? "Заказ приготовлен." : h.text;
+  const text = o.status === "ready" && (o.fulfillment.type === "delivery" || o.paymentConfirmationPending) ? "Заказ приготовлен." : h.text;
   const copy = async () => {
     try { await navigator.clipboard.writeText(o.number); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* буфер недоступен */ }
   };
@@ -169,6 +171,7 @@ function DeadNotice({ o }: { o: OrderT }) {
 }
 
 function EtaBlock({ o, tz }: { o: OrderT; tz?: string }) {
+  const confirmingPayment = o.paymentConfirmationPending || o.paymentStatus === "unknown";
   const api = useApi();
   const eta = useQuery({
     queryKey: ["eta", o.id, o.status], queryFn: () => api.orders.eta(o.id), retry: false,
@@ -180,12 +183,12 @@ function EtaBlock({ o, tz }: { o: OrderT; tz?: string }) {
   const delivery = o.fulfillment.type === "delivery";
   const at = delivery ? e.deliveryAt ?? e.readyAt : e.readyAt;
   const enRoute = delivery && (o.status === "on_delivery" || o.status === "delivered");
-  const title = o.status === "ready" && !delivery ? "Готов — можно забирать" : enRoute ? "Прибудет" : delivery ? "Когда привезём" : "Когда будет готово";
+  const pickupReady = o.status === "ready" && !delivery;
+  const title = pickupReady ? (confirmingPayment ? "Заказ готов" : "Готов — можно забирать") : enRoute ? "Прибудет" : delivery ? "Когда привезём" : "Когда будет готово";
   return (
     <Surface>
       <h2 className="text-[length:var(--lt-fs-price)]">{title}</h2>
-      {!(o.status === "ready" && !delivery) && mins !== undefined ? <p className="mt-1 text-lg font-semibold">{e.approximate ? "около " : ""}{mins} мин{at ? ` · к ${fmtTime(at, tz)}` : ""}</p> : null}
-      {o.fulfillment.type === "delivery" && !e.deliveryAt && o.delivery?.status === "failed" ? <p className="mt-1 text-muted">Курьер не найден — заберите заказ в ресторане.</p> : null}
+      {!pickupReady && mins !== undefined ? <p className="mt-1 text-lg font-semibold">{e.approximate ? "около " : ""}{mins} мин{at ? ` · к ${fmtTime(at, tz)}` : ""}</p> : null}
     </Surface>
   );
 }
@@ -315,32 +318,26 @@ function DeliveryBlock({ o }: { o: OrderT }) {
   const snapshot = o.delivery;
   const noCourier = (snapshot?.status === "failed" && snapshot.failReason === "no_courier")
     || (d.data?.status === "failed" && d.data.failReason === "no_courier");
-  const fallback = noCourier && !isTerminal(o.status) ? pickupMessage(o) : null;
-
-  if (!d.data) {
-    const loading = d.isLoading || (d.isError && isApiError(d.error) && d.error.status === 404);
-    if (!fallback && !loading) return null;
-    return (
-      <Surface>
-        <h2 className="text-[length:var(--lt-fs-price)]">Доставка</h2>
-        {fallback ? <Notice tone="info" className="mt-3">{fallback}</Notice> : <p className="mt-1 text-muted">{o.status === "pending_payment" ? "Начнём искать курьера после оплаты." : "Ищем курьера…"}</p>}
-      </Surface>
-    );
-  }
+  const fallback = noCourier && !isTerminal(o.status) ? <PickupOffer o={o} /> : null;
   const del = d.data;
+  const loading = d.isLoading || (d.isError && isApiError(d.error) && d.error.status === 404);
+  if (!del && !fallback && !loading) return null;
   const label: Record<string, string> = { searching: "Ищем курьера", assigned: "Курьер назначен", picked_up: "Курьер забрал заказ", en_route: "Курьер в пути", delivered: "Доставлен", failed: "Не доставлен" };
   return (
     <Surface>
       <h2 className="text-[length:var(--lt-fs-price)]">Доставка</h2>
-      <p className="mt-1 text-lg font-semibold">{label[del.status]}</p>
-      {del.etaAt && !["delivered", "failed"].includes(del.status) ? <p className="text-muted">Ожидаем к {fmtTime(del.etaAt)}</p> : null}
-      {del.courier?.name && ["assigned", "picked_up", "en_route"].includes(del.status) ? (
-        <p className="mt-2">Курьер: <strong>{del.courier.name}</strong>{del.courier.phone ? <> · <a className="font-semibold underline" href={`tel:${del.courier.phone}`}>Позвонить</a></> : null}</p>
-      ) : null}
-      {del.payOnDelivery && !noCourier && del.status !== "failed" && del.status !== "delivered" && o.paymentStatus !== "paid" && !isTerminal(o.status) ? (
-        <p className="mt-2 text-sm text-muted">Оплатите картой при получении. Ссылку на оплату получит курьер.</p>
-      ) : null}
-      {fallback ? <Notice tone="info" className="mt-3">{fallback}</Notice> : null}
+      {del ? <p className="mt-1 text-lg font-semibold">{label[del.status]}</p> : null}
+      {fallback}
+      {!del && !fallback ? <p className="mt-1 text-muted">{o.status === "pending_payment" ? "Начнём искать курьера после оплаты." : "Ищем курьера…"}</p> : null}
+      {del && !noCourier ? <>
+        {del.etaAt && !["delivered", "failed"].includes(del.status) ? <p className="text-muted">Ожидаем к {fmtTime(del.etaAt)}</p> : null}
+        {del.courier?.name && ["assigned", "picked_up", "en_route"].includes(del.status) ? (
+          <p className="mt-2">Курьер: <strong>{del.courier.name}</strong>{del.courier.phone ? <> · <a className="font-semibold underline" href={`tel:${del.courier.phone}`}>Позвонить</a></> : null}</p>
+        ) : null}
+        {del.payOnDelivery && del.status !== "failed" && del.status !== "delivered" && o.paymentStatus !== "paid" && !isTerminal(o.status) ? (
+          <p className="mt-2 text-sm text-muted">Оплатите картой при получении. Ссылку на оплату получит курьер.</p>
+        ) : null}
+      </> : null}
       {moving && loc.data ? (
         <div className="mt-3">
           <MapPicker label="Положение курьера" value={loc.data.location} />
@@ -351,12 +348,35 @@ function DeliveryBlock({ o }: { o: OrderT }) {
   );
 }
 
-function pickupMessage(order: OrderT): string {
-  if (order.paymentStatus === "paid") {
-    return order.status === "ready" ? "Курьер не найден. Заказ оплачен и готов к самовывозу в ресторане." : "Курьер не найден. Заказ оплачен, забрать его в ресторане можно будет после приготовления.";
+function PickupOffer({ o }: { o: OrderT }) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const orderKey = ["order", o.id];
+  const choose = useMutation({
+    mutationFn: () => api.orders.choosePickup(o.id),
+    onSuccess: async (order) => {
+      await qc.cancelQueries({ queryKey: orderKey });
+      qc.setQueryData<OrderT>(orderKey, order);
+      void qc.invalidateQueries({ queryKey: ["eta", o.id] });
+    },
+    onError: () => { void qc.invalidateQueries({ queryKey: orderKey }); },
+  });
+
+  if (o.paymentStatus === "paid") {
+    return <Notice tone="info" className="mt-3">{o.status === "ready" ? "Курьер не найден. Заказ оплачен и готов к самовывозу в ресторане." : "Курьер не найден. Заказ оплачен, забрать его в ресторане можно будет после приготовления."}</Notice>;
   }
-  if (order.paymentStatus === "unknown" || order.paymentStatus === "authorized") {
-    return "Курьер не найден. Проверяем платёж. Дождитесь обновления статуса перед поездкой в ресторан.";
-  }
-  return "Курьер не найден. Заказ пока нельзя забрать: оплата не подтверждена, оплатить этот заказ на кассе нельзя.";
+  const canChoosePickup = o.paymentMethod === "courier_card" && ["accepted", "cooking", "ready"].includes(o.status);
+  const confirmedNoCourier = o.delivery?.status === "failed" && o.delivery.failReason === "no_courier";
+  const verifying = o.paymentStatus === "unknown" || o.paymentStatus === "authorized";
+  return (
+    <div className="mt-3 grid justify-items-start gap-3">
+      <Notice tone="info">
+        Курьер не найден. Оплата пока не подтверждена.
+        {canChoosePickup ? " Вы можете забрать заказ в ресторане. После сверки платежа касса примет оплату, если деньги ещё не списаны." : ""}
+        {verifying ? " Проверяем платёж. Дождитесь обновления статуса перед поездкой в ресторан." : ""}
+      </Notice>
+      {canChoosePickup ? <Button variant="primary" disabled={choose.isPending || !confirmedNoCourier} onClick={() => choose.mutate()}>{choose.isPending ? "Меняем способ получения…" : "Выбрать самовывоз"}</Button> : null}
+      {choose.error ? <Notice>{errorText(choose.error, undefined, { ORDER_STATE_CONFLICT: "Способ получения сейчас изменить нельзя. Проверьте обновлённый статус заказа." })}</Notice> : null}
+    </div>
+  );
 }

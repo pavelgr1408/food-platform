@@ -134,7 +134,7 @@ export function createStaffHandlers(db: MockDb, ctx: Ctx): HttpHandler[] {
     if (o.paymentStatus === "paid") return problem(409, "ALREADY_PAID", "Заказ уже оплачен", { paymentId: m.paymentId });
     if (o.status === "cancelled" || o.status === "closed") return problem(409, "ORDER_NOT_PAYABLE", "Заказ нельзя оплатить");
     if (o.paymentStatus === "unknown") return problem(409, "PAYMENT_STATUS_UNKNOWN", "Исход предыдущей оплаты неизвестен", { paymentId: m.paymentId });
-    if (m.pos && o.paymentStatus === "pending") return problem(409, "PAYMENT_IN_PROGRESS", "Платёж обрабатывается", { paymentId: m.paymentId });
+    if (o.paymentConfirmationPending || (m.pos && o.paymentStatus === "pending")) return problem(409, "PAYMENT_IN_PROGRESS", "Платёж обрабатывается", { paymentId: m.paymentId });
 
     // исход задаётся копейками суммы, как у онлайн-мока: …13 — отказ кассы, …99 — «тишина» (итог только сверкой)
     const kop = o.total.amount % 100;
@@ -144,6 +144,7 @@ export function createStaffHandlers(db: MockDb, ctx: Ctx): HttpHandler[] {
     const unknown = kop === 99;
     m.pos = { tender: body.tender, settleAt: Date.now() + (unknown ? db.posDelayMs * 3 : db.posDelayMs), outcome: unknown ? "unknown" : "paid" };
     o.paymentStatus = unknown ? "unknown" : "pending";
+    if (m.pickupFallback) o.paymentConfirmationPending = true;
     const view = paymentView(m);
     const status = unknown ? 202 : 201;
     db.idem.set(`pos:${key}`, { sig: raw, status, body: view });

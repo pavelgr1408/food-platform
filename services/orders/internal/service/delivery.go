@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -10,7 +11,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/pavelgr1408/food-platform/pkg/kafka"
+	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/store"
 )
 
 // TopicDeliveryStatus — orders.delivery.status (продюсер — delivery-service).
@@ -135,6 +138,55 @@ func (s *Service) advanceDelivery(ctx context.Context, tx pgx.Tx, orderID string
 		}
 	}
 	return s.closeIfSettled(ctx, tx, o.ID)
+}
+
+// ChoosePickup переводит неоплаченный заказ в самовывоз после завершения поиска курьера.
+func (s *Service) ChoosePickup(ctx context.Context, userID, id string) (domain.Order, error) {
+	if !validUUID(id) {
+		return domain.Order{}, errOrderNotFound
+	}
+	var out domain.Order
+	changed := false
+	err := pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		o, err := s.st.GetOrder(ctx, tx, id, true)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && !domain.CanBeAccessedBy(o.OwnerUserID, userID)) {
+			return errOrderNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if o.Fulfillment == domain.FulfillmentPickup && o.Delivery != nil && o.Delivery.Hint() == "pickup" {
+			out = o
+			return nil
+		}
+		if !o.PickupFallback() || o.PaymentMethod != domain.PayCourierCard || o.PaymentStatus == domain.PaymentPaid {
+			return orderStateConflict(o.Status, "change fulfillment")
+		}
+		switch o.Status {
+		case domain.StatusAccepted, domain.StatusCooking, domain.StatusReady:
+		default:
+			return orderStateConflict(o.Status, "change fulfillment")
+		}
+		now := s.now()
+		rev, err := s.st.ChoosePickup(ctx, tx, id, now)
+		if err != nil {
+			return err
+		}
+		o.Fulfillment, o.PaymentMethod, o.Address = domain.FulfillmentPickup, domain.PayPOS, domain.Address{}
+		o.Revision, o.UpdatedAt = rev, now
+		if err := enqueueState(ctx, tx, o); err != nil {
+			return err
+		}
+		out, changed = o, true
+		return nil
+	})
+	if err != nil {
+		return domain.Order{}, err
+	}
+	if changed {
+		s.wake()
+	}
+	return out, nil
 }
 
 // closeIfSettled закрывает доставленный заказ, как только он оплачен (delivered → closed). При оплате курьеру

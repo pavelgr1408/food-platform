@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { PHONES, R1, db, faxOrder, renderApp, resetWorld, server } from "./helpers";
+import { PHONES, R1, db, faxOrder, newApi, renderApp, resetWorld, server } from "./helpers";
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterAll(() => server.close());
@@ -178,6 +178,35 @@ describe("заказ по факсу (UC-STF-02…05) → оплата → вы�
 });
 
 describe("оплата на кассе: исходы (UC-STF-06)", () => {
+  it("самовывоз после no_courier: оплата и выдача доступны после сверки", async () => {
+    const o = await faxOrder();
+    const m = db.orders.get(o.id)!;
+    m.order = {
+      ...m.order, status: "ready", fulfillment: { type: "delivery" }, paymentMethod: "courier_card",
+      delivery: { status: "failed", failReason: "no_courier", updatedAt: new Date().toISOString() },
+    };
+    db.posDelayMs = 60_000;
+    await newApi().orders.choosePickup(o.id);
+    const user = userEvent.setup();
+    const { api } = await renderApp(`/o/${o.number}`, PHONES.staff);
+    await heading(`Заказ ${o.number}`);
+    expect(screen.getByRole("button", { name: "Оплата обрабатывается…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Выдать заказ" })).toBeDisabled();
+    await expect(api.payments.pos(o.id, "card", api.newIdempotencyKey())).rejects.toMatchObject({ code: "PAYMENT_IN_PROGRESS" });
+
+    m.pickupFallback!.settleAt = 0;
+    db.posDelayMs = 0;
+    const pay = await screen.findByRole("button", { name: /Принять оплату/ }, { timeout: 6000 });
+    await user.click(pay);
+    const dialog = await screen.findByRole("dialog", { name: "Принять оплату" });
+    await user.click(within(dialog).getByRole("button", { name: /^Принять/ }));
+    const issue = screen.getByRole("button", { name: "Выдать заказ" });
+    await waitFor(() => expect(issue).toBeEnabled());
+    await user.click(issue);
+    await user.click(within(await screen.findByRole("dialog", { name: "Выдать заказ?" })).getByRole("button", { name: "Выдать и закрыть" }));
+    expect(await screen.findByText(`Заказ ${o.number} выдан и закрыт.`)).toBeInTheDocument();
+  }, 15_000);
+
   it("отказ кассы: объяснение, заказ остаётся неоплаченным, можно повторить", async () => {
     const o = await faxOrder({ total: 24913 });
     const user = userEvent.setup();

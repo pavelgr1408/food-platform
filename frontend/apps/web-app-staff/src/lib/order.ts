@@ -13,13 +13,13 @@ export function canTakePosPayment(o: Pick<Order, "paymentMethod" | "paymentStatu
 export type Verdict = { ok: true } | { ok: false; reason: string };
 
 /** UC-STF-07: выдать можно готовый оплаченный заказ самовывоза (или доставки без курьера, E2). Причина отказа — человеку, а не код. */
-export function issueVerdict(o: Pick<Order, "status" | "paymentStatus" | "paymentMethod" | "fulfillment" | "delivery">): Verdict {
+export function issueVerdict(o: Pick<Order, "status" | "paymentStatus" | "paymentMethod" | "fulfillment" | "delivery" | "paymentConfirmationPending">): Verdict {
   if (o.status === "closed" || o.status === "handed_over") return { ok: false, reason: "Заказ уже выдан" };
   if (o.status === "cancelled") return { ok: false, reason: "Заказ отменён" };
   if (o.status === "not_received") return { ok: false, reason: "Заказ не получен" };
   const noCourier = o.delivery?.status === "failed" && o.delivery.failReason === "no_courier";
   if (o.fulfillment.type === "delivery" && !noCourier) return { ok: false, reason: "Заказ с доставкой выдаёт курьер" };
-  if (noCourier && (o.paymentStatus === "unknown" || o.paymentStatus === "authorized")) {
+  if (o.paymentConfirmationPending || (noCourier && (o.paymentStatus === "unknown" || o.paymentStatus === "authorized"))) {
     return { ok: false, reason: "Дождитесь сверки платежа перед выдачей" };
   }
   if (noCourier && o.paymentMethod === "courier_card" && o.paymentStatus !== "paid") {
@@ -41,8 +41,9 @@ export function cancelVerdict(o: Pick<Order, "status">): Verdict {
 export type Tone = "neutral" | "ok" | "warn" | "hot";
 
 /** Состояние оплаты одной фразой для кассира. */
-export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "status" | "delivery">): { text: string; tone: Tone } {
+export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "status" | "delivery" | "paymentConfirmationPending">): { text: string; tone: Tone } {
   if (o.status === "cancelled" && o.paymentStatus !== "paid") return { text: "Не оплачен", tone: "neutral" };
+  if (o.paymentConfirmationPending) return { text: "Проверяем платёж", tone: "warn" };
   switch (o.paymentStatus) {
     case "paid": return { text: "Оплачен", tone: "ok" };
     case "unknown": return { text: "Проверяем платёж", tone: "warn" };

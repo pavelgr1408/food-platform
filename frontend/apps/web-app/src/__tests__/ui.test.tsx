@@ -34,6 +34,32 @@ describe("корзина: быстрые клики не теряют позиц
   });
 });
 
+it("предлагает самовывоз после no_courier и показывает сверку оплаты", async () => {
+  const u = userEvent.setup();
+  const id = "00000000-0000-4000-8000-0000000000cc";
+  const at = new Date().toISOString();
+  const total = { amount: 24900, currency: "RUB" };
+  db.posDelayMs = 60_000;
+  db.orders.set(id, {
+    owner: null, attempt: 1, polls: 0,
+    order: {
+      id, number: "R1-261130-0001", restaurantId: R1, createdAt: at,
+      status: "ready", paymentStatus: "unknown", paymentMethod: "courier_card",
+      fulfillment: { type: "delivery" }, delivery: { status: "failed", failReason: "no_courier", updatedAt: at },
+      items: [], subtotal: total, total, discountTotal: { ...total, amount: 0 },
+    },
+  });
+
+  renderApp(`/orders/${id}`);
+  expect(await screen.findByText(/Курьер не найден/)).toBeInTheDocument();
+  await u.click(screen.getByRole("button", { name: "Выбрать самовывоз" }));
+  expect(await screen.findByRole("heading", { name: "Оплата на кассе" })).toBeInTheDocument();
+  expect(screen.getByTestId("pos-number")).toHaveTextContent("R1-261130-0001");
+  expect(screen.getByText(/Дождитесь результата перед оплатой на кассе/)).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: /^Доставка$/ })).toBeNull();
+  expect(db.orders.get(id)?.order).toMatchObject({ fulfillment: { type: "pickup" }, paymentMethod: "pos", total });
+});
+
 describe("корзина: названия добавок", () => {
   it("вместо «Добавки: 1» показывает название", async () => {
     const u = userEvent.setup();
