@@ -7,6 +7,7 @@ import { useApi } from "../app/api-context";
 import { Button, Empty, Notice, Price, Skeleton, Spinner, StatusPill, Surface } from "../components/ui";
 import { Thumb, imageOf } from "../components/art";
 import { MapPicker } from "../components/LazyMap";
+import { GuestOrderRecovery } from "../components/GuestOrderRecovery";
 import { errorText } from "../lib/errors";
 import { agoSeconds, fmtDateTime, fmtTime } from "../lib/format";
 import { PAYMENT_MODE } from "../lib/env";
@@ -19,6 +20,7 @@ const POLL_ORDER = 4000;
 export function Order() {
   const { orderId = "" } = useParams();
   const api = useApi();
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["order", orderId],
     queryFn: ({ signal }) => api.orders.get(orderId, signal),
@@ -39,9 +41,11 @@ export function Order() {
 
   if (q.isLoading) return <div role="status" aria-label="Загружаем заказ" className="grid gap-4"><Skeleton className="h-32 rounded-card" /><Skeleton className="h-24 rounded-card" /><Skeleton className="h-40 rounded-card" /></div>;
   if (q.isError) {
+    const inaccessible = isApiError(q.error) && q.error.status === 404;
     return (
-      <Empty page title={isApiError(q.error) && q.error.status === 404 ? "Заказ не найден" : "Не удалось загрузить заказ"}>
+      <Empty page title={inaccessible ? "Заказ не найден" : "Не удалось загрузить заказ"}>
         <p>{errorText(q.error)}</p>
+        {inaccessible ? <GuestOrderRecovery key={orderId} orderId={orderId} onRecovered={(order) => qc.setQueryData(["order", orderId], order)} /> : null}
         <Link to="/orders" className="mt-3 inline-block font-semibold underline">Мои заказы</Link>
       </Empty>
     );
@@ -98,7 +102,7 @@ export function Order() {
           </dl>
           <p className="mt-3 flex items-center justify-between"><span className="font-semibold">Итого</span><Price money={o.total} big /></p>
           <p className="mt-3 text-xs text-muted">
-            {o.fulfillment.type === "pickup" ? "Самовывоз" : `Доставка: ${o.fulfillment.address?.raw ?? ""}`} · {fmtDateTime(o.createdAt, tz)}
+            {o.fulfillment.type === "pickup" ? "Самовывоз" : o.fulfillment.address?.raw ? `Доставка: ${o.fulfillment.address.raw}` : "Доставка"} · {fmtDateTime(o.createdAt, tz)}
           </p>
           {rest.data ? <p className="mt-1 text-xs text-muted"><Link to={`/r/${rest.data.id}`} className="underline">{rest.data.name}</Link>, {rest.data.address}</p> : null}
         </Surface>

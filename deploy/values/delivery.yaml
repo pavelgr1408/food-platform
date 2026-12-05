@@ -13,6 +13,7 @@ env:
   AUTH_JWKS_URL: http://auth/auth/.well-known/jwks.json
   KAFKA_BROKERS: kafka:9092
   RESTAURANT_URL: http://restaurant
+  ORDERS_URL: http://orders
   COURIER_URL: http://mock-externals:9094 # dev: мок курьерской системы; в prod — реальная
   REDIS_ADDR: redis:6379 # delivery-Redis (координаты курьера, TTL LOCATION_TTL); пусто — память процесса
   SEARCH_TIMEOUT: 10m

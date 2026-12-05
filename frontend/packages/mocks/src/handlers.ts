@@ -275,12 +275,27 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       c.cart = { ...c.cart, status: "ordered", orderId: order.id };
       return respond(HttpResponse.json(order, { status: 201, headers: { Location: `/orders/${order.id}` } }), 201, order);
     }),
+    http.delete(`${API}/orders/guest-access`, () => {
+      for (const order of db.orders.values()) delete order.guestRestored;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(`${API}/orders/:id/guest-access`, async ({ params, request }) => {
+      const body = await request.json().catch(() => null) as { code?: string } | null;
+      const order = db.orders.get(String(params.id));
+      const recovery = order?.guestRecovery;
+      if (!order || !recovery || body?.code !== recovery.code || Date.parse(recovery.expiresAt) <= Date.now()) {
+        return problem(404, "ORDER_NOT_FOUND", "Код восстановления недействителен");
+      }
+      delete order.guestRecovery;
+      order.guestRestored = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.get(`${API}/orders/:id`, ({ params, request }) => {
       const m = db.orders.get(params.id as string);
       const u = principal(request);
       // сотрудник читает заказы своих ресторанов, в том числе безвладельческие (факс); чужое — 404
       const staffOk = isStaff(u) && canAccessRestaurant(u, m?.order.restaurantId ?? "");
-      if (!m || (m.owner && m.owner !== u?.id && !staffOk) || (!m.owner && m.order.channel === "staff_fax" && !staffOk)) return problem(404, "ORDER_NOT_FOUND", "Заказ не найден");
+      if (!m || (m.owner && m.owner !== u?.id && !staffOk) || (!m.owner && m.order.channel === "staff_fax" && !staffOk && !m.guestRestored)) return problem(404, "ORDER_NOT_FOUND", "Заказ не найден");
       advanceOrder(db, m);
       return HttpResponse.json(m.order);
     }),

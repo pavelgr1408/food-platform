@@ -15,6 +15,7 @@ services:
       AUTH_MODE: ${AUTH_MODE:-dev}
       AUTH_JWKS_URL: http://auth:8081/auth/.well-known/jwks.json
       GATEWAY_URL: http://mock-externals:9091
+      ORDERS_URL: http://orders:8084
       POS_URL: http://mock-externals:9093
       WEBHOOK_WAIT: ${WEBHOOK_WAIT:-10s}
       PENDING_EXPIRY: ${PENDING_EXPIRY:-10m}

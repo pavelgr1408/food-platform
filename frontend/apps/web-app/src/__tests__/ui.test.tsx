@@ -34,6 +34,29 @@ describe("корзина: быстрые клики не теряют позиц
   });
 });
 
+it("восстанавливает доступ к гостевому заказу по одноразовому коду", async () => {
+  const u = userEvent.setup();
+  const id = "00000000-0000-4000-8000-0000000000dd";
+  const code = "a".repeat(42) + "A";
+  const total = { amount: 24900, currency: "RUB" };
+  db.orders.set(id, {
+    owner: null, attempt: 0, polls: 0,
+    guestRecovery: { code, expiresAt: new Date(Date.now() + 60_000).toISOString() },
+    order: {
+      id, number: "R1-261205-0001", restaurantId: R1, createdAt: new Date().toISOString(),
+      status: "accepted", paymentStatus: "pending", paymentMethod: "pos", channel: "staff_fax",
+      fulfillment: { type: "pickup" }, items: [], subtotal: total, total, discountTotal: { ...total, amount: 0 },
+    },
+  });
+  renderApp(`/orders/${id}`);
+  expect(await screen.findByRole("heading", { name: "Заказ не найден" })).toBeInTheDocument();
+  await u.click(screen.getByText("Восстановить доступ к гостевому заказу"));
+  await u.type(screen.getByLabelText("Код восстановления"), code);
+  await u.click(screen.getByRole("button", { name: "Открыть заказ" }));
+  expect(await screen.findByTestId("pos-number")).toHaveTextContent("R1-261205-0001");
+  expect(db.orders.get(id)?.guestRecovery).toBeUndefined();
+});
+
 it("предлагает самовывоз после no_courier и показывает сверку оплаты", async () => {
   const u = userEvent.setup();
   const id = "00000000-0000-4000-8000-0000000000cc";

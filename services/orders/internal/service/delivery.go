@@ -149,10 +149,13 @@ func (s *Service) ChoosePickup(ctx context.Context, userID, id string) (domain.O
 	changed := false
 	err := pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		o, err := s.st.GetOrder(ctx, tx, id, true)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && !domain.CanBeAccessedBy(o.OwnerUserID, userID)) {
+		if errors.Is(err, store.ErrNotFound) {
 			return errOrderNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := s.checkCustomerAccess(ctx, tx, o, userID); err != nil {
 			return err
 		}
 		if o.Fulfillment == domain.FulfillmentPickup && o.Delivery != nil && o.Delivery.Hint() == "pickup" {

@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: payment-service — REST API
-  version: 1.4.2
+  version: 1.4.3
   description: >-
     Обработка платежей: способы оплаты, инициализация онлайн-оплаты, оплаты на
     кассе/терминале, статус платежа. Интеграция с платёжным шлюзом и кассовой
@@ -112,6 +112,7 @@ paths:
         `enabled=false`: курьерский платёж создаёт система (S7), кассовый — персонал. Способ оплаты меняется
         пересозданием заказа; смена способа у существующего заказа не поддерживается.
         Платёжный сервис знает о заказе из события `orders.state`. (UC-PAY-01)
+        Гостевой доступ к оплате проверяется по cookie заказа через orders-service.
       parameters:
         - { $ref: '_common.yaml#/components/parameters/OrderId' }
       responses:
@@ -123,6 +124,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/PaymentMethod' }
         '404': { $ref: '#/components/responses/OrderNotFound' }
+        '503': { description: ORDERS_UNAVAILABLE при недоступности проверки ключа }
 
   /orders/{orderId}/payments:
     post:
@@ -139,7 +141,8 @@ paths:
 
 
         `Idempotency-Key` **обязателен**: повтор с тем же ключом и телом возвращает тот же
-        ответ (`Idempotent-Replay: true`) без нового платежа; тот же ключ с другим телом —
+        ответ (`Idempotent-Replay: true`) после проверки актуального доступа к заказу;
+        тот же ключ с другим телом —
         `422 IDEMPOTENCY_KEY_REUSED`.
 
 
@@ -292,6 +295,7 @@ paths:
         после перехода на страницу оплаты. (UC-PAY-01/02 E2) Платёж заказа ресторана читает
         и его сотрудник (`STAFF`/`FRANCHISE_OWNER` с этим рестораном, `HQ_STAFF` — любой): так кассир видит
         итог оплаты на кассе (`fiscalData`) и ход возврата (`refund`); чужой заказ — `404`.
+        Обладатель гостевого ключа видит статус и сумму без фискальных данных.
       parameters:
         - { $ref: '_common.yaml#/components/parameters/OrderId' }
         - { $ref: '#/components/parameters/PaymentId' }

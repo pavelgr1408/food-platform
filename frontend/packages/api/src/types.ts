@@ -50,6 +50,7 @@ export type FulfillmentType = Orders["schemas"]["FulfillmentType"];
 export type Order = Orders["schemas"]["Order"];
 export type OrderStatus = Orders["schemas"]["OrderStatus"];
 export type OrderCreateRequest = Orders["schemas"]["OrderCreateRequest"];
+export type GuestRecoveryCode = Orders["schemas"]["GuestRecoveryCode"];
 export type Eta = Orders["schemas"]["Eta"];
 export type UnavailableItem = Orders["schemas"]["UnavailableItem"];
 export type PaymentMethodType = Orders["schemas"]["PaymentMethodType"];

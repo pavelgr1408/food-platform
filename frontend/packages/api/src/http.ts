@@ -51,6 +51,7 @@ export function createHttp(cfg: HttpConfig): Http {
         headers,
         body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
         signal: o.signal,
+        ...(typeof window !== "undefined" && path.startsWith("/orders") ? { credentials: "include" } : {}),
       });
     } catch (e) {
       if ((e as Error).name === "AbortError") throw e;

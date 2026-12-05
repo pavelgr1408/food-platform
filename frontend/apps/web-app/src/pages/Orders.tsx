@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 import { isApiError } from "@fp/api";
 import { formatMoney } from "@fp/shared";
 import { useApi } from "../app/api-context";
 import { Badge, Empty, PageTitle, Skeleton, StatusPill, Surface } from "../components/ui";
+import { GuestOrderRecovery } from "../components/GuestOrderRecovery";
 import { fmtDateTime } from "../lib/format";
 import { localOrders } from "../lib/local";
 
 /** UC-TRK-09: API списка заказов нет (пробел №2) — показываем историю этого устройства. */
 export function Orders() {
   const api = useApi();
+  const nav = useNavigate();
   const [list, setList] = useState(() => localOrders.list());
   const [pruned, setPruned] = useState(0);
   const results = useQueries({
@@ -34,6 +36,7 @@ export function Orders() {
   return (
     <div className="lt-rise">
       <PageTitle sub="Список хранится на этом устройстве: на другом браузере заказы не появятся.">Мои заказы</PageTitle>
+      <GuestOrderRecovery onRecovered={(order) => nav(`/orders/${order.id}`)} />
       {pruned > 0 ? <p role="status" className="mb-3 rounded-card bg-lemon/40 px-4 py-2 text-sm">Убрано из истории заказов, которых нет на сервере: {pruned}.</p> : null}
       {list.length === 0 ? (
         <Empty title="Заказов пока нет"><Link to="/" className="font-semibold underline">Выбрать ресторан</Link></Empty>

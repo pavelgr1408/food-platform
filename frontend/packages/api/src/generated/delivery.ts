@@ -9,7 +9,7 @@ export interface paths {
         };
         /**
          * Информация о доставке
-         * @description Возвращает статус доставки и назначенного курьера по заказу. Назначение курьера инициируется по событию `orders.state`; при отсутствии курьера (`failed/no_courier`) клиенту предлагается самовывоз (`hint=pickup`, E2). (UC-RCV-02)
+         * @description Возвращает статус доставки и назначенного курьера по заказу. Назначение курьера инициируется по событию `orders.state`; при отсутствии курьера (`failed/no_courier`) клиенту предлагается самовывоз (`hint=pickup`, E2). (UC-RCV-02) Гостю нужен cookie заказа. В ответе для гостя контакты курьера скрыты.
          */
         get: operations["getDeliveryInfo"];
         put?: never;
@@ -29,7 +29,7 @@ export interface paths {
         };
         /**
          * Координаты курьера (пулинг)
-         * @description Возвращает последние координаты курьера из delivery-Redis для отслеживания доставки. Клиент периодически опрашивает эндпоинт и отображает курьера на карте (карта — только на клиенте). Координаты обновляются пулингом из внешней курьерской системы, пока доставка `picked_up`/`en_route`. (UC-RCV-02, loop «Пулинг координат курьера»)
+         * @description Возвращает последние координаты курьера из delivery-Redis для отслеживания доставки. Клиент периодически опрашивает эндпоинт и отображает курьера на карте (карта — только на клиенте). Координаты обновляются пулингом из внешней курьерской системы, пока доставка `picked_up`/`en_route`. (UC-RCV-02, loop «Пулинг координат курьера») Гостевой доступ проверяется по cookie заказа.
          */
         get: operations["getCourierLocation"];
         put?: never;
@@ -214,6 +214,13 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description ORDERS_UNAVAILABLE при недоступности проверки ключа */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getCourierLocation: {
@@ -246,7 +253,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `LOCATION_STORE_UNAVAILABLE` — delivery-Redis недоступен; статус доставки (`getDeliveryInfo`) при этом работает. Клиент повторяет опрос позже. */
+            /** @description `LOCATION_STORE_UNAVAILABLE` — delivery-Redis недоступен; статус доставки (`getDeliveryInfo`) при этом работает. `ORDERS_UNAVAILABLE` — orders недоступен во время проверки гостевого ключа. Клиент повторяет опрос позже. */
             503: {
                 headers: {
                     [name: string]: unknown;

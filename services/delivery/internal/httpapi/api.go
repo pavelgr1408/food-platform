@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/pkg/webhook"
@@ -78,7 +79,8 @@ func actor(r *http.Request) service.Actor {
 }
 
 func (h *handlers) getDelivery(w http.ResponseWriter, r *http.Request) {
-	d, err := h.svc.Get(r.Context(), actor(r), r.PathValue("orderId"))
+	id := r.PathValue("orderId")
+	d, err := h.svc.Get(guestaccess.WithCookie(r, id), actor(r), id)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -87,7 +89,8 @@ func (h *handlers) getDelivery(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handlers) getLocation(w http.ResponseWriter, r *http.Request) {
-	p, err := h.svc.Location(r.Context(), actor(r), r.PathValue("orderId"))
+	id := r.PathValue("orderId")
+	p, err := h.svc.Location(guestaccess.WithCookie(r, id), actor(r), id)
 	if err != nil {
 		h.fail(w, r, err)
 		return

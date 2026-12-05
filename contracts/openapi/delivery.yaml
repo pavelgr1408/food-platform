@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: delivery-service — REST API
-  version: 1.3.0
+  version: 1.3.1
   description: >-
     Доставка заказа курьером: информация о доставке и координаты курьера (пулинг из
     delivery-Redis), приём вебхуков курьерской системы. Хранилища — delivery-db, delivery-Redis.
@@ -75,6 +75,7 @@ paths:
         Возвращает статус доставки и назначенного курьера по заказу. Назначение курьера
         инициируется по событию `orders.state`; при отсутствии курьера (`failed/no_courier`)
         клиенту предлагается самовывоз (`hint=pickup`, E2). (UC-RCV-02)
+        Гостю нужен cookie заказа. В ответе для гостя контакты курьера скрыты.
       security:
         - {}
         - bearerAuth: []
@@ -87,6 +88,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DeliveryInfo' }
         '401': { $ref: '_common.yaml#/components/responses/Unauthorized' }
+        '503': { description: ORDERS_UNAVAILABLE при недоступности проверки ключа }
         '404':
           description: >-
             `DELIVERY_NOT_FOUND` — заказа нет, он чужой, это самовывоз или событие `orders.state`
@@ -106,6 +108,7 @@ paths:
         доставки. Клиент периодически опрашивает эндпоинт и отображает курьера на карте
         (карта — только на клиенте). Координаты обновляются пулингом из внешней курьерской
         системы, пока доставка `picked_up`/`en_route`. (UC-RCV-02, loop «Пулинг координат курьера»)
+        Гостевой доступ проверяется по cookie заказа.
       security:
         - {}
         - bearerAuth: []
@@ -128,7 +131,8 @@ paths:
         '503':
           description: >-
             `LOCATION_STORE_UNAVAILABLE` — delivery-Redis недоступен; статус доставки
-            (`getDeliveryInfo`) при этом работает. Клиент повторяет опрос позже.
+            (`getDeliveryInfo`) при этом работает. `ORDERS_UNAVAILABLE` — orders недоступен
+            во время проверки гостевого ключа. Клиент повторяет опрос позже.
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }

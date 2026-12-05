@@ -56,6 +56,8 @@ export interface MockOrder {
   pos?: { tender: "card" | "cash"; settleAt: number; outcome: "paid" | "unknown"; paidAt?: string };
   pickupFallback?: { delivery: NonNullable<Order["delivery"]>; settleAt?: number };
   refund?: { requestedAt: string; refundedAt?: string };
+  guestRecovery?: { code: string; expiresAt: string };
+  guestRestored?: boolean;
 }
 
 /** Акция в мок-БД: PromotionPublic + служебные поля Promotion (loyalty.yaml). */

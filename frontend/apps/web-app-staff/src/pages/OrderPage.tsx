@@ -140,6 +140,7 @@ export function OrderPage() {
             {!issue.ok ? <p className="text-center text-sm text-muted" role="status">{issue.reason}</p> : null}
             <Button variant="outline" disabled={!cancel.ok} onClick={() => setDialog("cancel")}>Отменить заказ</Button>
             {!cancel.ok ? <p className="text-center text-sm text-muted">{cancel.reason}</p> : null}
+            {o.guest ? <GuestRecovery key={o.id} orderId={o.id} /> : null}
           </div>
           {o.paymentMethod === "online_card" && o.paymentStatus !== "paid" && o.status === "pending_payment" ? (
             <p className="mt-3 text-sm text-muted">Клиент оплачивает онлайн: кассой этот заказ не оплатить. Если не оплатит за 15 минут, заказ отменится сам.</p>
@@ -174,6 +175,27 @@ export function OrderPage() {
       {dialog === "issue" ? <IssueDialog o={o} onClose={() => setDialog(null)} onPay={() => setDialog("pay")} onDone={(next) => { setDialog(null); setFlash({ text: `Заказ ${o.number} выдан и закрыт.` }); apply(next); }} /> : null}
       {dialog === "cancel" ? <CancelDialog o={o} onClose={() => setDialog(null)} onDone={(next) => { setDialog(null); setFlash({ text: `Заказ ${o.number} отменён.` }); apply(next); }} /> : null}
     </div>
+  );
+}
+
+function GuestRecovery({ orderId }: { orderId: string }) {
+  const api = useApi();
+  const issue = useMutation({ mutationFn: () => api.orders.issueGuestRecovery(orderId), gcTime: 0 });
+  return (
+    <details className="rounded-input border border-ink/20 p-3" onToggle={(event) => {
+      if (!event.currentTarget.open) issue.reset();
+    }}>
+      <summary className="cursor-pointer font-semibold">Восстановить гостевой доступ</summary>
+      <p className="my-2 text-sm text-muted">Проверьте клиента при личном обращении. Передайте ему ID заказа и одноразовый код.</p>
+      <Button variant="outline" disabled={issue.isPending} onClick={() => issue.mutate()}>Клиент проверен, выдать код</Button>
+      {issue.isError ? <Notice className="mt-2">{errorText(issue.error)}</Notice> : null}
+      {issue.data ? (
+        <div className="mt-2 grid gap-1 text-sm">
+          <p>ID заказа <code className="break-all">{orderId}</code></p>
+          <p>Код до {fmtDateTime(issue.data.expiresAt)} <code className="break-all">{issue.data.code}</code></p>
+        </div>
+      ) : null}
+    </details>
   );
 }
 

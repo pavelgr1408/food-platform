@@ -77,6 +77,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/orders/{orderId}/guest-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Проверить актуальность гостевого ключа
+         * @description Внутренний вызов payment и delivery перед гостевой операцией. Передаётся только cookie проверяемого заказа.
+         */
+        get: operations["verifyGuestOrderAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders": {
         parameters: {
             query?: never;
@@ -94,7 +114,7 @@ export interface paths {
         put?: never;
         /**
          * Оформить заказ
-         * @description Фиксирует финальный состав и сумму, присваивает номер и создаёт заказ на основе корзины. Порядок (ADR-10): проверка ресторана (открыт — E2) и повторная проверка позиций/цен в menu-service (E1) → одна транзакция: заказ, история статусов, события `orders.state` (`revision=1`) и `orders.status` в outbox, корзина закрывается, ответ сохраняется под `Idempotency-Key`. Начальный статус: `pending_payment` для онлайн-оплаты, `accepted` для оплаты курьеру/на кассе. Заказ не уходит в производство, пока не оплачен (см. payment-service, S3).
+         * @description Фиксирует финальный состав и сумму, присваивает номер и создаёт заказ на основе корзины. Порядок (ADR-10): проверка ресторана (открыт — E2) и повторная проверка позиций/цен в menu-service (E1) → одна транзакция: заказ, история статусов, события `orders.state` (`revision=1`) и `orders.status` в outbox, корзина закрывается, ответ сохраняется под `Idempotency-Key`. Начальный статус: `pending_payment` для онлайн-оплаты, `accepted` для оплаты курьеру/на кассе. Онлайн-заказ допускается в производство после подтверждения оплаты. Для гостевого онлайн-заказа ответ устанавливает HttpOnly cookie доступа на семь суток. Стабильный `guestAccessKey` в теле позволяет повторно получить cookie после потери сетевого ответа. Отозванный ключ не восстанавливается.
          *
          *     `Idempotency-Key` **обязателен**; повтор с тем же ключом и телом возвращает тот же `201` (заголовок `Idempotent-Replay: true`) без нового заказа; тот же ключ с другим телом — `422 IDEMPOTENCY_KEY_REUSED`; параллельный дубликат — `409 IDEMPOTENCY_IN_PROGRESS`. Корзину можно оформить один раз (`409 CART_CLOSED`). Если цены изменились с момента расчёта корзины — `409 PRICE_CHANGED`, корзина обновлена, клиент подтверждает новую сумму и повторяет запрос с новым ключом. Может создаваться клиентом (UC-ORD-03) или сотрудником от имени клиента (`channel=staff_fax`, UC-ORD-02, S6): нужна роль персонала с доступом к ресторану корзины (корзину сотрудник создаёт сам, `POST /carts`), `contact.phone` клиента обязателен, способ оплаты — только `pos` (самовывоз) или `courier_card` (доставка): клиента у кассы нет, онлайн-оплата невозможна. Заказ принадлежит клиенту-гостю, сотрудник записывается в журнал статусов; в `orders.state` `source=fax`.
          */
@@ -112,7 +132,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Получить заказ */
+        /**
+         * Получить заказ
+         * @description Для гостевого заказа требуется cookie доступа. В клиентской карточке гостя точный адрес скрыт.
+         */
         get: operations["getOrder"];
         put?: never;
         post?: never;
@@ -184,6 +207,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{orderId}/guest-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Восстановить гостевой доступ
+         * @description Одноразовый код меняется на новый cookie доступа на семь суток. Старый ключ отзывается в той же транзакции.
+         */
+        post: operations["recoverGuestOrderAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{orderId}/guest-recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Выдать код восстановления гостевого заказа
+         * @description Сотрудник ресторана подтверждает личность клиента при личном обращении. Новый код действует 15 минут и заменяет предыдущий код.
+         */
+        post: operations["issueGuestRecoveryCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{orderId}/issuance": {
         parameters: {
             query?: never;
@@ -219,6 +282,23 @@ export interface paths {
         put: operations["setPickupSlot"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/guest-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Очистить гостевые ключи в текущем браузере */
+        delete: operations["clearGuestOrderCookies"];
         options?: never;
         head?: never;
         patch?: never;
@@ -379,6 +459,14 @@ export interface components {
             /** Format: double */
             lon: number;
         };
+        GuestRecoveryCode: {
+            code: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        GuestRecoveryRequest: {
+            code: string;
+        };
         /** @description Снимок модификатора в строке корзины или заказа (долг №81): название и цена на момент расчёта корзины / оформления заказа. Не зависит от того, остался ли модификатор в меню. */
         ItemModifier: {
             /** Format: uuid */
@@ -453,6 +541,8 @@ export interface components {
             contact?: components["schemas"]["ContactInfo"];
             /** @description Итог к оплате, который видел клиент в корзине (S8). Если пересчёт даёт другую сумму (акция началась или закончилась) — `409 TOTAL_CHANGED`, заказ не создаётся; клиент перечитывает корзину и подтверждает новую сумму новым ключом. Не передан — проверки нет. */
             expectedTotal?: components["schemas"]["Money"];
+            /** @description 32 случайных байта в base64url без дополнения. Клиент сохраняет тот же ключ для повтора оформления. */
+            guestAccessKey?: string;
             paymentMethod: components["schemas"]["PaymentMethodType"];
         };
         /** @description Снимок доставки из `orders.delivery.status` (только заказ с доставкой, после первого события delivery-service). Подробности (курьер, координаты) — `getDeliveryInfo` и `getCourierLocation` (delivery.yaml). */
@@ -539,6 +629,8 @@ export interface components {
             contact?: components["schemas"]["ContactInfo"];
             /** @description Сотрудник, оформивший заказ (только `channel=staff_fax`). */
             createdBy?: string;
+            /** @description Заказ без владельца аккаунта, для которого можно выдать код восстановления. */
+            guest?: boolean;
         };
         /** @description Страница очереди ресторана — ответ `listRestaurantOrders`. */
         StaffOrderPage: {
@@ -799,6 +891,27 @@ export interface operations {
             };
         };
     };
+    verifyGuestOrderAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ключ действителен для этого заказа */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     listOrders: {
         parameters: {
             query?: {
@@ -1038,6 +1151,57 @@ export interface operations {
             };
         };
     };
+    recoverGuestOrderAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestRecoveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Гостевой доступ восстановлен, cookie установлен */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    issueGuestRecoveryCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Одноразовый код для передачи проверенному клиенту */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRecoveryCode"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     markOrderIssued: {
         parameters: {
             query?: never;
@@ -1126,6 +1290,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    clearGuestOrderCookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cookie гостевого доступа удалены из браузера */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     listRestaurantOrders: {

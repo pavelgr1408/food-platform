@@ -109,6 +109,11 @@ export function createApi(cfg: ApiConfig) {
     create: (body: T.OrderCreateRequest, idempotencyKey: string) =>
       http.request<T.Order>("POST", "/orders", { body, idempotencyKey }).then((r) => ({ order: r.data, replay: r.headers.get("Idempotent-Replay") === "true" })),
     get: (id: string, signal?: AbortSignal) => get<T.Order>(`/orders/${id}`, undefined, "optional", signal),
+    recoverGuest: (id: string, code: string) =>
+      http.request<void>("POST", `/orders/${encodeURIComponent(id)}/guest-access`, { body: { code }, auth: "none" }),
+    issueGuestRecovery: (id: string) =>
+      http.request<T.GuestRecoveryCode>("POST", `/orders/${id}/guest-recovery`, { auth: "required" }).then((r) => r.data),
+    clearGuestCookies: () => http.request<void>("DELETE", "/orders/guest-access", { auth: "none" }),
     eta: (id: string) => get<T.Eta>(`/orders/${id}/eta`),
     choosePickup: (id: string) =>
       http.request<T.Order>("PUT", `/orders/${id}/fulfillment`, { body: { type: "pickup" } }).then((r) => r.data),

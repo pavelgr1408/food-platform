@@ -12,6 +12,7 @@ const ROLE: Record<string, string> = { CUSTOMER: "Покупатель", STAFF: 
 export function Profile() {
   const auth = useAuth();
   const nav = useNavigate();
+  const logout = useMutation({ mutationFn: auth.logout, onSuccess: () => nav("/") });
   if (auth.status === "loading") return <Spinner />;
   if (auth.status === "guest") return <Navigate to="/login?next=/profile" replace />;
   const p = auth.principal!;
@@ -27,7 +28,8 @@ export function Profile() {
           <div className="flex justify-between gap-3"><dt className="text-muted">Статус</dt><dd className="font-semibold">{p.status === "ACTIVE" ? "Активен" : p.status}</dd></div>
         </dl>
         {auth.isStaff ? <Notice tone="info" className="mt-4">Это рабочий аккаунт. Кассу, оформление по факсу и акции откроет отдельное приложение для сотрудников — оно будет следующим этапом.</Notice> : null}
-        <div className="mt-4"><Button variant="outline" onClick={async () => { await auth.logout(); nav("/"); }}>Выйти</Button></div>
+        <div className="mt-4"><Button variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>Выйти</Button></div>
+        {logout.error ? <Notice className="mt-3">{errorText(logout.error)}</Notice> : null}
         <p className="mt-3 text-xs text-muted">Смены пароля, имени и сохранённых адресов пока нет.</p>
       </Surface>
       <Devices />

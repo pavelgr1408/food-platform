@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/idempotency"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
@@ -38,26 +39,31 @@ type Orders interface {
 	ListRestaurantOrders(ctx context.Context, a service.Actor, in service.QueueInput) (service.OrderPage, error)
 	IssueOrder(ctx context.Context, a service.Actor, id string) (domain.Order, error)
 	CancelOrder(ctx context.Context, a service.Actor, id, reason string) (domain.Order, error)
+	GuestKeyExpiry(ctx context.Context, id, key string) (time.Time, error)
+	IssueGuestRecovery(ctx context.Context, a service.Actor, id string) (string, time.Time, error)
+	RedeemGuestRecovery(ctx context.Context, id, code string) (string, time.Time, error)
 }
 
 // Deps — зависимости HTTP-слоя.
 type Deps struct {
-	Log         *slog.Logger
-	Metrics     *metrics.Registry
-	Auth        authclient.Authenticator
-	Checks      []httpx.Check
-	Idempotency *idempotency.Store // nil в unit-тестах: тогда Idempotency-Key не обеспечивается
-	Orders      Orders
+	Log                *slog.Logger
+	Metrics            *metrics.Registry
+	Auth               authclient.Authenticator
+	Checks             []httpx.Check
+	Idempotency        *idempotency.Store // nil в unit-тестах: тогда Idempotency-Key не обеспечивается
+	Orders             Orders
+	SecureGuestCookies bool
 }
 
 type handlers struct {
-	log *slog.Logger
-	svc Orders
+	log                *slog.Logger
+	svc                Orders
+	secureGuestCookies bool
 }
 
 // New собирает маршруты и стандартную цепочку middleware.
 func New(d Deps) http.Handler {
-	h := &handlers{log: d.Log, svc: d.Orders}
+	h := &handlers{log: d.Log, svc: d.Orders, secureGuestCookies: d.SecureGuestCookies}
 	mux := http.NewServeMux()
 	httpx.RegisterHealth(mux, d.Checks...)
 	mux.Handle("GET /metrics", d.Metrics.Handler())
@@ -73,7 +79,8 @@ func New(d Deps) http.Handler {
 			Required: true,
 			Log:      d.Log,
 			// ключ принадлежит пользователю; ключи гостей различаются телом (cartId — неугадываемый UUID)
-			Scope: func(r *http.Request) string { return authclient.FromContext(r.Context()).UserID },
+			Scope:    func(r *http.Request) string { return authclient.FromContext(r.Context()).UserID },
+			OnReplay: h.replayGuestCookie,
 		})(create)
 	}
 	mux.Handle("POST /orders", create)
@@ -90,6 +97,10 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /orders/search", staff(http.HandlerFunc(h.searchOrder)))
 	mux.Handle("POST /orders/{orderId}/issuance", staff(http.HandlerFunc(h.issueOrder)))
 	mux.Handle("POST /orders/{orderId}/cancellation", staff(http.HandlerFunc(h.cancelOrder)))
+	mux.Handle("POST /orders/{orderId}/guest-recovery", staff(http.HandlerFunc(h.issueGuestRecovery)))
+	mux.HandleFunc("POST /orders/{orderId}/guest-access", h.redeemGuestRecovery)
+	mux.HandleFunc("DELETE /orders/guest-access", h.clearGuestCookies)
+	mux.HandleFunc("GET /internal/orders/{orderId}/guest-access", h.verifyGuestCookie)
 
 	return httpx.Chain(httpx.TrackRoute(mux),
 		httpx.RequestContext(), httpx.Recover(d.Log), httpx.AccessLog(d.Log),
@@ -248,13 +259,22 @@ func (h *handlers) createOrder(w http.ResponseWriter, r *http.Request) {
 		expected = &service.Money{Amount: *e.Amount, Currency: e.Currency}
 	}
 	var body bytes.Buffer
+	guestKey := req.GuestAccessKey
+	if guestKey == "" {
+		guestKey = guestaccess.NewKey()
+	}
+	hash, validKey := guestaccess.Hash(guestKey)
+	if !validKey {
+		httpx.WriteProblem(w, r, http.StatusBadRequest, "INVALID_PARAMETER", "guestAccessKey must be 32 bytes encoded as base64url")
+		return
+	}
 	claim := idempotency.ClaimFrom(r.Context())
 	o, err := h.svc.CreateOrder(r.Context(), userID(r), service.CreateOrderInput{
 		CartID: req.CartID, PaymentMethod: domain.PaymentMethod(req.PaymentMethod),
-		Contact: req.Contact.domain(), Channel: req.Channel, ExpectedTotal: expected, Actor: actor(r),
+		Contact: req.Contact.domain(), Channel: req.Channel, ExpectedTotal: expected, Actor: actor(r), GuestKeyHash: hash,
 	}, func(ctx context.Context, tx pgx.Tx, o domain.Order) error {
 		// Внутри транзакции заказа: ответ сохраняется под ключом атомарно с заказом.
-		if err := json.NewEncoder(&body).Encode(toOrder(o)); err != nil {
+		if err := json.NewEncoder(&body).Encode(toCustomerOrder(o)); err != nil {
 			return err
 		}
 		if claim == nil {
@@ -269,17 +289,22 @@ func (h *handlers) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Location", "/orders/"+o.ID)
+	if o.OwnerUserID == "" && o.Channel != domain.ChannelStaffFax {
+		guestaccess.SetCookie(w, o.ID, guestKey, o.CreatedAt.Add(guestaccess.Lifetime), h.secureGuestCookies)
+	}
 	w.WriteHeader(http.StatusCreated)
 	_, _ = w.Write(body.Bytes())
 }
 
 func (h *handlers) getOrder(w http.ResponseWriter, r *http.Request) {
-	o, err := h.svc.GetOrder(r.Context(), userID(r), r.PathValue("orderId"))
+	id := r.PathValue("orderId")
+	o, err := h.svc.GetOrder(guestaccess.WithCookie(r, id), userID(r), id)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toOrder(o))
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, toCustomerOrder(o))
 }
 
 func (h *handlers) listOrders(w http.ResponseWriter, r *http.Request) {
@@ -336,7 +361,8 @@ func (h *handlers) listRestaurantOrders(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *handlers) getEta(w http.ResponseWriter, r *http.Request) {
-	e, err := h.svc.GetEta(r.Context(), userID(r), r.PathValue("orderId"))
+	id := r.PathValue("orderId")
+	e, err := h.svc.GetEta(guestaccess.WithCookie(r, id), userID(r), id)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -355,12 +381,13 @@ func (h *handlers) setOrderFulfillment(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, http.StatusBadRequest, "INVALID_PARAMETER", "type must be pickup")
 		return
 	}
-	o, err := h.svc.ChoosePickup(r.Context(), userID(r), r.PathValue("orderId"))
+	id := r.PathValue("orderId")
+	o, err := h.svc.ChoosePickup(guestaccess.WithCookie(r, id), userID(r), id)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toOrder(o))
+	httpx.WriteJSON(w, http.StatusOK, toCustomerOrder(o))
 }
 
 func (h *handlers) setPickupSlot(w http.ResponseWriter, r *http.Request) {
@@ -372,12 +399,13 @@ func (h *handlers) setPickupSlot(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, http.StatusBadRequest, "INVALID_PARAMETER", "from and to are required")
 		return
 	}
-	o, err := h.svc.SetPickupSlot(r.Context(), userID(r), r.PathValue("orderId"), *req.From, *req.To)
+	id := r.PathValue("orderId")
+	o, err := h.svc.SetPickupSlot(guestaccess.WithCookie(r, id), userID(r), id, *req.From, *req.To)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toOrder(o))
+	httpx.WriteJSON(w, http.StatusOK, toCustomerOrder(o))
 }
 
 func (h *handlers) searchOrder(w http.ResponseWriter, r *http.Request) {

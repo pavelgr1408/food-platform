@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
@@ -32,6 +33,7 @@ type CreateOrderInput struct {
 	Channel       string // "" | online | staff_fax
 	ExpectedTotal *Money // итог, который видел клиент (S8): расхождение → 409 TOTAL_CHANGED; nil — без проверки
 	Actor         Actor  // субъект запроса; для staff_fax должен быть персоналом ресторана корзины (S6)
+	GuestKeyHash  []byte // сохранённая часть гостевого ключа, без исходного значения cookie
 }
 
 // CommitFunc вызывается ВНУТРИ транзакции создания заказа: HTTP-слой сохраняет здесь
@@ -165,6 +167,11 @@ func (s *Service) CreateOrder(ctx context.Context, userID string, in CreateOrder
 		if err := s.st.InsertOrder(ctx, tx, order, actor); err != nil {
 			return err
 		}
+		if order.OwnerUserID == "" && len(in.GuestKeyHash) > 0 && !fax {
+			if err := s.st.SaveGuestKey(ctx, tx, order.ID, in.GuestKeyHash, now.Add(guestaccess.Lifetime)); err != nil {
+				return err
+			}
+		}
 		if err := s.st.CloseCart(ctx, tx, cart.ID, order.ID); err != nil {
 			return err
 		}
@@ -277,10 +284,16 @@ func (s *Service) loadOrder(ctx context.Context, userID, id string) (domain.Orde
 		return domain.Order{}, errOrderNotFound
 	}
 	o, err := s.st.GetOrder(ctx, s.pool, id, false)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && !domain.CanBeAccessedBy(o.OwnerUserID, userID)) {
+	if errors.Is(err, store.ErrNotFound) {
 		return domain.Order{}, errOrderNotFound
 	}
-	return o, err
+	if err != nil {
+		return domain.Order{}, err
+	}
+	if err := s.checkCustomerAccess(ctx, s.pool, o, userID); err != nil {
+		return domain.Order{}, err
+	}
+	return o, nil
 }
 
 // GetOrder возвращает заказ.
@@ -433,6 +446,9 @@ func (s *Service) SetPickupSlot(ctx context.Context, userID, id string, from, to
 	err = pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		o, err := s.st.GetOrder(ctx, tx, id, true)
 		if err != nil {
+			return err
+		}
+		if err := s.checkCustomerAccess(ctx, tx, o, userID); err != nil {
 			return err
 		}
 		if err := canSetPickupSlot(o); err != nil {

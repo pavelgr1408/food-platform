@@ -15,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/idempotency"
 	"github.com/pavelgr1408/food-platform/pkg/kafka"
@@ -106,7 +107,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		log.Warn("KAFKA_BROKERS is empty: payment events accumulate in the outbox and orders.state is not consumed")
 	}
 
-	svc = service.New(service.Deps{Pool: pool, Gateway: gw, POS: posGW, Waker: waker, Log: log, Metrics: m,
+	svc = service.New(service.Deps{Pool: pool, Gateway: gw, POS: posGW, Waker: waker, Log: log, Metrics: m, GuestVerifier: guestaccess.NewVerifier(cfg.OrdersURL),
 		Config: service.Config{GatewayTimeout: cfg.GatewayTimeout, WebhookWait: cfg.WebhookWait, PendingExpiry: cfg.PendingExpiry, CourierExpiry: cfg.CourierExpiry,
 			PollMin: cfg.PollMin, PollMax: cfg.PollMax, DefaultReturnURL: cfg.DefaultReturnURL, AllowedReturnOrigins: cfg.AllowedReturnOrigins,
 			OrderReplicaWait: replicaWait(cfg.OrderReplicaWait)}})

@@ -54,6 +54,16 @@ describe("вход и доступ", () => {
 });
 
 describe("касса: очередь и поиск (UC-STF-01, UC-STF-10)", () => {
+  it("выдаёт одноразовый код с ID гостевого заказа после проверки клиента", async () => {
+    const user = userEvent.setup();
+    const order = await faxOrder();
+    await renderApp(`/o/${order.number}`, PHONES.staff);
+    await user.click(await screen.findByText("Восстановить гостевой доступ"));
+    await user.click(screen.getByRole("button", { name: "Клиент проверен, выдать код" }));
+    expect(await screen.findByText(order.id)).toBeInTheDocument();
+    expect(db.orders.get(order.id)?.guestRecovery?.code).toHaveLength(43);
+  });
+
   it("показывает входящие, счётчики вкладок, переключает вкладки", async () => {
     const o = await faxOrder();
     const cooking = await faxOrder({ item: "i-fries" });

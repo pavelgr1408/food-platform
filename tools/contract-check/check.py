@@ -14,7 +14,11 @@
 `responses.<status>.content.<media type>.schema` и проверяется jsonschema (Draft 2020-12, форматы uuid/date/…).
 Ответ со статусом, которого нет в контракте, или без схемы при наличии тела — провал.
 """
-import argparse, json, pathlib, re, sys, urllib.error, urllib.request
+import argparse, http.cookiejar, json, pathlib, re, sys, urllib.error, urllib.request
+
+urllib.request.install_opener(urllib.request.build_opener(
+    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+))
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
@@ -61,12 +65,12 @@ def resolve_ref(rdef, spec):
     return rdef, spec
 
 
-def check(spec, method, base, path, status_expected, body=None, headers=None, label=None):
+def check(spec, method, base, path, status_expected, body=None, headers=None, label=None, open_request=urllib.request.urlopen):
     label = label or f"{method} {path}"
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(base + path, data=data, method=method, headers={**({"Content-Type": "application/json"} if data else {}), **(headers or {})})
     try:
-        resp = urllib.request.urlopen(req)
+        resp = open_request(req)
     except urllib.error.HTTPError as e:
         resp = e
     status, raw, ctype = resp.status if hasattr(resp, "status") else resp.code, resp.read(), resp.headers.get("Content-Type", "")
@@ -222,6 +226,17 @@ def orders(r, m, o):
     check(S, "GET", o, "/orders/queue?restaurantId=a1000000-0000-4000-8000-0000000000ff", 403, headers=staff, label="listRestaurantOrders: чужой restaurantId → 403")
     check(S, "GET", o, "/orders/queue?status=shipped", 400, headers=staff, label="listRestaurantOrders: неизвестный status → 400")
     check(S, "GET", o, "/orders/queue?sort=random", 400, headers=staff, label="listRestaurantOrders: неизвестный sort → 400")
+    without_cookies = urllib.request.build_opener().open
+    order_path = f"/orders/{oid}"
+    check(S, "GET", o, order_path, 404, label="guest order: UUID без cookie", open_request=without_cookies)
+    grant = check(S, "POST", o, order_path + "/guest-recovery", 201, headers=staff, label="issueGuestRecoveryCode")
+    if grant and "code" in grant:
+        code = {"code": grant["code"]}
+        check(S, "POST", o, order_path + "/guest-access", 204, code, label="recoverGuestOrderAccess")
+        check(S, "POST", o, order_path + "/guest-access", 404, code, label="guest recovery: повтор кода")
+        check(S, "GET", o, order_path, 200, label="guest order: новый cookie")
+    check(S, "DELETE", o, "/orders/guest-access", 204, label="clearGuestOrderCookies")
+    check(S, "GET", o, order_path, 404, label="guest order: cookie удалён")
 
 
 def payment(r, m, o, p):

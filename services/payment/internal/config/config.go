@@ -26,6 +26,7 @@ type Config struct {
 	config.Base
 	Auth         authclient.Options // AUTH_MODE (dev|jwks), AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE
 	KafkaBrokers []string
+	OrdersURL    string
 
 	GatewayURL     string        // платёжный шлюз (в dev — mock-externals)
 	GatewayAPIKey  string        // ключ API шлюза (секрет)
@@ -55,6 +56,7 @@ func Load() (Config, error) {
 	c := Config{
 		Base:              config.LoadBase(r, "payment", "8085", true),
 		KafkaBrokers:      r.List("KAFKA_BROKERS", nil),
+		OrdersURL:         r.String("ORDERS_URL", "http://localhost:8084"),
 		GatewayURL:        r.String("GATEWAY_URL", "http://localhost:9091"),
 		GatewayTimeout:    r.Duration("GATEWAY_TIMEOUT", 5*time.Second),
 		POSURL:            r.String("POS_URL", "http://localhost:9093"),
@@ -87,7 +89,7 @@ func Load() (Config, error) {
 
 	err := r.Err()
 	var bad []error
-	for k, v := range map[string]string{"GATEWAY_URL": c.GatewayURL, "POS_URL": c.POSURL, "DEFAULT_RETURN_URL": c.DefaultReturnURL} {
+	for k, v := range map[string]string{"GATEWAY_URL": c.GatewayURL, "POS_URL": c.POSURL, "DEFAULT_RETURN_URL": c.DefaultReturnURL, "ORDERS_URL": c.OrdersURL} {
 		if u, e := url.Parse(v); e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			bad = append(bad, errors.New(k+" must be an http(s) URL"))
 		}

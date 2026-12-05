@@ -27,6 +27,7 @@ type Config struct {
 	RedisPassword string // секрет
 
 	RestaurantURL string // restaurant-service (координаты ресторана)
+	OrdersURL     string // orders-service (проверка гостевого ключа)
 
 	CourierURL           string        // курьерская система (в dev — mock-externals, модуль courier)
 	CourierAPIKey        string        // ключ API (секрет)
@@ -50,6 +51,7 @@ func load(r *config.Reader) (Config, error) {
 		KafkaBrokers:      r.List("KAFKA_BROKERS", nil),
 		RedisAddr:         r.String("REDIS_ADDR", ""),
 		RestaurantURL:     r.String("RESTAURANT_URL", "http://localhost:8082"),
+		OrdersURL:         r.String("ORDERS_URL", "http://localhost:8084"),
 		CourierURL:        r.String("COURIER_URL", "http://localhost:9094"),
 		CourierTimeout:    r.Duration("COURIER_TIMEOUT", 5*time.Second),
 		SearchTimeout:     r.Duration("SEARCH_TIMEOUT", 10*time.Minute),
@@ -71,7 +73,7 @@ func load(r *config.Reader) (Config, error) {
 	c.RedisPassword = r.String("REDIS_PASSWORD", "")
 
 	var bad []error
-	for k, v := range map[string]string{"RESTAURANT_URL": c.RestaurantURL, "COURIER_URL": c.CourierURL} {
+	for k, v := range map[string]string{"RESTAURANT_URL": c.RestaurantURL, "COURIER_URL": c.CourierURL, "ORDERS_URL": c.OrdersURL} {
 		if u, e := url.Parse(v); e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			bad = append(bad, errors.New(k+" must be an http(s) URL"))
 		}

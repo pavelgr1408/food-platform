@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Сервис | `services/delivery`, порт `8087`, БД `delivery` (Postgres) + Redis (последняя точка курьера) |
-| Контракт | `contracts/openapi/delivery.yaml` v1.3.0; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
+| Контракт | `contracts/openapi/delivery.yaml` v1.3.1; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
 | Kafka | потребляет `orders.state`, `orders.status`, `orders.payments.link`; публикует `orders.delivery.status` |
 | Внешние системы | курьерская система (в dev — `tools/mock-externals`, модуль `courier`); restaurant-service (координаты ресторана) |
 | Деньги | `bigint` копейки (ADR-13); сервис суммы не считает, а только передаёт курьерской системе |
@@ -59,7 +59,7 @@ flowchart LR
 
 | Метод | Путь | operationId | Доступ | Успех |
 |---|---|---|---|---|
-| GET | `/orders/{orderId}/delivery` | `getDeliveryInfo` | владелец заказа, сотрудник его ресторана, гость по знанию UUID | `200` |
+| GET | `/orders/{orderId}/delivery` | `getDeliveryInfo` | владелец заказа, сотрудник его ресторана, гость с cookie, проверенным через orders | `200` |
 | GET | `/orders/{orderId}/delivery/courier-location` | `getCourierLocation` | то же | `200` |
 | POST | `/webhooks/delivery/status` | `onCourierDeliveryStatus` | подпись `X-Signature` | `200 {"status":"accepted"}` |
 | GET | `/healthz`, `/readyz`, `/metrics` | — | служебные | `200` |

@@ -34,16 +34,17 @@ type Waker interface{ Wake() }
 
 // Config — настройки сценариев.
 type Config struct {
-	PaymentTimeout    time.Duration // pending_payment старше — отменяется (payment_timeout)
-	UnknownGrace      time.Duration // добавка к таймауту для заказов с paymentStatus=unknown (ждём итог от payment)
-	CartTTL           time.Duration // открытые корзины без изменений старше — удаляются
-	PrepMinutes       int           // типовое время приготовления (ETA, если свежей оценки производства нет)
-	LeadTimeTTL       time.Duration // срок годности реплики production.lead.time
-	DeliveryMinutes   int           // типовое время доставки поверх приготовления
-	DeliveryEtaTTL    time.Duration // срок годности оценки вручения от курьерской системы (S7)
-	NotReceivedAfter  time.Duration // готовый заказ самовывоза, не выданный за это время, → not_received (S6)
-	DefaultCurrency   string
-	PromotionCacheTTL time.Duration // как долго расчёт скидок использует снимок реплики акций (0 → 2с, <0 → без кэша), S8
+	RequireGuestAccess bool
+	PaymentTimeout     time.Duration // pending_payment старше — отменяется (payment_timeout)
+	UnknownGrace       time.Duration // добавка к таймауту для заказов с paymentStatus=unknown (ждём итог от payment)
+	CartTTL            time.Duration // открытые корзины без изменений старше — удаляются
+	PrepMinutes        int           // типовое время приготовления (ETA, если свежей оценки производства нет)
+	LeadTimeTTL        time.Duration // срок годности реплики production.lead.time
+	DeliveryMinutes    int           // типовое время доставки поверх приготовления
+	DeliveryEtaTTL     time.Duration // срок годности оценки вручения от курьерской системы (S7)
+	NotReceivedAfter   time.Duration // готовый заказ самовывоза, не выданный за это время, → not_received (S6)
+	DefaultCurrency    string
+	PromotionCacheTTL  time.Duration // как долго расчёт скидок использует снимок реплики акций (0 → 2с, <0 → без кэша), S8
 }
 
 func (c *Config) defaults() {

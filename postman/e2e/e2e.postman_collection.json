@@ -1966,9 +1966,9 @@
                   "const k = 'poll_383549'; const n = Number(cv.get(k) || 0);",
                   "let j = {}; try { j = pm.response.json(); } catch (e) {}",
                   "const code = pm.response.code;",
-                  "const done = (code === 200 && ['assigned','picked_up','en_route'].includes(j.status) && !!(j.courier && j.courier.name));",
+                  "const done = (code === 200 && ['assigned','picked_up','en_route'].includes(j.status));",
                   "if (!done && n < 60) { cv.set(k, n + 1); setTimeout(() => {}, 500); (pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest : postman.setNextRequest)(pm.info.requestName); }",
-                  "else { cv.unset(k); pm.test(\"курьер назначен, контакты видны\", () => pm.expect(done, 'не дождались: ' + pm.response.text()).to.be.true); }"
+                  "else { cv.unset(k); pm.test(\"курьер назначен, гостю не видны контакты\", () => { pm.expect(done).to.be.true; pm.expect(j.courier).to.be.undefined; }); }"
                 ]
               }
             }

@@ -15,7 +15,7 @@ const STATUSES: OrderStatus[] = ["pending_payment", "accepted", "cooking", "read
 const CANCEL_REASONS = ["customer_request", "out_of_stock", "restaurant_closed", "other"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const staffOrder = (m: MockOrder) => ({ ...m.order, ...(m.contact ? { contact: m.contact } : {}), ...(m.createdBy ? { createdBy: m.createdBy } : {}) });
+const staffOrder = (m: MockOrder) => ({ ...m.order, guest: m.owner === null, ...(m.contact ? { contact: m.contact } : {}), ...(m.createdBy ? { createdBy: m.createdBy } : {}) });
 
 export function createStaffHandlers(db: MockDb, ctx: Ctx): HttpHandler[] {
   const { principal, activePromos } = ctx;
@@ -33,6 +33,16 @@ export function createStaffHandlers(db: MockDb, ctx: Ctx): HttpHandler[] {
     return m && canAccessRestaurant(u, m.order.restaurantId) ? m : undefined;
   };
   const notFound = () => problem(404, "ORDER_NOT_FOUND", "Заказ не найден");
+
+  const guestRecovery = http.post(`${API}/orders/:id/guest-recovery`, ({ request, params }) => {
+    const a = needStaff(request);
+    if ("res" in a) return a.res;
+    const order = orderFor(a.u, String(params.id));
+    if (!order || order.owner !== null) return notFound();
+    const code = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    order.guestRecovery = { code, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+    return HttpResponse.json(order.guestRecovery, { status: 201 });
+  });
 
   /* ------------------------------ заказы ------------------------------ */
   const queue = http.get(`${API}/orders/queue`, ({ request }) => {
@@ -357,5 +367,5 @@ export function createStaffHandlers(db: MockDb, ctx: Ctx): HttpHandler[] {
   });
 
   /* `/promotions/manage` раньше `/promotions/:id` (в реальном API id — UUID, коллизии нет) */
-  return [queue, search, issuance, cancellation, pos, manage, create, history, activation, completion, get, put, del];
+  return [queue, search, guestRecovery, issuance, cancellation, pos, manage, create, history, activation, completion, get, put, del];
 }
