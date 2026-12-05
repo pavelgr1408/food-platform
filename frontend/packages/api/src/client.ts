@@ -110,6 +110,8 @@ export function createApi(cfg: ApiConfig) {
       http.request<T.Order>("POST", "/orders", { body, idempotencyKey }).then((r) => ({ order: r.data, replay: r.headers.get("Idempotent-Replay") === "true" })),
     get: (id: string, signal?: AbortSignal) => get<T.Order>(`/orders/${id}`, undefined, "optional", signal),
     eta: (id: string) => get<T.Eta>(`/orders/${id}/eta`),
+    choosePickup: (id: string) =>
+      http.request<T.Order>("PUT", `/orders/${id}/fulfillment`, { body: { type: "pickup" } }).then((r) => r.data),
     setPickupSlot: (id: string, slot: { from: string; to: string }) =>
       http.request<T.Eta>("PUT", `/orders/${id}/pickup-slot`, { body: slot }).then((r) => r.data),
 

@@ -164,6 +164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{orderId}/fulfillment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Выбрать самовывоз, если курьер не найден
+         * @description Владелец заказа или гость по UUID выбирает самовывоз в том же ресторане. Операция доступна для `courier_card` в `accepted`, `cooking` или `ready`, если доставка завершилась `failed/no_courier` и оплата ещё не подтверждена. Номер, состав, итог и стадия приготовления сохраняются, способ оплаты меняется на `pos`. Публикуется новая ревизия `orders.state`. Payment сверяет и закрывает курьерскую попытку, прежде чем допустить оплату на кассе. Если курьерский платёж подтвердится, он засчитывается в этот же заказ. Повтор уже выполненного перехода возвращает текущее состояние заказа.
+         */
+        put: operations["setOrderFulfillment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{orderId}/issuance": {
         parameters: {
             query?: never;
@@ -405,6 +425,8 @@ export interface components {
              * @example R2-261018-0007
              */
             number: string;
+            /** @description После перехода с доставки на самовывоз текущая попытка оплаты ещё сверяется. Нужно дождаться результата перед оплатой на кассе. */
+            paymentConfirmationPending?: boolean;
             paymentMethod: components["schemas"]["PaymentMethodType"];
             paymentStatus: components["schemas"]["PaymentStatus"];
             pickupSlot?: components["schemas"]["PickupSlot"];
@@ -974,6 +996,46 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    setOrderFulfillment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    type: "pickup";
+                };
+            };
+        };
+        responses: {
+            /** @description Заказ переведён на самовывоз */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description Смена способа получения недоступна (`ORDER_STATE_CONFLICT`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     markOrderIssued: {

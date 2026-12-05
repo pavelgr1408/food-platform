@@ -177,6 +177,15 @@ func (s *Store) SetStatus(ctx context.Context, db DBTX, o domain.Order, to domai
 	return s.appendHistory(ctx, db, o.ID, o.Status, to, reason, actor, at)
 }
 
+// ChoosePickup меняет способ получения и оплаты заказа, сохраняя снимок завершённой доставки.
+func (s *Store) ChoosePickup(ctx context.Context, db DBTX, id string, at time.Time) (int, error) {
+	var rev int
+	err := db.QueryRow(ctx, `UPDATE orders SET fulfillment_type = 'pickup', payment_method = 'pos',
+		address_raw = '', address_lat = NULL, address_lon = NULL, revision = revision + 1, updated_at = $2
+		WHERE id = $1 RETURNING revision`, id, at).Scan(&rev)
+	return rev, err
+}
+
 // SetPickupSlot сохраняет интервал и повышает revision состояния; возвращает новую ревизию.
 func (s *Store) SetPickupSlot(ctx context.Context, db DBTX, id string, from, to time.Time, at time.Time) (int, error) {
 	var rev int
@@ -283,9 +292,11 @@ func (s *Store) SetRefundStatus(ctx context.Context, db DBTX, id string, rs doma
 	return tag.RowsAffected() == 1, err
 }
 
-// ReadyPickupBefore возвращает id заказов самовывоза, готовых раньше before и не выданных (старые первыми).
+// ReadyPickupBefore возвращает готовые заказы самовывоза, ожидающие выдачи. После смены способа
+// получения отсчёт по-прежнему начинается не раньше завершения поиска курьера.
 func (s *Store) ReadyPickupBefore(ctx context.Context, db DBTX, before time.Time, limit int) ([]string, error) {
 	rows, err := db.Query(ctx, `SELECT id FROM orders WHERE status = 'ready' AND fulfillment_type = 'pickup' AND ready_at < $1
+		AND (delivery_updated_at IS NULL OR delivery_updated_at < $1)
 		ORDER BY ready_at LIMIT $2`, before, limit)
 	if err != nil {
 		return nil, err

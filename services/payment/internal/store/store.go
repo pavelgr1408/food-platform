@@ -293,10 +293,10 @@ func (s *Store) RetryRefund(ctx context.Context, db DBTX, id string, next time.T
 	return err
 }
 
-// ExpediteLive ускоряет сверку живых платежей заказа (заказ отменён: незавершённую операцию пора отменить у шлюза).
-func (s *Store) ExpediteLive(ctx context.Context, db DBTX, orderID string, at time.Time) error {
+// ExpediteLive ускоряет сверку живых платежей заказа. Пустой method означает любой способ оплаты.
+func (s *Store) ExpediteLive(ctx context.Context, db DBTX, orderID string, at time.Time, method domain.Method) error {
 	_, err := db.Exec(ctx, `UPDATE payments SET next_poll_at = LEAST(COALESCE(next_poll_at, $2), $2)
-		WHERE order_id = $1 AND status IN ('pending','authorized','unknown')`, orderID, at)
+		WHERE order_id = $1 AND ($3 = '' OR method = $3) AND status IN ('pending','authorized','unknown')`, orderID, at, string(method))
 	return err
 }
 

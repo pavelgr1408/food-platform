@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: orders-service — REST API
-  version: 1.10.2
+  version: 1.11.0
   description: >-
     Корзина, оформление и жизненный цикл заказа: расчёт суммы с учётом акций,
     выбор способа получения, оценка времени готовности (ETA), поиск заказа и
@@ -29,7 +29,7 @@ info:
     `pending_payment` (`paymentStatus=pending`), оплата курьеру/на кассе →
     сразу `accepted` (предоплаты нет). В `orders.state` заказ публикуется с
     `revision=1`; после подтверждения оплаты (S3) — повторно, `paymentStatus=paid`,
-    `revision+1`. Неоплаченный заказ не уходит в производство.
+    `revision+1`. Заказ с предоплатой уходит в производство после её подтверждения.
 
 
     **Доступ.** Корзина и заказ принадлежат пользователю (`userId`) либо гостю.
@@ -468,6 +468,46 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Eta' }
         '404': { $ref: '_common.yaml#/components/responses/NotFound' }
+
+  /orders/{orderId}/fulfillment:
+    put:
+      tags: [orders-service]
+      operationId: setOrderFulfillment
+      x-status: implemented
+      summary: Выбрать самовывоз, если курьер не найден
+      description: >-
+        Владелец заказа или гость по UUID выбирает самовывоз в том же ресторане.
+        Операция доступна для `courier_card` в `accepted`, `cooking` или `ready`,
+        если доставка завершилась `failed/no_courier` и оплата ещё не подтверждена.
+        Номер, состав, итог и стадия приготовления сохраняются, способ оплаты
+        меняется на `pos`. Публикуется новая ревизия `orders.state`. Payment
+        сверяет и закрывает курьерскую попытку, прежде чем допустить оплату на кассе.
+        Если курьерский платёж подтвердится, он засчитывается в этот же заказ.
+        Повтор уже выполненного перехода возвращает текущее состояние заказа.
+      parameters:
+        - { $ref: '_common.yaml#/components/parameters/OrderId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [pickup] }
+      responses:
+        '200':
+          description: Заказ переведён на самовывоз
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '_common.yaml#/components/responses/BadRequest' }
+        '404': { $ref: '_common.yaml#/components/responses/NotFound' }
+        '409':
+          description: Смена способа получения недоступна (`ORDER_STATE_CONFLICT`)
+          content:
+            application/problem+json:
+              schema: { $ref: '_common.yaml#/components/schemas/Problem' }
 
   /orders/{orderId}/pickup-slot:
     put:
@@ -936,6 +976,9 @@ components:
           type: string
           enum: [online, staff_fax]
         paymentStatus: { $ref: '_common.yaml#/components/schemas/PaymentStatus' }
+        paymentConfirmationPending:
+          type: boolean
+          description: После перехода с доставки на самовывоз текущая попытка оплаты ещё сверяется. Нужно дождаться результата перед оплатой на кассе.
         refundStatus:
           allOf:
             - $ref: '_common.yaml#/components/schemas/RefundStatus'

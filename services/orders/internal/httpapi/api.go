@@ -31,6 +31,7 @@ type Orders interface {
 	GetOrder(ctx context.Context, userID, id string) (domain.Order, error)
 	ListOrders(ctx context.Context, userID string, in service.ListOrdersInput) (service.OrderPage, error)
 	GetEta(ctx context.Context, userID, id string) (service.Eta, error)
+	ChoosePickup(ctx context.Context, userID, id string) (domain.Order, error)
 	SetPickupSlot(ctx context.Context, userID, id string, from, to time.Time) (domain.Order, error)
 	// Персонал (S6).
 	SearchOrder(ctx context.Context, a service.Actor, number string) (domain.Order, error)
@@ -80,6 +81,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /orders", requireUser(http.HandlerFunc(h.listOrders)))
 	mux.HandleFunc("GET /orders/{orderId}", h.getOrder)
 	mux.HandleFunc("GET /orders/{orderId}/eta", h.getEta)
+	mux.HandleFunc("PUT /orders/{orderId}/fulfillment", h.setOrderFulfillment)
 	mux.HandleFunc("PUT /orders/{orderId}/pickup-slot", h.setPickupSlot)
 
 	// Персонал (S6): роль проверяется здесь (гость → 401, CUSTOMER → 403), привязка к ресторану — в сервисе (чужой → 404).
@@ -340,6 +342,25 @@ func (h *handlers) getEta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, etaDTO{ReadyAt: e.ReadyAt.UTC(), DeliveryAt: e.DeliveryAt, EstimateMinutes: e.EstimateMinutes, Approximate: e.Approximate})
+}
+
+func (h *handlers) setOrderFulfillment(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Type domain.FulfillmentType `json:"type"`
+	}
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.Type != domain.FulfillmentPickup {
+		httpx.WriteProblem(w, r, http.StatusBadRequest, "INVALID_PARAMETER", "type must be pickup")
+		return
+	}
+	o, err := h.svc.ChoosePickup(r.Context(), userID(r), r.PathValue("orderId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toOrder(o))
 }
 
 func (h *handlers) setPickupSlot(w http.ResponseWriter, r *http.Request) {

@@ -115,6 +115,7 @@ x-routes:
   - { pattern: 'GET /orders/{orderId}',                                upstream: orders,     access: optional }
   - { pattern: 'GET /orders/{orderId}/eta',                            upstream: orders,     access: optional }
   - { pattern: 'PUT /orders/{orderId}/pickup-slot',                    upstream: orders,     access: optional }
+  - { pattern: 'PUT /orders/{orderId}/fulfillment',                    upstream: orders,     access: optional }
   - { pattern: 'POST /orders/{orderId}/issuance',                      upstream: orders,     access: required, roles: [STAFF, FRANCHISE_OWNER, HQ_STAFF], note: 'markOrderIssued (S6)' }
   - { pattern: 'POST /orders/{orderId}/cancellation',                  upstream: orders,     access: required, roles: [STAFF, FRANCHISE_OWNER, HQ_STAFF], sensitive: true, note: 'cancelOrder (S6): запускает возврат денег' }
   - { pattern: 'GET /orders/{orderId}/payment-methods',                upstream: payment,    access: optional }

@@ -188,7 +188,7 @@ Idempotency-Key: <uuid>
 | pickup | да | нет | да |
 | delivery | да | да | нет |
 
-Ответ `Order`: `id, number, restaurantId, status, statusReason?, channel, paymentStatus, refundStatus?, paymentMethod, items[], fulfillment, pickupSlot?, subtotal, discountTotal, appliedPromotions[], total, delivery?, createdAt`. Для персонала (`searchOrder`) добавляются `contact` и `createdBy`. `delivery` (`status`, `failReason`, `hint=pickup` при `no_courier`, `etaAt` пока доставка не завершена) присутствует только у заказов с доставкой и только когда пришёл хотя бы один статус курьера.
+Ответ `Order`: `id, number, restaurantId, status, statusReason?, channel, paymentStatus, paymentConfirmationPending?, refundStatus?, paymentMethod, items[], fulfillment, pickupSlot?, subtotal, discountTotal, appliedPromotions[], total, delivery?, createdAt`. Для персонала (`searchOrder`) добавляются `contact` и `createdBy`. `delivery` (`status`, `failReason`, `hint=pickup` при `no_courier`, `etaAt` пока доставка не завершена) присутствует только у заказов с доставкой и только когда пришёл хотя бы один статус курьера. `paymentConfirmationPending` предупреждает о сверке оплаты после перехода на самовывоз.
 
 ### 3.3. ETA
 
@@ -340,7 +340,7 @@ stateDiagram-v2
 | `picked_up`, `en_route` | `ready → on_delivery` (reason `courier_picked_up`) |
 | `delivered` | `→ on_delivery → delivered`; если оплачен — `closed` |
 | `failed` + `undelivered` | `→ on_delivery → not_received` |
-| `failed` + `no_courier` | заказ **не меняется** (E2: остаётся `ready`, клиенту предложено забрать самому, `hint=pickup`; персонал может выдать заказ) |
+| `failed` + `no_courier` | стадия заказа сохраняется. Оплаченный готовый заказ можно выдать в ресторане. Для неоплаченного `courier_card` клиент может выбрать самовывоз. |
 | `failed` + `cancelled`, `searching`, `assigned` | заказ не меняется |
 
 Если заказ ещё готовится — применение откладывается до `ready`.
@@ -586,7 +586,7 @@ erDiagram
 
 Доставка требует координаты и попадания в радиус (`422 ADDRESS_OUT_OF_ZONE` с `hint=pickup`). `courier_card` → заказ `accepted` сразу (`pending` по оплате); курьер ищется параллельно с готовкой; платёж создаёт система (payment), деньги подтверждает шлюз после вручения; `delivered` → `closed`, когда `paymentStatus=paid`.
 
-**E2 «нет курьера»:** `delivery.failed/no_courier` → заказ остаётся `ready`, в ответе `delivery.hint=pickup`; клиент забирает сам, персонал выдаёт заказ (`NOT_PICKUP_ORDER` для доставки не срабатывает), либо через 2 часа `not_received`.
+**E2 «нет курьера».** При `failed/no_courier` карточка заказа сообщает, что доставка сорвалась. Оплаченный готовый заказ можно забрать в ресторане. Для неоплаченного `courier_card` клиент может выбрать самовывоз через `PUT /orders/{orderId}/fulfillment` с `type=pickup`. Номер, состав, сумма и стадия приготовления сохраняются, а `orders.state` публикует новый способ получения и оплаты с увеличенной ревизией. Payment сверяет курьерскую попытку. Если она закрылась без списания, сотрудник принимает оплату на кассе. Если оплата прошла, её засчитывают в тот же заказ. Выдача требует `ready` и `paid`. Срок ожидания выдачи отсчитывается от более позднего из двух моментов — готовности заказа и завершения поиска курьера.
 
 ### UC-ORD-03. ETA
 

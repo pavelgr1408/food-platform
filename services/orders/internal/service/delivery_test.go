@@ -301,6 +301,59 @@ func TestNoCourierUnpaidCourierOrderNeedsPaymentBeforeIssue(t *testing.T) {
 	}
 }
 
+func TestChoosePickupAfterNoCourier(t *testing.T) {
+	e := newEnv(t)
+	o := e.deliveryOrder(t, domain.PayCourierCard)
+	e.ready(t, o.ID)
+	_, err := e.svc.ChoosePickup(ctx, "", o.ID)
+	wantCode(t, err, "ORDER_STATE_CONFLICT")
+
+	e.clock.Advance(3 * time.Hour)
+	e.mustDelivery(t, o.ID, "failed", "no_courier", nil, e.clock.Now())
+	e.mustPay(t, o.ID, "unknown", e.clock.Now())
+	before := len(e.outbox(t))
+	pickup, err := e.svc.ChoosePickup(ctx, "", o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pickup.Fulfillment != domain.FulfillmentPickup || pickup.PaymentMethod != domain.PayPOS || pickup.PaymentStatus != domain.PaymentUnknown ||
+		pickup.Status != domain.StatusReady || pickup.Number != o.Number || pickup.Total != o.Total || pickup.Address != (domain.Address{}) || pickup.Revision != o.Revision+1 {
+		t.Fatalf("unexpected pickup: %+v", pickup)
+	}
+	repeated, err := e.svc.ChoosePickup(ctx, "", o.ID)
+	if err != nil || repeated.Revision != pickup.Revision {
+		t.Fatalf("repeat changed the order: %+v %v", repeated, err)
+	}
+	rows := e.outbox(t)
+	if len(rows) != before+1 {
+		t.Fatalf("want one new outbox row, got %d", len(rows)-before)
+	}
+	var state service.OrderStateEvent
+	for _, row := range rows[before:] {
+		if row.Topic != service.TopicState {
+			t.Fatalf("unexpected topic %s", row.Topic)
+		}
+		if err := json.Unmarshal(row.Payload, &state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state.FulfillmentType != "pickup" || state.PaymentMethod != "restaurant" || state.Revision != pickup.Revision || state.DeliveryLocation != nil || state.DeliveryAddress != "" {
+		t.Fatalf("unexpected event: %+v", state)
+	}
+	n, err := e.svc.ExpireNotReceived(ctx)
+	if err != nil || n != 0 {
+		t.Fatalf("pickup expired before the customer could collect: %d %v", n, err)
+	}
+	e.mustDelivery(t, o.ID, "assigned", "", nil, e.clock.Now().Add(time.Second))
+	_, err = e.svc.IssueOrder(ctx, staff1, o.ID)
+	wantCode(t, err, "ORDER_NOT_PAID")
+	e.clock.Advance(time.Minute)
+	e.mustPay(t, o.ID, "paid", e.clock.Now())
+	if issued, err := e.svc.IssueOrder(ctx, staff1, o.ID); err != nil || issued.Status != domain.StatusClosed {
+		t.Fatalf("issue pickup: %+v %v", issued, err)
+	}
+}
+
 func TestNoCourierOrderExpiresAsNotReceived(t *testing.T) {
 	e := newEnv(t)
 	o := e.paidDelivery(t)

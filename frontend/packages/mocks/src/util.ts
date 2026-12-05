@@ -32,9 +32,15 @@ export function advanceOrder(db: MockDb, m: MockOrder) {
 /** Ленивое «подтверждение терминала» и возврата: в реальной системе это вебхук кассы / событие payment. */
 export function settle(m: MockOrder, now = Date.now()) {
   const o = m.order;
+  if (m.pickupFallback?.settleAt !== undefined && (now >= m.pickupFallback.settleAt || o.paymentStatus === "paid")) {
+    m.pickupFallback.settleAt = undefined;
+    if (o.paymentStatus !== "paid") o.paymentStatus = "declined";
+    delete o.paymentConfirmationPending;
+  }
   if (m.pos && now >= m.pos.settleAt && (o.paymentStatus === "pending" || o.paymentStatus === "unknown")) {
     o.paymentStatus = "paid";
     m.pos.paidAt = new Date(m.pos.settleAt).toISOString();
+    delete o.paymentConfirmationPending;
   }
   if (m.refund && !m.refund.refundedAt && now - Date.parse(m.refund.requestedAt) > 2000) {
     m.refund.refundedAt = new Date().toISOString();

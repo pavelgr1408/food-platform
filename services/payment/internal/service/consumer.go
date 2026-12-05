@@ -64,6 +64,9 @@ func (s *Service) HandleEvent(ctx context.Context, tx pgx.Tx, ev kafka.Event) er
 		if !changed {
 			s.log.DebugContext(ctx, "stale orders.state ignored", "order_id", p.OrderID, "revision", p.Revision)
 		}
+		if changed && m == domain.MethodPOS && p.FulfillmentType == "pickup" {
+			return s.st.ExpediteLive(ctx, tx, p.OrderID, s.now(), domain.MethodCourierCard)
+		}
 		return s.startCourierPayment(ctx, tx, p.OrderID)
 	case TopicStatus:
 		var p orderStatusPayload
@@ -78,7 +81,7 @@ func (s *Service) HandleEvent(ctx context.Context, tx pgx.Tx, ev kafka.Event) er
 		}
 		if p.Status == domain.OrderCancelled {
 			// Незавершённые операции пора отменить у шлюза (reconciler), оплаченные — вернуть (цикл возвратов).
-			return s.st.ExpediteLive(ctx, tx, p.OrderID, s.now())
+			return s.st.ExpediteLive(ctx, tx, p.OrderID, s.now(), "")
 		}
 		return nil
 	}

@@ -451,6 +451,61 @@ func TestPosPaymentRefundGoesThroughPOSGateway(t *testing.T) {
 	}
 }
 
+func TestPickupAfterNoCourierReconcilesBeforePOS(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		linkIssued   bool
+		paidOnCancel bool
+	}{
+		{name: "cancel existing courier payment", linkIssued: true},
+		{name: "count a payment completed during cancellation", linkIssued: true, paidOnCancel: true},
+		{name: "recover and cancel without publishing a new link"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, pos := newPOSEnv(t)
+			o := e.courierOrder(t)
+			e.status(t, o, "ready", e.clock.Now())
+			if tc.linkIssued {
+				if _, err := e.svc.Reconcile(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			courier := e.paymentOf(t, o)
+			links := len(e.outbox(t, service.TopicPaymentLink, o))
+			e.state(t, o, 2, "restaurant", "", 77700, "pickup")
+			e.state(t, o, 1, "courier", "", 77700, "delivery") // запоздавший снимок
+			_, err := e.svc.InitiatePos(ctx, staff1, o, domain.TenderCard)
+			wantCode(t, err, "PAYMENT_IN_PROGRESS")
+			if pos.Operations() != 0 {
+				t.Fatal("POS charged before the courier payment was reconciled")
+			}
+
+			e.gw.PaidOnCancel = tc.paidOnCancel
+			if n, err := e.svc.Reconcile(ctx); err != nil || n != 1 {
+				t.Fatalf("expected one expedited reconciliation, got %d %v", n, err)
+			}
+			prior, err := e.svc.Get(ctx, "", o, courier.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e.gw.Calls.Cancel != 1 || len(e.outbox(t, service.TopicPaymentLink, o)) != links {
+				t.Fatalf("cancel calls: %d, courier link count changed", e.gw.Calls.Cancel)
+			}
+			payment, err := e.svc.InitiatePos(ctx, staff1, o, domain.TenderCard)
+			if tc.paidOnCancel {
+				wantCode(t, err, "ALREADY_PAID")
+				if prior.Status != domain.StatusPaid || pos.Operations() != 0 {
+					t.Fatalf("the courier payment must settle the order: %+v", prior)
+				}
+				return
+			}
+			if prior.Status != domain.StatusDeclined || prior.DeclineReason != "fulfillment_changed" || err != nil || payment.Method != domain.MethodPOS || payment.Attempt != 2 || pos.Operations() != 1 {
+				t.Fatalf("courier payment: %+v, POS payment: %+v, err: %v", prior, payment, err)
+			}
+		})
+	}
+}
+
 func TestRefundWithoutGatewayOperationFailsForManualHandling(t *testing.T) {
 	e := newEnv(t)
 	o := e.order(t, "online", "", 1000)

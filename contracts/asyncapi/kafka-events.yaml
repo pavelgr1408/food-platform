@@ -809,13 +809,12 @@ components:
           type: integer
           minimum: 1
           description: >-
-            Монотонная версия состояния заказа (ADR-10). Заказ публикуется в
-            `orders.state` минимум дважды: при создании (`paymentStatus=pending`,
-            его обрабатывает только payment-service) и после оплаты
-            (`paymentStatus=paid`, `revision+1`). Потребитель игнорирует события
-            с revision ≤ уже обработанной. Производство и доставка действуют,
-            только если `paymentStatus=paid` ИЛИ `paymentMethod` ∈ {courier,
-            restaurant} (предоплаты нет).
+            Монотонная версия состояния заказа (ADR-10). Снимок публикуется при
+            создании (`paymentStatus=pending`), после подтверждения оплаты
+            (`paymentStatus=paid`) и при смене способа получения или слота.
+            Потребитель игнорирует события с revision ≤ уже обработанной.
+            Производство действует при оплаченной предоплате или способе
+            `courier` либо `restaurant`. Доставка принимает только `delivery`.
         orderNumber:
           type: string
         restaurantId:
@@ -827,6 +826,11 @@ components:
         fulfillmentType:
           type: string
           enum: [delivery, pickup]
+          description: >-
+            При выборе самовывоза после `no_courier` новый снимок того же заказа
+            содержит `pickup` и `paymentMethod=restaurant` без адреса доставки.
+            Payment закрывает незавершённую курьерскую попытку перед новой оплатой,
+            а подтверждённый платёж сохраняет за тем же заказом.
         deliveryAddress:
           type: string
         deliveryLocation:
