@@ -188,8 +188,9 @@ describe("смена ресторана и состояния заказа", () 
     const m = [...db.orders.values()][0]!;
     m.order = { ...m.order, status, statusReason: reason } as typeof m.order;
     await router.navigate("/orders");
-    expect(await screen.findByText(/R\d-\d{6}-\d{4}/)).toBeInTheDocument();
-    await router.navigate(`/orders/${m.order.id}`);
+    const historyLink = await screen.findByRole("link", { name: new RegExp(m.order.number) });
+    expect(historyLink).toHaveAttribute("href", `/orders/${m.order.id}`);
+    await u.click(historyLink);
     expect((await screen.findAllByText(status === "cancelled" ? "Отменён" : "Не получен")).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(status === "cancelled" ? "Не оплачен вовремя" : "Заказ не забрали за 2 часа")).length).toBeGreaterThan(0);
   });
