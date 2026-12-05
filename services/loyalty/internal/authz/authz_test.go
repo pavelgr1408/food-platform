@@ -122,6 +122,23 @@ func TestHTTPFailClosed(t *testing.T) {
 	}
 }
 
+type unavailableTransport struct{}
+
+func (unavailableTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("test: auth upstream unavailable")
+}
+
+func TestUnavailableAuthNeverAllowsPromotionMutation(t *testing.T) {
+	client := httpx.NewClient(httpx.ClientConfig{Transport: unavailableTransport{}, MaxRetries: -1})
+	auth := NewHTTP("http://auth.test", client)
+	decision, err := auth.CanManagePromotion(context.Background(), Request{
+		Principal: principal([]string{"HQ_STAFF"}), Authorization: "Bearer fixture", Scope: "national",
+	})
+	if !errors.Is(err, ErrUnavailable) || decision.Allowed {
+		t.Fatalf("decision = %+v, error = %v", decision, err)
+	}
+}
+
 func TestHTTPNoTokenAndRejectedToken(t *testing.T) {
 	var calls atomic.Int32
 	var got map[string]string

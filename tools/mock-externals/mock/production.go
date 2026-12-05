@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -19,11 +20,11 @@ import (
 // Мок системы производства (:9092). Внешняя система без REST API: общается с платформой только через Kafka.
 //
 //	orders.state  ──►  production  ──►  orders.dish.status   (снимок статусов всех блюд заказа)
+//	orders.status ──►                 (отмена заказа)
 //	                               ──►  production.lead.time  (время приготовления по ресторанам)
 //
-// Правило взятия заказа в работу — ADR-10: paymentStatus=paid ИЛИ оплата не предоплатная
-// (paymentMethod ∈ {courier, restaurant}). Неоплаченное состояние игнорируется, дедупликация по orderId
-// (повторные revision того же заказа в работу не берутся).
+// Правило ADR-10: для online требуется paid, для courier/restaurant достаточно pending.
+// Допуск проверяется по последней ревизии, постановка в очередь дедуплицируется по orderId.
 //
 // Ход заказа: queued (сразу) → через QUEUE_DELAY все блюда cooking → через COOK_TIME (+ i×STAGGER для i-го
 // блюда) блюдо ready. Каждое изменение публикуется снимком всех блюд; updatedAt монотонен.
@@ -33,7 +34,7 @@ import (
 //
 // Env (все необязательны): MOCK_PRODUCTION_QUEUE_DELAY=2s, MOCK_PRODUCTION_COOK_TIME=3s, MOCK_PRODUCTION_STAGGER=0,
 // MOCK_PRODUCTION_BASE_LEAD_MINUTES=15, MOCK_PRODUCTION_PER_ORDER_MINUTES=2, MOCK_PRODUCTION_LOAD_CAPACITY=10,
-// MOCK_PRODUCTION_LEAD_INTERVAL=10s.
+// MOCK_PRODUCTION_LEAD_INTERVAL=10s. MOCK_PRODUCTION_STATE_FILE включает восстановление очереди.
 //
 // Управление сценарием (Postman/newman):
 //
@@ -48,14 +49,15 @@ type productionMock struct {
 	ctx context.Context
 	env *Env
 	pub kafka.Publisher
-	cl  *kgo.Client // консьюмер orders.state (nil в unit-тестах)
+	cl  *kgo.Client // консьюмер orders.state и orders.status (nil в unit-тестах)
 
 	cfg     prodTiming
+	store   productionStore
 	paused  bool
 	orders  map[string]*prodOrder
 	leads   map[string]*prodLead
 	ignored int
-	lastAt  map[string]time.Time // монотонность updatedAt по заказу / measuredAt по ресторану
+	lastAt  map[string]time.Time // монотонность measuredAt по ресторану
 }
 
 type prodTiming struct {
@@ -65,13 +67,21 @@ type prodTiming struct {
 }
 
 type prodOrder struct {
-	ID, RestaurantID string
-	Dishes           []*prodDish
-	StartedAt        time.Time
-	Done             bool
+	ID, RestaurantID     string
+	Revision             int
+	Dishes               []prodDish // пусто до допуска на кухню
+	StartedAt            time.Time
+	Queue, Cook, Stagger time.Duration
+	Done                 bool
+	Cancelled            bool
+	UpdatedAt            time.Time
+	Pending              *kafka.Event
 }
 
-type prodDish struct{ ID, Status string }
+type prodDish struct {
+	ID     string `json:"dishId"`
+	Status string `json:"status"`
+}
 
 type prodLead struct {
 	RestaurantID string
@@ -81,9 +91,11 @@ type prodLead struct {
 
 // Топики и типы событий производства.
 const (
-	topicOrdersState = "orders.state"
-	topicDishStatus  = "orders.dish.status"
-	topicLeadTime    = "production.lead.time"
+	topicOrdersState  = "orders.state"
+	topicOrdersStatus = "orders.status"
+	topicDishStatus   = "orders.dish.status"
+	topicLeadTime     = "production.lead.time"
+	productionRetry   = time.Second
 )
 
 func init() { Register("production", func() Module { return &productionMock{} }) }
@@ -113,6 +125,7 @@ func (m *productionMock) Register(mux *http.ServeMux, env *Env) {
 	r := config.FromEnv()
 	m.env, m.ctx = env, context.Background()
 	def := m.defaultTiming(r)
+	m.store = productionStore(r.String("MOCK_PRODUCTION_STATE_FILE", ""))
 	if err := r.Err(); err != nil {
 		env.Log.Error("production mock: configuration error, defaults used", "error", err)
 	}
@@ -123,7 +136,9 @@ func (m *productionMock) Register(mux *http.ServeMux, env *Env) {
 	mux.HandleFunc("POST /_admin/production/mode", func(w http.ResponseWriter, req *http.Request) {
 		switch v := req.URL.Query().Get("queue"); v {
 		case "on", "off":
-			m.setPaused(v == "off")
+			m.mu.Lock()
+			m.setPausedLocked(v == "off")
+			m.mu.Unlock()
 			writeJSON(w, http.StatusOK, map[string]string{"queue": v})
 		default:
 			http.Error(w, "queue must be on|off", http.StatusBadRequest)
@@ -171,9 +186,15 @@ func (m *productionMock) Register(mux *http.ServeMux, env *Env) {
 		writeJSON(w, http.StatusOK, map[string]any{"restaurantId": rid, "leadTimeMinutes": minutes, "fixed": override != nil})
 	})
 	mux.HandleFunc("POST /_admin/production/reset", func(w http.ResponseWriter, _ *http.Request) {
-		m.setPaused(false)
 		m.mu.Lock()
+		if err := m.store.save(nil); err != nil {
+			m.mu.Unlock()
+			m.env.Log.Error("production mock: reset state failed", "error", err)
+			http.Error(w, "could not reset production state", http.StatusInternalServerError)
+			return
+		}
 		m.resetLocked(def)
+		m.setPausedLocked(false)
 		m.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -192,12 +213,15 @@ func (m *productionMock) inspect() map[string]any {
 	defer m.mu.Unlock()
 	orders := make([]map[string]any, 0, len(m.orders))
 	for _, o := range m.orders {
+		if len(o.Dishes) == 0 {
+			continue
+		}
 		ds := make([]map[string]string, 0, len(o.Dishes))
 		for _, d := range o.Dishes {
 			ds = append(ds, map[string]string{"dishId": d.ID, "status": d.Status})
 		}
 		orders = append(orders, map[string]any{"orderId": o.ID, "restaurantId": o.RestaurantID, "dishes": ds,
-			"startedAt": o.StartedAt, "done": o.Done})
+			"startedAt": o.StartedAt, "done": o.Done, "cancelled": o.Cancelled})
 	}
 	sort.Slice(orders, func(i, j int) bool { return orders[i]["orderId"].(string) < orders[j]["orderId"].(string) })
 	leads := make([]map[string]any, 0, len(m.leads))
@@ -213,68 +237,123 @@ func (m *productionMock) inspect() map[string]any {
 	return map[string]any{"queue": mode, "timing": m.timingView(), "orders": orders, "leadTimes": leads, "ignoredStates": m.ignored}
 }
 
-// Start подключает Kafka: консьюмер orders.state и периодическую публикацию времени приготовления.
+// Start запускает консьюмер событий заказа и периодическую публикацию времени приготовления.
 func (m *productionMock) Start(ctx context.Context, env *Env) error {
-	m.ctx = ctx
 	if len(env.Brokers) == 0 {
 		return fmt.Errorf("production mock needs KAFKA_BROKERS")
+	}
+	orders, err := m.store.load()
+	if err != nil {
+		return err
 	}
 	prod, err := kafka.NewProducer(env.Brokers, "mock-production")
 	if err != nil {
 		return err
 	}
 	cl, err := kgo.NewClient(kgo.SeedBrokers(env.Brokers...), kgo.ClientID("mock-production"),
-		kgo.ConsumerGroup("mock-production"), kgo.ConsumeTopics(topicOrdersState),
+		kgo.ConsumerGroup("mock-production"), kgo.ConsumeTopics(topicOrdersState, topicOrdersStatus),
+		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	if err != nil {
 		prod.Close()
 		return err
 	}
 	m.mu.Lock()
-	m.pub, m.cl = prod, cl
+	m.ctx, m.pub, m.cl = ctx, prod, cl
+	m.restoreLocked(orders)
 	m.mu.Unlock()
-	env.wg.Add(1)
+	env.wg.Add(2)
 	go func() {
 		defer env.wg.Done()
 		defer prod.Close()
-		defer cl.Close()
+		defer cl.CloseAllowingRebalance()
 		m.run(ctx, cl)
+	}()
+	go func() {
+		defer env.wg.Done()
+		m.runLeadTime(ctx)
 	}()
 	return nil
 }
 
 func (m *productionMock) run(ctx context.Context, cl *kgo.Client) {
+	for ctx.Err() == nil {
+		f := cl.PollRecords(ctx, 1)
+		if f.IsClientClosed() || ctx.Err() != nil {
+			return
+		}
+		f.EachError(func(t string, p int32, err error) {
+			m.env.Log.Error("production mock: fetch error", "topic", t, "partition", p, "error", err)
+		})
+		f.EachRecord(func(r *kgo.Record) {
+			for ctx.Err() == nil {
+				if err := m.handleOrderEvent(r.Topic, r.Value); err != nil {
+					m.env.Log.Error("production mock: save order state failed", "error", err)
+					select {
+					case <-time.After(productionRetry):
+					case <-ctx.Done():
+					}
+					continue
+				}
+				if err := cl.CommitRecords(ctx, r); err != nil && ctx.Err() == nil {
+					m.env.Log.Error("production mock: commit failed", "error", err)
+				}
+				break
+			}
+		})
+		cl.AllowRebalance()
+	}
+}
+
+func (m *productionMock) handleOrderEvent(topic string, raw []byte) error {
+	if topic == topicOrdersStatus {
+		return m.onOrderStatus(raw)
+	}
+	return m.onState(raw)
+}
+
+func (m *productionMock) onOrderStatus(raw []byte) error {
+	var status struct {
+		OrderID string `json:"orderId"`
+		Status  string `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &status); err != nil || status.OrderID == "" {
+		m.env.Log.Warn("production mock: bad orders.status payload", "error", err)
+		return nil
+	}
+	if status.Status != "cancelled" {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := prodOrder{ID: status.OrderID, Cancelled: true}
+	previous := m.orders[status.OrderID]
+	if previous != nil {
+		if previous.Cancelled {
+			return nil
+		}
+		next = *previous
+		next.Cancelled, next.Pending = true, nil
+	}
+	if _, err := m.saveOrderLocked(next); err != nil {
+		return err
+	}
+	if len(next.Dishes) > 0 && !next.Done {
+		m.leadLocked(next.RestaurantID).Active--
+		m.publishLeadLocked(next.RestaurantID)
+	}
+	return nil
+}
+
+func (m *productionMock) runLeadTime(ctx context.Context) {
 	tick := time.NewTicker(m.leadInterval())
 	defer tick.Stop()
-	fetched := make(chan kgo.Fetches)
-	go func() {
-		defer close(fetched)
-		for {
-			f := cl.PollFetches(ctx)
-			if f.IsClientClosed() || ctx.Err() != nil {
-				return
-			}
-			select {
-			case fetched <- f:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 			m.publishAllLeads()
-		case f, ok := <-fetched:
-			if !ok {
-				return
-			}
-			f.EachError(func(t string, p int32, err error) {
-				m.env.Log.Error("production mock: fetch error", "topic", t, "partition", p, "error", err)
-			})
-			f.EachRecord(func(r *kgo.Record) { m.onState(r.Value) })
 		}
 	}
 }
@@ -288,19 +367,16 @@ func (m *productionMock) leadInterval() time.Duration {
 	return m.cfg.LeadInterval
 }
 
-// setPaused приостанавливает/возобновляет чтение orders.state (E3: «авария очереди»).
-func (m *productionMock) setPaused(p bool) {
-	m.mu.Lock()
+// setPausedLocked приостанавливает или возобновляет чтение orders.state.
+func (m *productionMock) setPausedLocked(p bool) {
 	m.paused = p
-	cl := m.cl
-	m.mu.Unlock()
-	if cl == nil {
+	if m.cl == nil {
 		return
 	}
 	if p {
-		cl.PauseFetchTopics(topicOrdersState)
+		m.cl.PauseFetchTopics(topicOrdersState)
 	} else {
-		cl.ResumeFetchTopics(topicOrdersState)
+		m.cl.ResumeFetchTopics(topicOrdersState)
 	}
 }
 
@@ -317,87 +393,155 @@ type stateIn struct {
 
 // eligible — правило ADR-10: производство действует, только если оплачено или предоплаты нет.
 func (s stateIn) eligible() bool {
-	return s.PaymentStatus == "paid" || s.PaymentMethod == "courier" || s.PaymentMethod == "restaurant"
+	// В v1 способ оплаты необязателен. Для допуска без него нужен paid.
+	return s.PaymentStatus == "paid" ||
+		s.PaymentStatus == "pending" && (s.PaymentMethod == "courier" || s.PaymentMethod == "restaurant")
 }
 
-// onState обрабатывает одно событие orders.state.
-func (m *productionMock) onState(raw []byte) {
+// onState возвращает nil только после сохранения обработанной ревизии или пропуска записи.
+func (m *productionMock) onState(raw []byte) error {
 	var s stateIn
-	if err := json.Unmarshal(raw, &s); err != nil || s.OrderID == "" || s.RestaurantID == "" {
+	if err := json.Unmarshal(raw, &s); err != nil || s.OrderID == "" || s.RestaurantID == "" || s.Revision < 1 {
 		m.env.Log.Warn("production mock: bad orders.state payload", "error", err)
-		return
+		return nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// ресторан виден уже по неоплаченному состоянию — оценка времени будет готова к моменту оплаты
-	if _, known := m.leads[s.RestaurantID]; !known {
-		m.leadLocked(s.RestaurantID)
-		m.publishLeadLocked(s.RestaurantID)
+	next := prodOrder{ID: s.OrderID, RestaurantID: s.RestaurantID, Revision: s.Revision}
+	if order := m.orders[s.OrderID]; order != nil {
+		if order.Cancelled || s.Revision <= order.Revision {
+			return nil
+		}
+		next = *order
+		next.Revision = s.Revision
 	}
-	if !s.eligible() {
-		m.ignored++
-		return
+	if len(next.Dishes) > 0 {
+		_, err := m.saveOrderLocked(next) // новая ревизия уже поставленного заказа
+		return err
 	}
-	if _, started := m.orders[s.OrderID]; started {
-		return // дедупликация: заказ уже в работе
-	}
-	o := &prodOrder{ID: s.OrderID, RestaurantID: s.RestaurantID, StartedAt: time.Now().UTC()}
-	seen := map[string]bool{}
-	for _, it := range s.Items {
-		if it.DishID != "" && !seen[it.DishID] {
-			seen[it.DishID] = true
-			o.Dishes = append(o.Dishes, &prodDish{ID: it.DishID, Status: "queued"})
+	if s.eligible() {
+		seen := map[string]bool{}
+		for _, it := range s.Items {
+			if it.DishID != "" && !seen[it.DishID] {
+				seen[it.DishID] = true
+				next.Dishes = append(next.Dishes, prodDish{ID: it.DishID, Status: "queued"})
+			}
 		}
 	}
-	if len(o.Dishes) == 0 {
+	if len(next.Dishes) == 0 {
+		if _, err := m.saveOrderLocked(next); err != nil {
+			return err
+		}
+		// Оценка времени нужна и для ресторана с заказом, ожидающим оплаты.
+		if _, known := m.leads[next.RestaurantID]; !known {
+			m.publishLeadLocked(next.RestaurantID)
+		}
 		m.ignored++
-		return
+		return nil
 	}
-	m.orders[o.ID] = o
-	m.leadLocked(o.RestaurantID).Active++
-	m.publishDishesLocked(o)
-	m.publishLeadLocked(o.RestaurantID)
 
-	cfg := m.cfg
-	m.env.AfterD(m.ctx, cfg.Queue, func() { m.advance(o, -1, "cooking") })
-	if cfg.Stagger == 0 { // все блюда готовы одновременно — один снимок
-		m.env.AfterD(m.ctx, cfg.Queue+cfg.Cook, func() { m.advance(o, -1, "ready") })
-		return
+	next.StartedAt = time.Now().UTC()
+	next.Queue, next.Cook, next.Stagger = m.cfg.Queue, m.cfg.Cook, m.cfg.Stagger
+	order, err := m.saveSnapshotLocked(next)
+	if err != nil {
+		return err
 	}
-	for i := range o.Dishes {
-		i := i
-		m.env.AfterD(m.ctx, cfg.Queue+cfg.Cook+time.Duration(i)*cfg.Stagger, func() { m.advance(o, i, "ready") })
+	m.leadLocked(order.RestaurantID).Active++
+	m.scheduleLocked(order)
+	m.publishLeadLocked(order.RestaurantID)
+	return nil
+}
+
+func (m *productionMock) restoreLocked(orders map[string]*prodOrder) {
+	m.orders = orders
+	for _, o := range orders {
+		if o.Cancelled {
+			continue
+		}
+		lead := m.leadLocked(o.RestaurantID)
+		if len(o.Dishes) == 0 {
+			continue
+		}
+		if !o.Done {
+			lead.Active++
+		}
+		m.env.AfterD(m.ctx, 0, func() { m.resume(o) })
 	}
 }
 
-// advance меняет статус блюда i (i<0 — всех) и публикует снимок. Устаревшие таймеры (после reset) ничего не делают.
+func (m *productionMock) resume(o *prodOrder) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.orders[o.ID] == o {
+		m.scheduleLocked(o)
+	}
+}
+
+// scheduleLocked продолжает работу после публикации текущего снимка. Повтор использует тот же event-id.
+func (m *productionMock) scheduleLocked(o *prodOrder) {
+	if m.ctx.Err() != nil || o.Cancelled {
+		return
+	}
+	if o.Pending != nil {
+		if !m.publishEventLocked(*o.Pending) {
+			m.env.AfterD(m.ctx, productionRetry, func() { m.resume(o) })
+			return
+		}
+		// Файл может содержать уже опубликованный снимок. При рестарте его повтор
+		// с тем же event-id безопасен для inbox orders.
+		o.Pending = nil
+	}
+	if o.Done {
+		return
+	}
+	index, status, at := o.nextStep()
+	m.env.AfterD(m.ctx, time.Until(at), func() { m.advance(o, index, status) })
+}
+
+func (o *prodOrder) nextStep() (int, string, time.Time) {
+	cookingAt := o.StartedAt.Add(o.Queue)
+	if o.Dishes[0].Status == "queued" {
+		return -1, "cooking", cookingAt
+	}
+	readyAt := cookingAt.Add(o.Cook)
+	if o.Stagger != 0 {
+		for i, d := range o.Dishes {
+			if d.Status == "cooking" {
+				return i, "ready", readyAt.Add(time.Duration(i) * o.Stagger)
+			}
+		}
+	}
+	return -1, "ready", readyAt
+}
+
+// advance применяет только следующий шаг. После reset старый таймер теряет ссылку на заказ.
 func (m *productionMock) advance(o *prodOrder, i int, status string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.orders[o.ID] != o {
+	if m.ctx.Err() != nil || o.Cancelled || m.orders[o.ID] != o {
 		return
 	}
-	for j, d := range o.Dishes {
+	next := *o
+	next.Dishes = slices.Clone(o.Dishes)
+	next.Done = status == "ready" && (i < 0 || i == len(o.Dishes)-1)
+	for j := range next.Dishes {
 		if i < 0 || i == j {
-			d.Status = status
+			next.Dishes[j].Status = status
 		}
 	}
-	m.publishDishesLocked(o)
-	if status == "ready" && !o.Done {
-		for _, d := range o.Dishes {
-			if d.Status != "ready" {
-				return
-			}
-		}
-		o.Done = true
-		if l := m.leadLocked(o.RestaurantID); l.Active > 0 {
-			l.Active--
-		}
+	if _, err := m.saveSnapshotLocked(next); err != nil {
+		m.env.Log.Error("production mock: save dish status failed", "error", err)
+		m.env.AfterD(m.ctx, productionRetry, func() { m.advance(o, i, status) })
+		return
+	}
+	if o.Done {
+		m.leadLocked(o.RestaurantID).Active--
 		m.publishLeadLocked(o.RestaurantID)
 	}
+	m.scheduleLocked(o)
 }
 
-// mono возвращает now, но не раньше предыдущего значения ключа (+1µs): updatedAt/measuredAt монотонны.
+// mono возвращает следующее значение measuredAt для ресторана с точностью до микросекунды.
 func (m *productionMock) mono(key string) time.Time {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	if last, ok := m.lastAt[key]; ok && !now.After(last) {
@@ -407,18 +551,18 @@ func (m *productionMock) mono(key string) time.Time {
 	return now
 }
 
-type dishItemOut struct {
-	DishID string `json:"dishId"`
-	Status string `json:"status"`
-}
-
-func (m *productionMock) publishDishesLocked(o *prodOrder) {
-	ds := make([]dishItemOut, 0, len(o.Dishes))
-	for _, d := range o.Dishes {
-		ds = append(ds, dishItemOut{DishID: d.ID, Status: d.Status})
+func (m *productionMock) saveSnapshotLocked(next prodOrder) (*prodOrder, error) {
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	if !at.After(next.UpdatedAt) {
+		at = next.UpdatedAt.Add(time.Microsecond)
 	}
-	m.publishLocked(topicDishStatus, "orders.dish.status.v1", o.ID, map[string]any{
-		"orderId": o.ID, "dishes": ds, "updatedAt": m.mono("order:" + o.ID)})
+	event, err := kafka.NewEvent(m.ctx, topicDishStatus, "orders.dish.status.v1", next.ID, map[string]any{
+		"orderId": next.ID, "dishes": next.Dishes, "updatedAt": at})
+	if err != nil {
+		return nil, err
+	}
+	next.UpdatedAt, next.Pending = at, &event
+	return m.saveOrderLocked(next)
 }
 
 func (m *productionMock) leadLocked(rid string) *prodLead {
@@ -448,8 +592,11 @@ func (m *productionMock) publishLeadLocked(rid string) int {
 			load = 1
 		}
 	}
-	m.publishLocked(topicLeadTime, "production.lead.time.v1", rid, map[string]any{
-		"restaurantId": rid, "currentLoad": load, "leadTimeMinutes": minutes, "measuredAt": m.mono("rest:" + rid)})
+	event, err := kafka.NewEvent(m.ctx, topicLeadTime, "production.lead.time.v1", rid, map[string]any{
+		"restaurantId": rid, "currentLoad": load, "leadTimeMinutes": minutes, "measuredAt": m.mono(rid)})
+	if err == nil {
+		m.publishEventLocked(event)
+	}
 	return minutes
 }
 
@@ -461,18 +608,15 @@ func (m *productionMock) publishAllLeads() {
 	}
 }
 
-// publishLocked отправляет событие; ошибка публикации логируется (мок не ретраит — как и «настоящая» система).
-func (m *productionMock) publishLocked(topic, typ, key string, payload any) {
+func (m *productionMock) publishEventLocked(event kafka.Event) bool {
 	if m.pub == nil {
-		return
+		return false
 	}
-	ev, err := kafka.NewEvent(m.ctx, topic, typ, key, payload)
-	if err == nil {
-		ctx, cancel := context.WithTimeout(m.ctx, 5*time.Second)
-		err = m.pub.Publish(ctx, ev)
-		cancel()
-	}
+	ctx, cancel := context.WithTimeout(m.ctx, 5*time.Second)
+	defer cancel()
+	err := m.pub.Publish(ctx, event)
 	if err != nil && m.ctx.Err() == nil {
-		m.env.Log.Error("production mock: publish failed", "topic", topic, "key", key, "error", err)
+		m.env.Log.Error("production mock: publish failed", "topic", event.Topic, "key", event.Key, "error", err)
 	}
+	return err == nil
 }

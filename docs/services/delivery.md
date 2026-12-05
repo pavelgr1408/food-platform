@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | Сервис | `services/delivery`, порт `8087`, БД `delivery` (Postgres) + Redis (последняя точка курьера) |
-| Контракт | `contracts/openapi/delivery.yaml` v1.3.0; события — `contracts/asyncapi/kafka-events.yaml` v1.5.0 |
+| Контракт | `contracts/openapi/delivery.yaml` v1.3.0; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
 | Kafka | потребляет `orders.state`, `orders.status`, `orders.payments.link`; публикует `orders.delivery.status` |
 | Внешние системы | курьерская система (в dev — `tools/mock-externals`, модуль `courier`); restaurant-service (координаты ресторана) |
 | Деньги | `bigint` копейки (ADR-13); сервис суммы не считает, а только передаёт курьерской системе |
-| Состояние на | master `54d443b` (после S9) |
+| Связанные решения | [Владение и зависимости](../architecture.md), [гостевой доступ](../guest-order-access.md) |
 
 ---
 

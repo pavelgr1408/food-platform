@@ -3,10 +3,12 @@ package mock
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -70,32 +72,52 @@ func (c *capture) snaps(t *testing.T, orderID string) []dishSnap {
 	return out
 }
 
-func newProd(t *testing.T, queue, cook, stagger string) (*productionMock, *capture, *httptest.Server) {
+func newProd(t *testing.T, queue, cook, stagger, stateFile string) (*productionMock, *capture, *http.ServeMux, func()) {
 	t.Helper()
 	t.Setenv("MOCK_PRODUCTION_QUEUE_DELAY", queue)
 	t.Setenv("MOCK_PRODUCTION_COOK_TIME", cook)
 	t.Setenv("MOCK_PRODUCTION_STAGGER", stagger)
+	t.Setenv("MOCK_PRODUCTION_STATE_FILE", stateFile)
 	ctx, cancel := context.WithCancel(context.Background())
 	env := NewEnv(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, time.Millisecond)
 	m := &productionMock{}
 	mux := http.NewServeMux()
 	m.Register(mux, env)
-	m.ctx = ctx
 	cap := &capture{}
-	m.pub = cap
-	srv := httptest.NewServer(mux)
-	t.Cleanup(func() { cancel(); env.Wait(); srv.Close() })
-	return m, cap, srv
+	stop := func() { cancel(); env.Wait() }
+	t.Cleanup(stop)
+	orders, err := m.store.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.ctx, m.pub = ctx, cap
+	m.restoreLocked(orders)
+	m.mu.Unlock()
+	return m, cap, mux, stop
 }
 
-func state(orderID, rid, method, pay string, dishes ...string) []byte {
+func productionRequest(handler http.Handler, method, target string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(method, target, nil))
+	return w
+}
+
+func state(orderID, rid, method, pay string, revision int, dishes ...string) []byte {
 	items := make([]map[string]any, 0, len(dishes))
 	for _, d := range dishes {
 		items = append(items, map[string]any{"dishId": d, "quantity": 1})
 	}
-	b, _ := json.Marshal(map[string]any{"orderId": orderID, "revision": 1, "restaurantId": rid,
+	b, _ := json.Marshal(map[string]any{"orderId": orderID, "revision": revision, "restaurantId": rid,
 		"paymentMethod": method, "paymentStatus": pay, "items": items})
 	return b
+}
+
+func applyProductionState(t *testing.T, m *productionMock, raw []byte) {
+	t.Helper()
+	if err := m.onState(raw); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func waitUntil(t *testing.T, what string, ok func() bool) {
@@ -110,16 +132,17 @@ func waitUntil(t *testing.T, what string, ok func() bool) {
 }
 
 func TestProductionRuleADR10(t *testing.T) {
-	m, cap, _ := newProd(t, "10ms", "10ms", "0s")
-	m.onState(state("o-unpaid", "r1", "online", "pending", "d1"))
-	m.onState(state("o-courier", "r1", "courier", "pending", "d1"))
-	m.onState(state("o-pos", "r1", "restaurant", "pending", "d1"))
-	m.onState(state("o-paid", "r1", "online", "paid", "d1"))
+	m, cap, _, _ := newProd(t, "10ms", "10ms", "0s", "")
+	applyProductionState(t, m, state("o-unpaid", "r1", "online", "pending", 1, "d1"))
+	applyProductionState(t, m, state("o-courier", "r1", "courier", "pending", 1, "d1"))
+	applyProductionState(t, m, state("o-pos", "r1", "restaurant", "pending", 1, "d1"))
+	applyProductionState(t, m, state("o-paid", "r1", "online", "paid", 1, "d1"))
+	applyProductionState(t, m, []byte(`{"orderId":"o-paid-v1","revision":1,"restaurantId":"r1","paymentStatus":"paid","items":[{"dishId":"d1"}]}`))
 
 	if got := cap.snaps(t, "o-unpaid"); len(got) != 0 {
 		t.Fatalf("unpaid online order must not go to production, got %d snapshots", len(got))
 	}
-	for _, id := range []string{"o-courier", "o-pos", "o-paid"} {
+	for _, id := range []string{"o-courier", "o-pos", "o-paid", "o-paid-v1"} {
 		id := id
 		waitUntil(t, id+" ready", func() bool {
 			s := cap.snaps(t, id)
@@ -127,15 +150,16 @@ func TestProductionRuleADR10(t *testing.T) {
 		})
 	}
 	// оплата пришла вторым состоянием (revision 2) — теперь заказ берётся в работу
-	m.onState(state("o-unpaid", "r1", "online", "paid", "d1"))
+	applyProductionState(t, m, state("o-unpaid", "r1", "online", "paid", 2, "d1"))
 	waitUntil(t, "late paid order", func() bool { return len(cap.snaps(t, "o-unpaid")) > 0 })
 }
 
 func TestProductionDedupAndTimeline(t *testing.T) {
-	m, cap, _ := newProd(t, "20ms", "20ms", "0s")
-	st := state("o1", "r1", "online", "paid", "d1", "d2", "d1") // дубликат блюда схлопывается
-	m.onState(st)
-	m.onState(st) // повтор/второй revision — в работу не берётся
+	m, cap, _, _ := newProd(t, "20ms", "20ms", "0s", "")
+	st := state("o1", "r1", "online", "paid", 1, "d1", "d2", "d1") // дубликат блюда схлопывается
+	applyProductionState(t, m, st)
+	applyProductionState(t, m, st)
+	applyProductionState(t, m, state("o1", "r1", "restaurant", "paid", 2, "d1", "d2"))
 	waitUntil(t, "ready", func() bool {
 		s := cap.snaps(t, "o1")
 		return len(s) > 0 && s[len(s)-1].statuses() == "ready,ready"
@@ -158,8 +182,8 @@ func TestProductionDedupAndTimeline(t *testing.T) {
 }
 
 func TestProductionStaggerGivesPartialSnapshots(t *testing.T) {
-	m, cap, _ := newProd(t, "10ms", "10ms", "40ms")
-	m.onState(state("o1", "r1", "online", "paid", "a", "b"))
+	m, cap, _, _ := newProd(t, "10ms", "10ms", "40ms", "")
+	applyProductionState(t, m, state("o1", "r1", "online", "paid", 1, "a", "b"))
 	waitUntil(t, "all ready", func() bool {
 		s := cap.snaps(t, "o1")
 		return len(s) > 0 && s[len(s)-1].statuses() == "ready,ready"
@@ -191,12 +215,12 @@ func leadMinutes(t *testing.T, cap *capture, rid string) []int {
 }
 
 func TestProductionLeadTimeLoadAndOverride(t *testing.T) {
-	m, cap, srv := newProd(t, "50ms", "50ms", "0s")
-	m.onState(state("o-unpaid", "r1", "online", "pending", "d1")) // ресторан виден по любому состоянию
+	m, cap, handler, _ := newProd(t, "50ms", "50ms", "0s", "")
+	applyProductionState(t, m, state("o-unpaid", "r1", "online", "pending", 1, "d1"))
 	if got := leadMinutes(t, cap, "r1"); len(got) != 1 || got[0] != 15 {
 		t.Fatalf("first lead time = %v, want [15]", got)
 	}
-	m.onState(state("o1", "r1", "online", "paid", "d1"))
+	applyProductionState(t, m, state("o1", "r1", "online", "paid", 1, "d1"))
 	got := leadMinutes(t, cap, "r1")
 	if got[len(got)-1] != 17 { // 15 + 1 активный заказ × 2
 		t.Fatalf("lead time under load = %v", got)
@@ -206,22 +230,22 @@ func TestProductionLeadTimeLoadAndOverride(t *testing.T) {
 		return g[len(g)-1] == 15
 	})
 
-	resp, err := http.Post(srv.URL+"/_admin/production/leadtime?restaurantId=r1&minutes=40", "", nil)
-	if err != nil || resp.StatusCode != 200 {
-		t.Fatalf("leadtime override: %v %v", err, resp)
+	resp := productionRequest(handler, http.MethodPost, "/_admin/production/leadtime?restaurantId=r1&minutes=40")
+	if resp.Code != 200 {
+		t.Fatalf("leadtime override: %d", resp.Code)
 	}
 	g := leadMinutes(t, cap, "r1")
 	if g[len(g)-1] != 40 {
 		t.Fatalf("override not published: %v", g)
 	}
 	for _, bad := range []string{"restaurantId=r1&minutes=-1", "restaurantId=r1&minutes=x", "minutes=5"} {
-		resp, _ := http.Post(srv.URL+"/_admin/production/leadtime?"+bad, "", nil)
-		if resp.StatusCode != 400 {
-			t.Fatalf("%s → %d, want 400", bad, resp.StatusCode)
+		resp := productionRequest(handler, http.MethodPost, "/_admin/production/leadtime?"+bad)
+		if resp.Code != 400 {
+			t.Fatalf("%s → %d, want 400", bad, resp.Code)
 		}
 	}
 	// снять фиксацию
-	_, _ = http.Post(srv.URL+"/_admin/production/leadtime?restaurantId=r1", "", nil)
+	productionRequest(handler, http.MethodPost, "/_admin/production/leadtime?restaurantId=r1")
 	g = leadMinutes(t, cap, "r1")
 	if g[len(g)-1] != 15 {
 		t.Fatalf("override not cleared: %v", g)
@@ -229,17 +253,22 @@ func TestProductionLeadTimeLoadAndOverride(t *testing.T) {
 }
 
 func TestProductionResetStopsOldTimers(t *testing.T) {
-	m, cap, srv := newProd(t, "80ms", "80ms", "0s")
-	m.onState(state("o1", "r1", "online", "paid", "d1"))
-	resp, _ := http.Post(srv.URL+"/_admin/production/reset", "", nil)
-	if resp.StatusCode != 204 {
-		t.Fatalf("reset → %d", resp.StatusCode)
+	file := filepath.Join(t.TempDir(), "production.json")
+	m, cap, handler, _ := newProd(t, "1h", "1h", "0s", file)
+	applyProductionState(t, m, state("o1", "r1", "online", "paid", 1, "d1"))
+	previous := m.orders["o1"]
+	resp := productionRequest(handler, http.MethodPost, "/_admin/production/reset")
+	if resp.Code != 204 {
+		t.Fatalf("reset → %d", resp.Code)
 	}
-	time.Sleep(300 * time.Millisecond)
+	if stored, err := m.store.load(); err != nil || len(stored) != 0 {
+		t.Fatalf("stored orders after reset = %d, err = %v", len(stored), err)
+	}
+	m.advance(previous, -1, "cooking")
 	if s := cap.snaps(t, "o1"); len(s) != 1 {
 		t.Fatalf("after reset old timers must be silent, got %d snapshots", len(s))
 	}
-	resp, _ = http.Get(srv.URL + "/_inspect/production")
+	resp = productionRequest(handler, http.MethodGet, "/_inspect/production")
 	var v map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&v)
 	if len(v["orders"].([]any)) != 0 {
@@ -248,31 +277,156 @@ func TestProductionResetStopsOldTimers(t *testing.T) {
 }
 
 func TestProductionAdminValidation(t *testing.T) {
-	_, _, srv := newProd(t, "1s", "1s", "0s")
+	_, _, handler, _ := newProd(t, "1s", "1s", "0s", "")
 	for _, c := range []struct{ path string }{
 		{"/_admin/production/mode?queue=maybe"},
 		{"/_admin/production/timing?queue=abc"},
 		{"/_admin/production/timing?cook=-1s"},
 		{"/_admin/production/timing?stagger=48h"},
 	} {
-		resp, _ := http.Post(srv.URL+c.path, "", nil)
-		if resp.StatusCode != 400 {
-			t.Fatalf("%s → %d, want 400", c.path, resp.StatusCode)
+		resp := productionRequest(handler, http.MethodPost, c.path)
+		if resp.Code != 400 {
+			t.Fatalf("%s → %d, want 400", c.path, resp.Code)
 		}
 	}
-	resp, _ := http.Post(srv.URL+"/_admin/production/timing?queue=5ms&cook=7ms", "", nil)
-	if resp.StatusCode != 200 {
-		t.Fatalf("timing → %d", resp.StatusCode)
+	resp := productionRequest(handler, http.MethodPost, "/_admin/production/timing?queue=5ms&cook=7ms")
+	if resp.Code != 200 {
+		t.Fatalf("timing → %d", resp.Code)
 	}
 }
 
 func TestProductionIgnoresGarbage(t *testing.T) {
-	m, cap, _ := newProd(t, "5ms", "5ms", "0s")
-	m.onState([]byte("not json"))
-	m.onState([]byte(`{"orderId":"","restaurantId":"r"}`))
-	m.onState(state("o-empty", "r1", "online", "paid")) // без позиций
+	m, cap, _, _ := newProd(t, "5ms", "5ms", "0s", "")
+	applyProductionState(t, m, []byte("not json"))
+	applyProductionState(t, m, []byte(`{"orderId":"","restaurantId":"r"}`))
+	applyProductionState(t, m, state("o-empty", "r1", "online", "paid", 1))
+	applyProductionState(t, m, state("o-no-method", "r1", "", "pending", 1, "d1"))
 	time.Sleep(30 * time.Millisecond)
 	if n := len(cap.topic(topicDishStatus)); n != 0 {
 		t.Fatalf("garbage produced %d dish events", n)
+	}
+}
+
+type productionPublisherFunc func(context.Context, ...kafka.Event) error
+
+func (f productionPublisherFunc) Publish(ctx context.Context, events ...kafka.Event) error {
+	return f(ctx, events...)
+}
+
+func TestProductionRestoresProgressAndRetriesSameSnapshot(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "production.json")
+	m, first, _, stop := newProd(t, "0s", "0s", "1ms", file)
+	rejected := make(chan kafka.Event, 1)
+	m.mu.Lock()
+	m.pub = productionPublisherFunc(func(ctx context.Context, events ...kafka.Event) error {
+		event := events[0]
+		if event.Topic == topicDishStatus && strings.Contains(string(event.Payload), `"status":"cooking"`) {
+			select {
+			case rejected <- event:
+			default:
+			}
+			return errors.New("test: broker unavailable")
+		}
+		return first.Publish(ctx, events...)
+	})
+	m.mu.Unlock()
+	applyProductionState(t, m, state("o1", "r1", "online", "paid", 2, "a", "b"))
+	var failed kafka.Event
+	select {
+	case failed = <-rejected:
+	case <-time.After(3 * time.Second):
+		t.Fatal("expected the cooking snapshot to fail publication")
+	}
+	stop()
+	if got := first.snaps(t, "o1"); len(got) != 1 || got[0].statuses() != "queued,queued" {
+		t.Fatalf("before restart: %v", got)
+	}
+
+	restarted, after, _, _ := newProd(t, "1h", "1h", "0s", file)
+	applyProductionState(t, restarted, state("o1", "r1", "online", "paid", 2, "a", "b"))
+	applyProductionState(t, restarted, state("o1", "r1", "restaurant", "pending", 3, "a", "b"))
+	waitUntil(t, "restored order ready", func() bool { return len(after.topic(topicDishStatus)) >= 3 })
+	got := after.topic(topicDishStatus)
+	if got[0].ID != failed.ID || string(got[0].Payload) != string(failed.Payload) {
+		t.Fatal("restart must retry the same event with the same payload")
+	}
+	snaps := after.snaps(t, "o1")
+	if len(snaps) != 3 || snaps[0].statuses() != "cooking,cooking" ||
+		snaps[1].statuses() != "ready,cooking" || snaps[2].statuses() != "ready,ready" {
+		t.Fatalf("after restart: %v", snaps)
+	}
+	if !snaps[1].UpdatedAt.After(snaps[0].UpdatedAt) || !snaps[2].UpdatedAt.After(snaps[1].UpdatedAt) {
+		t.Fatal("updatedAt must increase after restart")
+	}
+}
+
+func TestProductionRestoresLastRevisionBeforeAdmission(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "production.json")
+	m, _, _, stop := newProd(t, "1h", "1h", "0s", file)
+	applyProductionState(t, m, state("o1", "r1", "online", "pending", 2, "a"))
+	stop()
+
+	restarted, after, _, _ := newProd(t, "1h", "1h", "0s", file)
+	applyProductionState(t, restarted, state("o1", "r1", "online", "paid", 1, "a"))
+	if got := after.topic(topicDishStatus); len(got) != 0 {
+		t.Fatal("older paid revision must not admit an order")
+	}
+	applyProductionState(t, restarted, state("o1", "r1", "online", "paid", 3, "a"))
+	if got := after.snaps(t, "o1"); len(got) != 1 || got[0].statuses() != "queued" {
+		t.Fatalf("new paid revision: %v", got)
+	}
+}
+
+func TestProductionRetriesAdmissionAfterStateWriteFailure(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "production.json")
+	m, cap, _, _ := newProd(t, "1h", "1h", "0s", file)
+	m.store = productionStore(filepath.Join(t.TempDir(), "missing", "production.json"))
+	paid := state("o1", "r1", "online", "paid", 1, "a")
+	if err := m.onState(paid); err == nil {
+		t.Fatal("admission must report a storage failure")
+	}
+	if len(m.orders) != 0 || len(cap.topic(topicDishStatus)) != 0 {
+		t.Fatal("storage failure admitted the order")
+	}
+	m.store = productionStore(file)
+	applyProductionState(t, m, paid)
+	if got := cap.snaps(t, "o1"); len(got) != 1 || got[0].statuses() != "queued" {
+		t.Fatalf("after retry: %v", got)
+	}
+}
+
+func TestProductionCancellationBeforeAdmissionSurvivesRestart(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "production.json")
+	m, _, _, stop := newProd(t, "1h", "1h", "0s", file)
+	cancel := []byte(`{"orderId":"o1","status":"cancelled"}`)
+	if err := m.handleOrderEvent(topicOrdersStatus, cancel); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+
+	restarted, cap, _, _ := newProd(t, "0s", "0s", "0s", file)
+	applyProductionState(t, restarted, state("o1", "r1", "online", "paid", 2, "a"))
+	if got := cap.topic(topicDishStatus); len(got) != 0 {
+		t.Fatal("late paid revision queued an already cancelled order")
+	}
+}
+
+func TestProductionCancellationAfterAdmissionStopsProgress(t *testing.T) {
+	m, cap, _, _ := newProd(t, "1h", "1h", "0s", "")
+	applyProductionState(t, m, state("o1", "r1", "restaurant", "pending", 1, "a"))
+	order := m.orders["o1"]
+	cancel := []byte(`{"orderId":"o1","status":"cancelled"}`)
+	for i := 0; i < 2; i++ {
+		if err := m.handleOrderEvent(topicOrdersStatus, cancel); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.advance(order, -1, "cooking")
+	applyProductionState(t, m, state("o1", "r1", "restaurant", "paid", 2, "a"))
+	if got := cap.snaps(t, "o1"); len(got) != 1 || got[0].statuses() != "queued" {
+		t.Fatalf("after cancellation: %v", got)
+	}
+	if got := m.leads["r1"].Active; got != 0 {
+		t.Fatalf("active after cancellation = %d, want 0", got)
 	}
 }

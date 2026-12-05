@@ -145,6 +145,24 @@ func TestCourierLocation(t *testing.T) {
 	}
 }
 
+func TestWebhookRejectsHistoricalPayload(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	h := New(Deps{Log: log, Metrics: metrics.New("delivery"), Auth: authclient.DevAuthenticator{},
+		Deliveries: service.New(service.Deps{Log: log}), CourierWebhookSecret: secret})
+	for _, test := range []struct {
+		body string
+		want string
+	}{
+		{`{"orderId":"` + oid + `","status":"assigned","timestamp":"2026-12-05T10:00:00Z"}`, "eventId is required"},
+		{`{"eventId":"e1","orderId":"` + oid + `","status":"paid","timestamp":"2026-12-05T10:00:00Z"}`, "status must be one of"},
+	} {
+		rec := do(h, http.MethodPost, "/webhooks/delivery/status", test.body, sign(test.body))
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), test.want) {
+			t.Fatalf("historical courier payload = %d %s", rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestWebhook(t *testing.T) {
 	body := `{"eventId":"e1","orderId":"` + oid + `","status":"assigned","courierId":"c1","courier":{"name":"Пётр","phone":"+7999"},"paid":true,"timestamp":"2026-10-25T12:00:00Z","extra":1}`
 	t.Run("отключён без секрета", func(t *testing.T) {

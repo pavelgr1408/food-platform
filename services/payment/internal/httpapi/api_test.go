@@ -338,6 +338,20 @@ func TestGatewayWebhook(t *testing.T) {
 	}
 }
 
+func TestPOSWebhookRejectsHistoricalPayload(t *testing.T) {
+	body := []byte(`{"orderId":"` + uuid.NewString() + `","receiptId":"fixture","method":"cash","status":"paid","timestamp":"2026-12-05T10:00:00Z"}`)
+	log := testkit.Log()
+	h := httpapi.New(httpapi.Deps{Log: log, Metrics: metrics.New("payment"), Auth: authclient.DevAuthenticator{},
+		Payments: service.New(service.Deps{Log: log}), POSWebhookSecret: posSecret})
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/payments/pos", bytes.NewReader(body))
+	req.Header.Set(webhook.Header, webhook.Sign(posSecret, body, time.Now()))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "eventId, orderId and paymentId") {
+		t.Fatalf("historical POS payload = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestPOSWebhookOnlyForPOSPayments(t *testing.T) {
 	f := newFixture(t)
 	o := f.order(t, "online", "", 1000)
