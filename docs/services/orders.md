@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Сервис | `services/orders`, порт `8084`, БД `orders` (Postgres) |
-| Контракты | `contracts/openapi/orders.yaml` v1.11.0; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
+| Контракты | `contracts/openapi/orders.yaml` v1.12.0; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
 | Kafka | публикует `orders.state`, `orders.status` (transactional outbox); потребляет 5 топиков в 4 группах |
 | Идемпотентность | `POST /orders` — обязательный `Idempotency-Key` |
 | Зависимости (синхронно) | `menu` (validateMenuItems), `restaurant` (getRestaurant) |
@@ -64,7 +64,7 @@ flowchart LR
 | 3 | `PUT /carts/{cartId}/items` | updateCartItems | то же | 200 | Заменить состав корзины |
 | 4 | `PUT /carts/{cartId}/fulfillment` | setCartFulfillment | то же | 200 | Выбрать доставку/самовывоз |
 | 5 | `POST /orders` | createOrder | то же (+ `staff_fax` — персонал) | 201 | Оформить заказ. **`Idempotency-Key` обязателен** |
-| 6 | `GET /orders/{orderId}` | getOrder | владелец / гость по UUID | 200 | Заказ |
+| 6 | `GET /orders/{orderId}` | getOrder | владелец / гость с cookie / персонал своего ресторана для гостевого заказа | 200 | Заказ |
 | 7 | `GET /orders/{orderId}/eta` | getOrderEta | то же | 200 | Оценка готовности/вручения |
 | 8 | `PUT /orders/{orderId}/pickup-slot` | setPickupSlot | то же | 200 | Желаемый интервал самовывоза |
 | 9 | `GET /orders/search?number=` | searchOrder | STAFF, FRANCHISE_OWNER, HQ_STAFF | 200 | Найти заказ по номеру (контакты клиента видны) |

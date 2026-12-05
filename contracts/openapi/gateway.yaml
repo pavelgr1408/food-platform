@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: api-gateway — единая точка входа
-  version: 1.6.0
+  version: 1.7.0
   description: |-
     Периметр платформы (S5). Gateway **не добавляет собственных бизнес-операций**: публичный API —
     это операции контрактов сервисов (`auth`, `restaurant`, `menu`, `orders`, `payment`, `delivery`, `loyalty`, `notification`), проксируемые
@@ -113,6 +113,9 @@ x-routes:
   - { pattern: 'GET /orders/queue',                                    upstream: orders,     access: required, roles: [STAFF, FRANCHISE_OWNER, HQ_STAFF], note: 'listRestaurantOrders (долг №89): очередь заказов ресторана; привязку проверяет сервис' }
   - { pattern: 'GET /orders/search',                                   upstream: orders,     access: required, roles: [STAFF, FRANCHISE_OWNER, HQ_STAFF], note: 'searchOrder (S6)' }
   - { pattern: 'GET /orders/{orderId}',                                upstream: orders,     access: optional }
+  - { pattern: 'POST /orders/{orderId}/guest-recovery',                upstream: orders,     access: required, roles: [STAFF, FRANCHISE_OWNER, HQ_STAFF], sensitive: true }
+  - { pattern: 'POST /orders/{orderId}/guest-access',                  upstream: orders,     access: optional }
+  - { pattern: 'DELETE /orders/guest-access',                         upstream: orders,     access: optional }
   - { pattern: 'GET /orders/{orderId}/eta',                            upstream: orders,     access: optional }
   - { pattern: 'PUT /orders/{orderId}/pickup-slot',                    upstream: orders,     access: optional }
   - { pattern: 'PUT /orders/{orderId}/fulfillment',                    upstream: orders,     access: optional }

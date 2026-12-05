@@ -57,6 +57,19 @@ for port in 8082 8083 8084 8085 8087; do
   done
 done
 
+# Реальные проверки payment и delivery проходят внутренний маршрут orders.
+# В тестовой БД создаём гостевые записи того же заказа с отдельным хешем ключа.
+read -r guest_key guest_hash < <("$PY" -c 'import base64, hashlib, secrets; key = secrets.token_bytes(32); print(base64.urlsafe_b64encode(key).decode().rstrip("="), hashlib.sha256(key).hexdigest())')
+psql "$(dburl orders)" -v ON_ERROR_STOP=1 -qc "INSERT INTO orders
+  (id, number, cart_id, restaurant_id, status, payment_method, fulfillment_type, currency, subtotal, total, guest_access_hash, guest_access_until)
+  SELECT oid::uuid, number, gen_random_uuid(), 'a1000000-0000-4000-8000-000000000004', 'accepted', 'online_card', fulfillment,
+         'RUB', 34900, 34900, decode('$guest_hash', 'hex'), now() + interval '1 hour'
+  FROM (VALUES
+    ('a1000000-0000-4000-8000-0000000000a1', 'R1-CI-0001', 'pickup'),
+    ('a1000000-0000-4000-8000-0000000000b1', 'R4-CI-0003', 'delivery'),
+    ('a1000000-0000-4000-8000-0000000000b2', 'R4-CI-0004', 'delivery')
+  ) AS seed(oid, number, fulfillment)"
+
 psql "$(dburl payment)" -qc "INSERT INTO payment_orders (order_id, revision, order_number, restaurant_id, fulfillment, method, amount, currency)
   VALUES ('a1000000-0000-4000-8000-0000000000a1', 1, 'R1-CI-0001', 'a1000000-0000-4000-8000-000000000004', 'pickup', 'online_card', 34900, 'RUB'),
          ('a1000000-0000-4000-8000-0000000000a2', 1, 'R4-CI-0002', 'a1000000-0000-4000-8000-000000000004', 'pickup', 'pos', 34900, 'RUB')"
@@ -74,6 +87,7 @@ for scenario in catalog orders payment staff delivery; do
   echo "== contract-check $scenario"
   CC_PAYMENT_ORDER=a1000000-0000-4000-8000-0000000000a1 CC_PAYMENT_AMOUNT=34900 CC_POS_ORDER=a1000000-0000-4000-8000-0000000000a2 \
     CC_DELIVERY_ASSIGNED=a1000000-0000-4000-8000-0000000000b1 CC_DELIVERY_DELIVERED=a1000000-0000-4000-8000-0000000000b2 \
+    CC_GUEST_KEY="$guest_key" \
     "$PY" tools/contract-check/check.py "$scenario" || rc=$?
 done
 [ "$rc" = 0 ] || { echo "--- логи сервисов"; tail -n 40 "$WORK"/*.log; }

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Сервис | `services/payment`, порт `8085`, БД `payment` (Postgres) |
-| Контракт | `contracts/openapi/payment.yaml` v1.4.2; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
+| Контракт | `contracts/openapi/payment.yaml` v1.4.3; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
 | Kafka | потребляет `orders.state`, `orders.status`; публикует `orders.payments.status`, `orders.payments.link` |
 | Внешние системы | платёжный шлюз (эквайринг), кассовая система (POS); в dev обе — `tools/mock-externals` |
 | Идемпотентность | `Idempotency-Key` на `POST /orders/{id}/payments` и `/payments/pos` (`pkg/idempotency`); вебхуки — по `eventId` |
@@ -67,7 +67,7 @@ flowchart LR
 
 | Метод | Путь | operationId | Доступ | Идемпотентность | Успех |
 |---|---|---|---|---|---|
-| GET | `/orders/{orderId}/payment-methods` | `getPaymentMethods` | владелец заказа или гость, знающий id | — | `200` |
+| GET | `/orders/{orderId}/payment-methods` | `getPaymentMethods` | владелец заказа или гость с cookie, проверенным через orders | — | `200` |
 | POST | `/orders/{orderId}/payments` | `initiatePayment` | то же | `Idempotency-Key` обязателен | `201` (pending) / `202` (unknown) |
 | POST | `/orders/{orderId}/payments/pos` | `initiatePosPayment` | `STAFF`, `FRANCHISE_OWNER`, `HQ_STAFF` | `Idempotency-Key` обязателен | `201` / `202` |
 | GET | `/orders/{orderId}/payments/{paymentId}` | `getPayment` | владелец/гость или сотрудник ресторана заказа | — | `200` |

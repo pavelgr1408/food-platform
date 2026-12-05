@@ -15,6 +15,7 @@ services:
       AUTH_MODE: ${AUTH_MODE:-dev}
       AUTH_JWKS_URL: http://auth:8081/auth/.well-known/jwks.json
       RESTAURANT_URL: http://restaurant:8082
+      ORDERS_URL: http://orders:8084
       COURIER_URL: http://mock-externals:9094
       # координаты курьера: COMPOSE_PROFILES=redis REDIS_ADDR=redis:6379 make up …; без Redis — память процесса (dev)
       REDIS_ADDR: ${REDIS_ADDR:-}

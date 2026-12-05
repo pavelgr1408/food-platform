@@ -6,6 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
+	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/services/delivery/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/delivery/internal/location"
 	"github.com/pavelgr1408/food-platform/services/delivery/internal/store"
@@ -52,6 +54,15 @@ func (s *Service) load(ctx context.Context, a Actor, orderID string) (domain.Del
 	if errors.Is(err, store.ErrNotFound) || (err == nil && !a.visible(d)) {
 		return domain.Delivery{}, errNotFound
 	}
+	if err == nil && d.OwnerUserID == "" && !a.canStaff(d.RestaurantID) && s.guestVerifier != nil {
+		err = s.guestVerifier(ctx, orderID)
+		if errors.Is(err, guestaccess.ErrDenied) {
+			return domain.Delivery{}, errNotFound
+		}
+		if err != nil {
+			return domain.Delivery{}, httpx.NewError(503, "ORDERS_UNAVAILABLE", "guest access could not be verified")
+		}
+	}
 	return d, err
 }
 
@@ -61,7 +72,7 @@ func (s *Service) Get(ctx context.Context, a Actor, orderID string) (domain.Deli
 	if err != nil {
 		return d, err
 	}
-	if !d.Status.CourierVisible() {
+	if !d.Status.CourierVisible() || (d.OwnerUserID == "" && !a.canStaff(d.RestaurantID) && s.guestVerifier != nil) {
 		d.CourierID, d.CourierName, d.CourierPhone = "", "", ""
 	}
 	return d, nil

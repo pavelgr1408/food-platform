@@ -13,6 +13,7 @@ env:
   AUTH_JWKS_URL: http://auth/auth/.well-known/jwks.json
   KAFKA_BROKERS: kafka:9092
   GATEWAY_URL: http://mock-externals:9091 # dev: мок шлюза; в prod — адрес реального шлюза
+  ORDERS_URL: http://orders
   POS_URL: http://mock-externals:9093 # dev: мок кассы; в prod — адрес кассовой системы
   GATEWAY_TIMEOUT: 5s
   WEBHOOK_WAIT: 30s

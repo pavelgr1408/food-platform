@@ -105,8 +105,18 @@ func (s *Service) GetAs(ctx context.Context, a Actor, orderID, paymentID string)
 	if err != nil {
 		return domain.Payment{}, err
 	}
-	if !(a.Can(o.Restaurant) || domain.CanBeAccessedBy(o.OwnerUserID, a.UserID)) {
+	if a.Can(o.Restaurant) {
+		return s.getPaymentOf(ctx, orderID, paymentID)
+	}
+	if !domain.CanBeAccessedBy(o.OwnerUserID, a.UserID) {
 		return domain.Payment{}, errOrderNotFound
 	}
-	return s.getPaymentOf(ctx, orderID, paymentID)
+	if err := s.checkGuestAccess(ctx, o); err != nil {
+		return domain.Payment{}, err
+	}
+	payment, err := s.getPaymentOf(ctx, orderID, paymentID)
+	if o.OwnerUserID == "" {
+		payment.FiscalData = nil
+	}
+	return payment, err
 }

@@ -58,11 +58,20 @@ type fulfillmentRequest struct {
 }
 
 type orderCreateRequest struct {
-	CartID        string      `json:"cartId"`
-	PaymentMethod string      `json:"paymentMethod"`
-	Contact       *contactDTO `json:"contact"`
-	Channel       string      `json:"channel"`
-	ExpectedTotal *moneyIn    `json:"expectedTotal"`
+	CartID         string      `json:"cartId"`
+	PaymentMethod  string      `json:"paymentMethod"`
+	Contact        *contactDTO `json:"contact"`
+	Channel        string      `json:"channel"`
+	ExpectedTotal  *moneyIn    `json:"expectedTotal"`
+	GuestAccessKey string      `json:"guestAccessKey"`
+}
+
+func toCustomerOrder(o domain.Order) orderDTO {
+	out := toOrder(o)
+	if o.OwnerUserID == "" {
+		out.Fulfillment.Address = nil
+	}
+	return out
 }
 
 // moneyIn — Money из запроса (expectedTotal).
@@ -159,12 +168,13 @@ type deliveryDTO struct {
 // staffOrderDTO — ответ searchOrder: заказ с контактами клиента (StaffOrder в orders.yaml).
 type staffOrderDTO struct {
 	orderDTO
+	Guest     bool        `json:"guest"`
 	Contact   *contactDTO `json:"contact,omitempty"`
 	CreatedBy string      `json:"createdBy,omitempty"`
 }
 
 func toStaffOrder(o domain.Order) staffOrderDTO {
-	d := staffOrderDTO{orderDTO: toOrder(o), CreatedBy: o.CreatedBy}
+	d := staffOrderDTO{orderDTO: toOrder(o), Guest: o.OwnerUserID == "", CreatedBy: o.CreatedBy}
 	if c := o.Contact; c.Name != "" || c.Phone != "" || c.Email != "" {
 		d.Contact = &contactDTO{Name: c.Name, Phone: c.Phone, Email: c.Email}
 	}

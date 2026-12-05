@@ -109,7 +109,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		Waker:       waker,
 		Log:         log,
 		Metrics:     m,
-		Config: service.Config{PaymentTimeout: cfg.PaymentTimeout, UnknownGrace: cfg.UnknownGrace, CartTTL: cfg.CartTTL,
+		Config: service.Config{RequireGuestAccess: true, PaymentTimeout: cfg.PaymentTimeout, UnknownGrace: cfg.UnknownGrace, CartTTL: cfg.CartTTL,
 			PrepMinutes: cfg.PrepMinutes, DeliveryMinutes: cfg.DeliveryMinutes, LeadTimeTTL: cfg.LeadTimeTTL, DeliveryEtaTTL: cfg.DeliveryEtaTTL,
 			NotReceivedAfter: cfg.NotReceivedAfter, PromotionCacheTTL: promoTTL},
 	})
@@ -148,7 +148,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		}
 	}
 
-	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Auth: auth, Checks: checks, Idempotency: idem, Orders: svc})
+	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Auth: auth, Checks: checks, Idempotency: idem, Orders: svc, SecureGuestCookies: cfg.Env != "dev"})
 	srv := httpx.NewServer(":"+cfg.HTTPPort, handler)
 	err = httpx.Run(ctx, srv, log, 10*time.Second)
 	stop()

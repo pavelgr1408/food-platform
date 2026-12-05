@@ -25,6 +25,7 @@ export function useAuth(): AuthState {
     principal: has ? me.data : undefined,
     isStaff: !!me.data?.roles.some((r) => STAFF_ROLES.includes(r)),
     async logout() {
+      await api.orders.clearGuestCookies();
       await api.auth.logout();
       clearDeviceData();
       resetCartStore();

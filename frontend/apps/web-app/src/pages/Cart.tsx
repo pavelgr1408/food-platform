@@ -285,7 +285,7 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
   const emailErr = email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "Проверьте адрес почты" : null;
 
   /** Idempotency-Key живёт для одного и того же запроса; после любого 4xx или смены тела нужен новый (UC-ORD-08). */
-  const keyRef = useRef<{ key: string; sig: string } | null>(null);
+  const keyRef = useRef<{ key: string; guestKey: string; sig: string } | null>(null);
   const body = {
     cartId: cart.id, channel: "online" as const, paymentMethod: method!,
     contact: { phone: normPhone || undefined, name: name.trim() || undefined, email: email.trim() || undefined },
@@ -298,8 +298,12 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
   const place = useMutation({
     onSettled: () => { placeBusy.current = false; },
     mutationFn: async () => {
-      if (!keyRef.current || keyRef.current.sig !== sig) keyRef.current = { key: api.newIdempotencyKey(), sig };
-      return api.orders.create(body, keyRef.current.key);
+      if (!keyRef.current || keyRef.current.sig !== sig) {
+        const guestKey = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+          .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        keyRef.current = { key: api.newIdempotencyKey(), guestKey, sig };
+      }
+      return api.orders.create({ ...body, guestAccessKey: keyRef.current.guestKey }, keyRef.current.key);
     },
     onSuccess: ({ order }) => { localContact.set({ phone: normPhone, name, email }); onDone(order); },
     onError: async (e) => {

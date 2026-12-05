@@ -46,6 +46,7 @@ flowchart TB
     Gateway -->|HTTP REST| Restaurant & Menu & Orders & Payment & Loyalty & Delivery & Notification
     Orders -->|HTTP · проверка позиций и цен| Menu
     Orders -->|HTTP · график и зона| Restaurant
+    Payment & Delivery -->|HTTP · проверка гостевого ключа| Orders
     Delivery -->|HTTP · точка забора заказа| Restaurant
     Loyalty -->|HTTP · authorize| Auth
     Orders <-->|заказ, оплата, доставка, кухня, акции| Kafka

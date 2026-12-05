@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: orders-service — REST API
-  version: 1.11.0
+  version: 1.12.0
   description: >-
     Корзина, оформление и жизненный цикл заказа: расчёт суммы с учётом акций,
     выбор способа получения, оценка времени готовности (ETA), поиск заказа и
@@ -32,10 +32,10 @@ info:
     `revision+1`. Заказ с предоплатой уходит в производство после её подтверждения.
 
 
-    **Доступ.** Корзина и заказ принадлежат пользователю (`userId`) либо гостю.
-    Гость владеет ресурсом, пока знает его UUID (`cartId`/`orderId` — ссылочный токен,
-    UUIDv4); ресурс пользователя виден только ему — чужой запрос получает `404`
-    (существование не раскрывается).
+    **Доступ.** Для гостевой корзины нужен `cartId`. Для заказа, его оплаты и
+    доставки нужен отдельный HttpOnly cookie. `orderId` идентифицирует ресурс.
+    Клиентские операции заказа аккаунта доступны владельцу. Чужой заказ,
+    отсутствующий, просроченный или отозванный ключ дают `404`.
 
 
     **Персонал (S6).** Операции персонала (`staff_fax`-заказ, `searchOrder`, `markOrderIssued`,
@@ -43,8 +43,8 @@ info:
     claim `restaurants[]` токена) и `HQ_STAFF` (любой ресторан). Гость — `401 UNAUTHORIZED`,
     `CUSTOMER` — `403 FORBIDDEN`, сотрудник другого ресторана видит чужой заказ как `404
     ORDER_NOT_FOUND` (существование не раскрывается). Заказ, созданный сотрудником по факсу,
-    принадлежит клиенту-гостю: по знанию UUID его видит и клиент (`getOrder`), а `createdBy`
-    фиксирует сотрудника в журнале статусов.
+    принадлежит клиенту-гостю. Доступ для клиента выдаётся через одноразовый код в ресторане.
+    Поле `createdBy` фиксирует сотрудника, оформившего заказ.
 
 
     **Выдача и неполучение (S6).** `markOrderIssued` проводит `ready → handed_over → closed` одной
@@ -347,7 +347,10 @@ paths:
         статусов, события `orders.state` (`revision=1`) и `orders.status` в outbox,
         корзина закрывается, ответ сохраняется под `Idempotency-Key`. Начальный статус:
         `pending_payment` для онлайн-оплаты, `accepted` для оплаты курьеру/на кассе.
-        Заказ не уходит в производство, пока не оплачен (см. payment-service, S3).
+        Онлайн-заказ допускается в производство после подтверждения оплаты.
+        Для гостевого онлайн-заказа ответ устанавливает HttpOnly cookie доступа
+        на семь суток. Стабильный `guestAccessKey` в теле позволяет повторно
+        получить cookie после потери сетевого ответа. Отозванный ключ не восстанавливается.
 
 
         `Idempotency-Key` **обязателен**; повтор с тем же ключом и телом возвращает тот
@@ -426,6 +429,7 @@ paths:
       operationId: getOrder
       x-status: implemented
       summary: Получить заказ
+      description: Для гостевого заказа требуется cookie доступа. В клиентской карточке гостя точный адрес скрыт.
       parameters:
         - { $ref: '_common.yaml#/components/parameters/OrderId' }
       responses:
@@ -434,6 +438,70 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '_common.yaml#/components/responses/NotFound' }
+
+  /orders/{orderId}/guest-recovery:
+    post:
+      tags: [orders-service]
+      operationId: issueGuestRecoveryCode
+      x-status: implemented
+      summary: Выдать код восстановления гостевого заказа
+      description: Сотрудник ресторана подтверждает личность клиента при личном обращении. Новый код действует 15 минут и заменяет предыдущий код.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '_common.yaml#/components/parameters/OrderId' }
+      responses:
+        '201':
+          description: Одноразовый код для передачи проверенному клиенту
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuestRecoveryCode' }
+        '401': { $ref: '_common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '_common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '_common.yaml#/components/responses/NotFound' }
+
+  /orders/{orderId}/guest-access:
+    post:
+      tags: [orders-service]
+      operationId: recoverGuestOrderAccess
+      x-status: implemented
+      summary: Восстановить гостевой доступ
+      description: Одноразовый код меняется на новый cookie доступа на семь суток. Старый ключ отзывается в той же транзакции.
+      parameters:
+        - { $ref: '_common.yaml#/components/parameters/OrderId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuestRecoveryRequest' }
+      responses:
+        '204': { description: 'Гостевой доступ восстановлен, cookie установлен' }
+        '400': { $ref: '_common.yaml#/components/responses/BadRequest' }
+        '404': { $ref: '_common.yaml#/components/responses/NotFound' }
+
+  /orders/guest-access:
+    delete:
+      tags: [orders-service]
+      operationId: clearGuestOrderCookies
+      x-status: implemented
+      summary: Очистить гостевые ключи в текущем браузере
+      responses:
+        '204': { description: Cookie гостевого доступа удалены из браузера }
+        '401': { $ref: '_common.yaml#/components/responses/Unauthorized' }
+
+  /internal/orders/{orderId}/guest-access:
+    get:
+      tags: [orders-service]
+      operationId: verifyGuestOrderAccess
+      x-status: implemented
+      x-internal: true
+      summary: Проверить актуальность гостевого ключа
+      description: Внутренний вызов payment и delivery перед гостевой операцией. Передаётся только cookie проверяемого заказа.
+      parameters:
+        - { $ref: '_common.yaml#/components/parameters/OrderId' }
+      responses:
+        '204': { description: Ключ действителен для этого заказа }
         '404': { $ref: '_common.yaml#/components/responses/NotFound' }
 
   /orders/{orderId}/eta:
@@ -786,6 +854,17 @@ components:
       schema: { type: string, minLength: 1, maxLength: 128 }
 
   schemas:
+    GuestRecoveryCode:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code: { type: string, minLength: 43, maxLength: 43 }
+        expiresAt: { type: string, format: date-time }
+    GuestRecoveryRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, minLength: 43, maxLength: 43 }
     FulfillmentType:
       type: string
       enum: [delivery, pickup]
@@ -925,6 +1004,12 @@ components:
       required: [cartId, paymentMethod]
       properties:
         cartId: { type: string, format: uuid }
+        guestAccessKey:
+          type: string
+          minLength: 43
+          maxLength: 43
+          writeOnly: true
+          description: 32 случайных байта в base64url без дополнения. Клиент сохраняет тот же ключ для повтора оформления.
         paymentMethod:
           $ref: '_common.yaml#/components/schemas/PaymentMethodType'
         contact:
@@ -1050,6 +1135,9 @@ components:
         - $ref: '#/components/schemas/Order'
         - type: object
           properties:
+            guest:
+              type: boolean
+              description: Заказ без владельца аккаунта, для которого можно выдать код восстановления.
             contact: { $ref: '#/components/schemas/ContactInfo' }
             createdBy:
               type: string

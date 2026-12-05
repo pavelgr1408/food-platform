@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
+	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/services/payment/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/payment/internal/gateway"
@@ -23,7 +25,32 @@ func (s *Service) loadOrder(ctx context.Context, userID, id string) (domain.Orde
 	if errors.Is(err, store.ErrNotFound) || (err == nil && !domain.CanBeAccessedBy(o.OwnerUserID, userID)) {
 		return domain.Order{}, errOrderNotFound
 	}
-	return o, err
+	if err != nil {
+		return domain.Order{}, err
+	}
+	if err := s.checkGuestAccess(ctx, o); err != nil {
+		return domain.Order{}, err
+	}
+	return o, nil
+}
+
+func (s *Service) AuthorizeCustomerOrder(ctx context.Context, userID, orderID string) error {
+	_, err := s.loadOrder(ctx, userID, orderID)
+	return err
+}
+
+func (s *Service) checkGuestAccess(ctx context.Context, order domain.Order) error {
+	if order.OwnerUserID != "" || s.guestVerifier == nil {
+		return nil
+	}
+	err := s.guestVerifier(ctx, order.ID)
+	if errors.Is(err, guestaccess.ErrDenied) {
+		return errOrderNotFound
+	}
+	if err != nil {
+		return httpx.NewError(503, "ORDERS_UNAVAILABLE", "guest access could not be verified")
+	}
+	return nil
 }
 
 // orderPollInterval — период опроса реплики заказа в loadOrderWait.

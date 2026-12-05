@@ -187,6 +187,8 @@ type Options struct {
 	// Transient — по ответу решает, что исход временный и ключ освобождать, как при 5xx (например, 404 с Retry-After:
 	// «подождите, данные ещё в пути»). nil — запоминаются все ответы < 500.
 	Transient func(status int, h http.Header) bool
+	// OnReplay может проверить актуальный доступ и добавить cookie. false означает, что ответ уже отправлен.
+	OnReplay func(w http.ResponseWriter, r *http.Request, rec Record) bool
 }
 
 // Claim — захваченный ключ; доступен обработчику через ClaimFrom.
@@ -258,6 +260,9 @@ func (s *Store) Middleware(opt Options) func(http.Handler) http.Handler {
 			case Replay:
 				for k, v := range rec.Headers {
 					w.Header().Set(k, v)
+				}
+				if opt.OnReplay != nil && !opt.OnReplay(w, r, *rec) {
+					return
 				}
 				w.Header().Set("Idempotent-Replay", "true")
 				w.WriteHeader(rec.Status)

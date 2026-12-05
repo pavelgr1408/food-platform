@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/services/delivery/internal/courier"
 	"github.com/pavelgr1408/food-platform/services/delivery/internal/location"
@@ -85,36 +86,38 @@ func (c *Config) defaults() {
 
 // Deps — зависимости сервиса.
 type Deps struct {
-	Pool        *pgxpool.Pool
-	Courier     courier.Courier
-	Restaurants Restaurants
-	Locations   location.Store // nil → координаты не сохраняются (Redis не настроен)
-	Waker       Waker          // nil допустим
-	Log         *slog.Logger
-	Clock       func() time.Time // nil → time.Now
-	Metrics     *Metrics         // nil → без метрик
-	Config      Config
+	Pool          *pgxpool.Pool
+	Courier       courier.Courier
+	Restaurants   Restaurants
+	Locations     location.Store // nil → координаты не сохраняются (Redis не настроен)
+	Waker         Waker          // nil допустим
+	Log           *slog.Logger
+	Clock         func() time.Time // nil → time.Now
+	Metrics       *Metrics         // nil → без метрик
+	Config        Config
+	GuestVerifier guestaccess.Verify
 }
 
 // Service — сценарии доставки.
 type Service struct {
-	pool  *pgxpool.Pool
-	st    *store.Store
-	cr    courier.Courier
-	rest  Restaurants
-	locs  location.Store
-	waker Waker
-	log   *slog.Logger
-	now   func() time.Time
-	m     *Metrics
-	cfg   Config
+	pool          *pgxpool.Pool
+	st            *store.Store
+	cr            courier.Courier
+	rest          Restaurants
+	locs          location.Store
+	waker         Waker
+	log           *slog.Logger
+	now           func() time.Time
+	m             *Metrics
+	cfg           Config
+	guestVerifier guestaccess.Verify
 }
 
 // New создаёт сервис.
 func New(d Deps) *Service {
 	d.Config.defaults()
 	s := &Service{pool: d.Pool, st: store.New(), cr: d.Courier, rest: d.Restaurants, locs: d.Locations,
-		waker: d.Waker, log: d.Log, now: d.Clock, m: d.Metrics, cfg: d.Config}
+		waker: d.Waker, log: d.Log, now: d.Clock, m: d.Metrics, cfg: d.Config, guestVerifier: d.GuestVerifier}
 	if s.log == nil {
 		s.log = slog.Default()
 	}

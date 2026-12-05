@@ -7,13 +7,13 @@
 | Сервис | Порт | Документ | OpenAPI | Роль в системе |
 |---|---|---|---|---|
 | auth-service | 8081 | [auth.md](auth.md) | 1.3.0 | регистрация, вход, JWT (RS256), JWKS, роли и привязки, `authorize` |
-| gateway | 8080 | [gateway.md](gateway.md) | 1.6.0 | единая точка входа: маршрутизация, авторизация на периметре, лимиты, CORS |
+| gateway | 8080 | [gateway.md](gateway.md) | 1.7.0 | единая точка входа: маршрутизация, авторизация на периметре, лимиты, CORS |
 | restaurant-service | 8082 | [restaurant.md](restaurant.md) | 1.3.1 | рестораны, поиск по области карты, расписание, «открыто сейчас» |
 | menu-service | 8083 | [menu.md](menu.md) | 1.5.1 | меню, цены, стоп-лист, валидация корзины |
-| orders-service | 8084 | [orders.md](orders.md) | 1.11.0 | заказы, автомат статусов, скидки, оркестрация по событиям |
-| payment-service | 8085 | [payment.md](payment.md) | 1.4.2 | оплата (онлайн, курьеру, касса), вебхуки, сверка, возвраты |
+| orders-service | 8084 | [orders.md](orders.md) | 1.12.0 | заказы, гостевой доступ, автомат статусов, скидки, оркестрация по событиям |
+| payment-service | 8085 | [payment.md](payment.md) | 1.4.3 | оплата (онлайн, курьеру, касса), вебхуки, сверка, возвраты |
 | loyalty-service | 8086 | [loyalty.md](loyalty.md) | 1.3.1 | акции и их жизненный цикл, публикация `promotions.discount` |
-| delivery-service | 8087 | [delivery.md](delivery.md) | 1.3.0 | заявки курьерской системе, статус и координаты доставки |
+| delivery-service | 8087 | [delivery.md](delivery.md) | 1.3.1 | заявки курьерской системе, статус и координаты доставки |
 | notification-service | 8088 | [notification.md](notification.md) | 1.2.0 | push-токены и уведомления о статусах заказа |
 
 `tools/mock-externals` имитирует платёжный шлюз, кассу, производство, курьерскую систему и push для разработки и сквозной приёмки.

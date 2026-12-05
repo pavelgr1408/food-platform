@@ -4,7 +4,7 @@
 |---|---|
 | Сервис | `services/gateway`, порт `8080` (клиентский трафик и пробы), `9100` (только `/metrics`) |
 | БД / Kafka / Redis | **нет** (без состояния; лимиты и кэш introspect — в памяти реплики) |
-| Контракт | `contracts/openapi/gateway.yaml` v1.6.0 (политика периметра + `x-routes`) и контракты сервисов |
+| Контракт | `contracts/openapi/gateway.yaml` v1.7.0 (политика периметра + `x-routes`) и контракты сервисов |
 | Реализация | `net/http` + `ServeMux` + `httputil.ReverseProxy`, `internal/{config,routes,limiter,clientip,introspect,gateway}` |
 | Связанные решения | [Периметр и поведение при отказах](../architecture.md), [гостевой доступ](../guest-order-access.md) |
 
@@ -63,7 +63,7 @@ flowchart LR
 | `OPTIONS *` | 8080 | CORS-preflight (только для разрешённых origin) → `204` |
 | `*` вне таблицы | 8080 | `404 ROUTE_NOT_FOUND` |
 
-### 2.1. Таблица маршрутов (42)
+### 2.1. Таблица маршрутов (45)
 
 Источник истины — `internal/routes/routes.json` (встроен в образ); синхронность с `x-routes` в `gateway.yaml` и с контрактами сервисов проверяет `make check-routes`.
 
@@ -113,6 +113,9 @@ flowchart LR
 | 40 | `GET /notifications/device-tokens` | notification | R | любая | | default |
 | 41 | `DELETE /notifications/device-tokens/{tokenId}` | notification | R | любая | | default |
 | 42 | `PUT /orders/{orderId}/fulfillment` | orders | O | — | | default |
+| 43 | `POST /orders/{orderId}/guest-recovery` | orders | R | STF, FO, HQ | **S** | default |
+| 44 | `POST /orders/{orderId}/guest-access` | orders | O | — | | default |
+| 45 | `DELETE /orders/guest-access` | orders | O | — | | default |
 
 Намеренно **вне таблицы** (→ `404 ROUTE_NOT_FOUND`): `POST /auth/introspect`, `POST /auth/authorize`, `/metrics` и `/actuator/*` любого сервиса, `/webhooks/*`. Загрузчик таблицы при старте отвергает любую строку с `/webhooks`, `/metrics`, `/auth/introspect`, `/auth/authorize` — случайно опубликовать внутреннее нельзя.
 

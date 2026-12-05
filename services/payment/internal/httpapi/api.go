@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
+	"github.com/pavelgr1408/food-platform/pkg/guestaccess"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/idempotency"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
@@ -21,6 +22,7 @@ import (
 
 // Payments — сценарии, нужные HTTP-слою (реализация — service.Service).
 type Payments interface {
+	AuthorizeCustomerOrder(ctx context.Context, userID, orderID string) error
 	Methods(ctx context.Context, userID, orderID string) ([]domain.MethodView, error)
 	Initiate(ctx context.Context, userID, orderID string, in service.InitiateInput) (domain.Payment, error)
 	GetAs(ctx context.Context, a service.Actor, orderID, paymentID string) (domain.Payment, error)
@@ -71,6 +73,14 @@ func New(d Deps) http.Handler {
 			Log:      d.Log,
 			// ключ принадлежит пользователю; путь (orderId) входит в область ключа самим middleware
 			Scope: func(r *http.Request) string { return authclient.FromContext(r.Context()).UserID },
+			OnReplay: func(w http.ResponseWriter, r *http.Request, _ idempotency.Record) bool {
+				id := r.PathValue("orderId")
+				if err := h.svc.AuthorizeCustomerOrder(guestaccess.WithCookie(r, id), userID(r), id); err != nil {
+					h.fail(w, r, err)
+					return false
+				}
+				return true
+			},
 			// 404 с Retry-After («реплика заказа ещё не дошла») не запоминается: повтор с тем же ключом выполняется заново
 			Transient: func(status int, h http.Header) bool {
 				return status == http.StatusNotFound && h.Get("Retry-After") != ""
@@ -138,7 +148,8 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (h *handlers) methods(w http.ResponseWriter, r *http.Request) {
-	ms, err := h.svc.Methods(r.Context(), userID(r), r.PathValue("orderId"))
+	id := r.PathValue("orderId")
+	ms, err := h.svc.Methods(guestaccess.WithCookie(r, id), userID(r), id)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -161,7 +172,7 @@ func (h *handlers) initiate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	orderID := r.PathValue("orderId")
-	p, err := h.svc.Initiate(r.Context(), userID(r), orderID, service.InitiateInput{Method: m, ReturnURL: req.ReturnURL})
+	p, err := h.svc.Initiate(guestaccess.WithCookie(r, orderID), userID(r), orderID, service.InitiateInput{Method: m, ReturnURL: req.ReturnURL})
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -194,7 +205,8 @@ func (h *handlers) initiatePos(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handlers) getPayment(w http.ResponseWriter, r *http.Request) {
-	p, err := h.svc.GetAs(r.Context(), actor(r), r.PathValue("orderId"), r.PathValue("paymentId"))
+	id := r.PathValue("orderId")
+	p, err := h.svc.GetAs(guestaccess.WithCookie(r, id), actor(r), id, r.PathValue("paymentId"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
