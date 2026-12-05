@@ -1,0 +1,85 @@
+# Последний файл в make observe-up. Изолирует стенд с мониторингом от make up.
+services:
+  postgres:
+    ports: !reset []
+  kafka:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  auth:
+    ports: !reset []
+    # Ключ, созданный make keys, доступен только владельцу файла на хосте.
+    user: "${FP_AUTH_UID_GID:-65532:65532}"
+  gateway:
+    ports: !reset []
+    environment:
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:3080,http://127.0.0.1:3081
+  restaurant:
+    ports: !reset []
+  menu:
+    ports: !reset []
+  orders:
+    ports: !reset []
+  payment:
+    ports: !reset []
+    environment:
+      DEFAULT_RETURN_URL: http://127.0.0.1:3080/orders
+      ALLOWED_RETURN_ORIGINS: http://127.0.0.1:3080,http://localhost:3080
+  loyalty:
+    ports: !reset []
+  delivery:
+    ports: !reset []
+  notification:
+    ports: !reset []
+  mock-externals:
+    ports: !reset []
+  web-app:
+    ports: !override
+      - "127.0.0.1:3080:3000"
+  web-app-staff:
+    ports: !override
+      - "127.0.0.1:3081:3000"
+
+  prometheus:
+    # Образ для Apple Silicon по дайджесту ARM64-манифеста.
+    image: prom/prometheus-linux-arm64:v3.13.6-distroless@sha256:2beec70dff13f8885c0b2f2c1f2c6adfa6eb2bcfee90129dd892fac5e0229441
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "127.0.0.1:9190:9090"
+    volumes:
+      - ./deploy/compose/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: [CMD, /bin/promtool, check, ready, --url=http://127.0.0.1:9090]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  grafana:
+    image: grafana/grafana:12.4.16@sha256:e7ae8cd6252df8072bba76de88f7383b906e6d035b7bf048b53008fb937b00d9
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+    ports:
+      - "127.0.0.1:3030:3000"
+    volumes:
+      - ./deploy/compose/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/compose/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:3000/api/health]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+volumes:
+  prometheus-data:
+  grafana-data:

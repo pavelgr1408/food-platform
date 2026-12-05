@@ -1,0 +1,558 @@
+{
+  "uid": "food-platform-integrations",
+  "title": "Food Platform — оплата, события и интеграции",
+  "tags": ["food-platform"],
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "refresh": "5s",
+  "time": {"from": "now-30m", "to": "now"},
+  "links": [
+    {
+      "title": "Дашборды Food Platform",
+      "type": "dashboards",
+      "asDropdown": true,
+      "tags": ["food-platform"],
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Оплата",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "Старейший платёж в unknown",
+      "description": "Пороги мок-стенда — 120 с для проверки и 600 с для критического случая. Возраст считается от создания платежа.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"value": null, "color": "green"},
+              {"value": 120, "color": "orange"},
+              {"value": 600, "color": "red"}
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {"mode": "line"}
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "payment_unknown_oldest_age_seconds{job=\"food-platform\"}",
+          "legendFormat": "Ожидание"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 1, "w": 12, "h": 8}
+    },
+    {
+      "id": 3,
+      "title": "Попытки и статусы платежей",
+      "description": "Накопительные попытки оплаты и переходы по статусам.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (method) (payment_created_total{job=\"food-platform\"})",
+          "legendFormat": "Попытки / {{method}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (status) (payment_status_transitions_total{job=\"food-platform\"})",
+          "legendFormat": "Статус / {{status}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 1, "w": 12, "h": 8}
+    },
+    {
+      "id": 4,
+      "title": "Платёжные возвраты",
+      "description": "Число платежей с возвратами в ожидании или со статусом failed.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "payment_refunds_pending{job=\"food-platform\"}",
+          "legendFormat": "В ожидании"
+        },
+        {"refId": "B", "expr": "payment_refunds_failed{job=\"food-platform\"}", "legendFormat": "Ошибка"}
+      ],
+      "gridPos": {"x": 0, "y": 9, "w": 12, "h": 8}
+    },
+    {
+      "id": 5,
+      "title": "Оплата после отмены и расхождения",
+      "description": "Сумма от провайдера отличается от ожидаемой или оплата пришла после отмены заказа.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "payment_amount_mismatch_total{job=\"food-platform\"}",
+          "legendFormat": "Расхождение суммы"
+        },
+        {
+          "refId": "B",
+          "expr": "payment_paid_after_cancel_total{job=\"food-platform\"}",
+          "legendFormat": "Оплата после отмены"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 9, "w": 12, "h": 8}
+    },
+    {
+      "id": 6,
+      "title": "Сверка и вебхуки оплаты",
+      "description": "Накопительные результаты обработки уведомлений и цикла сверки.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (payment_reconcile_total{job=\"food-platform\"})",
+          "legendFormat": "Сверка / {{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (source, result) (payment_webhooks_total{job=\"food-platform\"})",
+          "legendFormat": "{{source}} / {{result}}"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 17, "w": 12, "h": 8}
+    },
+    {
+      "id": 7,
+      "title": "Вызовы платёжного шлюза",
+      "description": "Накопительное число запросов к шлюзу по операции и результату.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (op, result) (payment_gateway_calls_total{job=\"food-platform\"})",
+          "legendFormat": "{{op}} / {{result}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 17, "w": 12, "h": 8}
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Публикация событий",
+      "gridPos": {"x": 0, "y": 25, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 9,
+      "title": "События в outbox",
+      "description": "Количество записей, которые сервису ещё предстоит опубликовать.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {"refId": "A", "expr": "outbox_pending{job=\"food-platform\"}", "legendFormat": "{{component}}"}
+      ],
+      "gridPos": {"x": 0, "y": 26, "w": 12, "h": 8}
+    },
+    {
+      "id": 10,
+      "title": "Старейшее событие в outbox",
+      "description": "Порог проверки на мок-стенде — 60 с при ненулевой очереди в двух последовательных замерах.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"value": null, "color": "green"},
+              {"value": 60, "color": "orange"}
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {"mode": "line"}
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "outbox_oldest_pending_age_seconds{job=\"food-platform\"}",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 26, "w": 12, "h": 8}
+    },
+    {
+      "id": 11,
+      "title": "Ошибки чтения БД при сборе метрик",
+      "description": "Число контрольных показателей, вернувших -1, по сервисам.",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"value": null, "color": "green"},
+              {"value": 1, "color": "red"}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {"graphMode": "none", "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (component) (label_replace({__name__=~\"orders_accepted|payment_unknown_payments|payment_refunds_pending|outbox_pending|delivery_active|notification_pending\",job=\"food-platform\"}, \"metric\", \"$1\", \"__name__\", \"(.+)\") < bool 0)",
+          "legendFormat": "{{component}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {"x": 0, "y": 34, "w": 24, "h": 5}
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Доставка",
+      "gridPos": {"x": 0, "y": 39, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 13,
+      "title": "Активные доставки",
+      "description": "Доставки, которые ещё не завершились.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {"refId": "A", "expr": "delivery_active{job=\"food-platform\"}", "legendFormat": "Доставки"}
+      ],
+      "gridPos": {"x": 0, "y": 40, "w": 12, "h": 8}
+    },
+    {
+      "id": 14,
+      "title": "Поиск курьера",
+      "description": "Возраст самой старой доставки, которая находится в поиске курьера.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "delivery_searching_oldest_age_seconds{job=\"food-platform\"}",
+          "legendFormat": "Ожидание"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 40, "w": 12, "h": 8}
+    },
+    {
+      "id": 15,
+      "title": "Redis для доставки",
+      "description": "Результат проверки Redis из сервиса delivery.",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "DOWN", "color": "red"},
+                "1": {"text": "UP", "color": "green"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {"graphMode": "none", "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "delivery_redis_up{job=\"food-platform\"}",
+          "legendFormat": "Redis",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {"x": 0, "y": 48, "w": 12, "h": 8}
+    },
+    {
+      "id": 16,
+      "title": "Статусы доставки и вызовы курьера",
+      "description": "Переходы по статусам и результаты запросов к курьерской системе.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (delivery_status_transitions_total{job=\"food-platform\"})",
+          "legendFormat": "Статус / {{status}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (op, result) (delivery_courier_calls_total{job=\"food-platform\"})",
+          "legendFormat": "{{op}} / {{result}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 48, "w": 12, "h": 8}
+    },
+    {
+      "id": 17,
+      "type": "row",
+      "title": "Уведомления и акции",
+      "gridPos": {"x": 0, "y": 56, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 18,
+      "title": "Очередь push",
+      "description": "Количество ожидающих отправки уведомлений.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {"refId": "A", "expr": "notification_pending{job=\"food-platform\"}", "legendFormat": "Ожидают"}
+      ],
+      "gridPos": {"x": 0, "y": 57, "w": 12, "h": 8}
+    },
+    {
+      "id": 19,
+      "title": "Старейшее уведомление",
+      "description": "Возраст самого старого ожидающего уведомления.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {"text": "Ошибка чтения БД", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "notification_pending_oldest_age_seconds{job=\"food-platform\"}",
+          "legendFormat": "Ожидание"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 57, "w": 12, "h": 8}
+    },
+    {
+      "id": 20,
+      "title": "Результаты push",
+      "description": "Попытки отправки по платформе и результату, а также уведомления с истёкшим сроком.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (platform, result) (notification_push_total{job=\"food-platform\"})",
+          "legendFormat": "{{platform}} / {{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "notification_expired_total{job=\"food-platform\"}",
+          "legendFormat": "Истёк срок"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 65, "w": 12, "h": 8}
+    },
+    {
+      "id": 21,
+      "title": "Операции с акциями",
+      "description": "Результаты операций loyalty и обработки изменений акций в orders.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (action, result) (loyalty_promotion_actions_total{job=\"food-platform\"})",
+          "legendFormat": "{{action}} / {{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (result) (orders_promotion_events_total{job=\"food-platform\"})",
+          "legendFormat": "Реплика / {{result}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 65, "w": 12, "h": 8}
+    }
+  ]
+}

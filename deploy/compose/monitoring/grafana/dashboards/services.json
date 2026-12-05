@@ -1,0 +1,414 @@
+{
+  "uid": "food-platform-services",
+  "title": "Food Platform — сервисы",
+  "tags": ["food-platform"],
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "refresh": "5s",
+  "time": {"from": "now-30m", "to": "now"},
+  "links": [
+    {"type": "link", "title": "Детализация по сервису", "url": "/d/food-platform-service", "keepTime": true},
+    {
+      "title": "Дашборды Food Platform",
+      "type": "dashboards",
+      "asDropdown": true,
+      "tags": ["food-platform"],
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Сбор метрик по сервисам",
+      "description": "UP означает, что Prometheus получил ответ от /metrics. Нажмите на сервис, чтобы открыть его технические метрики.",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "DOWN", "color": "red"},
+                "1": {"text": "UP", "color": "green"}
+              }
+            }
+          ],
+          "links": [
+            {
+              "title": "Технические метрики сервиса",
+              "url": "/d/food-platform-service?var-component=${__field.labels.component}&from=${__from}&to=${__to}"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {"graphMode": "none", "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"food-platform\"}",
+          "legendFormat": "{{component}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 5}
+    },
+    {
+      "id": 2,
+      "type": "row",
+      "title": "HTTP",
+      "gridPos": {"x": 0, "y": 5, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 3,
+      "title": "HTTP RPS по сервисам",
+      "description": "Скорость за 5 минут по сервисам. Служебные запросы к метрикам и probes исключены.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "reqps"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (component) (rate(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])) or on (component) (0 * (up{job=\"food-platform\"} == 1))",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 6, "w": 12, "h": 8}
+    },
+    {
+      "id": 4,
+      "title": "Доля HTTP 5xx",
+      "description": "Доля ответов 5xx за 5 минут. Если запросов не было, доля не определяется.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "percentunit", "min": 0, "max": 1},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (component) (rate(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\",code=~\"5..\"}[5m])) or on (component) (0 * sum by (component) (rate(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])))) / on (component) (sum by (component) (rate(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])) > 0)",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 6, "w": 12, "h": 8}
+    },
+    {
+      "id": 5,
+      "title": "HTTP RT p95 по сервисам",
+      "description": "95-й перцентиль длительности запроса за 5 минут по сервисам.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "s"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, component) (rate(http_request_duration_seconds_bucket{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])))",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 14, "w": 12, "h": 8}
+    },
+    {
+      "id": 6,
+      "title": "Ошибки 5xx по маршрутам",
+      "description": "Маршруты с наибольшим количеством ответов 5xx за 5 минут, до десяти в каждой точке графика.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "short"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, sum by (component, route) (increase(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\",code=~\"5..\"}[5m])) > 0)",
+          "legendFormat": "{{component}} / {{route}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 14, "w": 12, "h": 8}
+    },
+    {
+      "id": 15,
+      "title": "HTTP RT p50 по сервисам",
+      "description": "Медианное время ответа за 5 минут.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "gridPos": {"x": 0, "y": 22, "w": 12, "h": 8},
+      "fieldConfig": {
+        "defaults": {"unit": "s"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, component) (rate(http_request_duration_seconds_bucket{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])))",
+          "legendFormat": "{{component}}"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "HTTP RT p99 по сервисам",
+      "description": "99-й перцентиль времени ответа за 5 минут.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "gridPos": {"x": 12, "y": 22, "w": 12, "h": 8},
+      "fieldConfig": {
+        "defaults": {"unit": "s"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.99, sum by (le, component) (rate(http_request_duration_seconds_bucket{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])))",
+          "legendFormat": "{{component}}"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Доля HTTP 4xx по сервисам",
+      "description": "Доля клиентских ошибок за 5 минут. Если запросов не было, доля не определяется.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "gridPos": {"x": 0, "y": 30, "w": 12, "h": 8},
+      "fieldConfig": {
+        "defaults": {"unit": "percentunit", "min": 0, "max": 1},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (component) (rate(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\",code=~\"4..\"}[5m])) or on (component) (0 * sum by (component) (rate(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])))) / on (component) (sum by (component) (rate(http_requests_total{job=\"food-platform\",route!~\"(GET|HEAD) /(metrics|health/?|actuator/health)\"}[5m])) > 0)",
+          "legendFormat": "{{component}}"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "HTTP-запросы в обработке",
+      "description": "Текущая конкурентность. На сервисах с общим HTTP-сервером сбор /metrics может добавлять один активный запрос.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "gridPos": {"x": 12, "y": 30, "w": 12, "h": 8},
+      "fieldConfig": {
+        "defaults": {"unit": "short"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "http_requests_in_flight{job=\"food-platform\"}",
+          "legendFormat": "{{component}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "Gateway",
+      "gridPos": {"x": 0, "y": 38, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 8,
+      "title": "Сбои апстримов",
+      "description": "Тайм-ауты и ошибки проксирования за время работы процессов.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (upstream, kind) (gateway_upstream_errors_total{job=\"food-platform\"})",
+          "legendFormat": "{{upstream}} / {{kind}}"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 39, "w": 12, "h": 8}
+    },
+    {
+      "id": 9,
+      "title": "Отклонённые запросы",
+      "description": "Накопительные счётчики отказов проверки доступа и срабатываний лимитов.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (gateway_auth_rejected_total{job=\"food-platform\"})",
+          "legendFormat": "Вход / {{reason}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (class) (gateway_rate_limited_total{job=\"food-platform\"})",
+          "legendFormat": "Лимит / {{class}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 39, "w": 12, "h": 8}
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Ресурсы процессов",
+      "gridPos": {"x": 0, "y": 47, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 11,
+      "title": "CPU по сервисам",
+      "description": "Потребление CPU за 5 минут. 1 соответствует одному полностью занятому ядру.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "suffix: ядер"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(process_cpu_seconds_total{job=\"food-platform\"}[5m])",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 48, "w": 12, "h": 8}
+    },
+    {
+      "id": 12,
+      "title": "Память RSS по сервисам",
+      "description": "Физическая память, занятая процессом.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "bytes"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_resident_memory_bytes{job=\"food-platform\"}",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 48, "w": 12, "h": 8}
+    },
+    {
+      "id": 13,
+      "title": "Смена времени запуска процесса",
+      "description": "Смена process_start_time_seconds за последний час по каждой наблюдаемой цели.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "short"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "changes(process_start_time_seconds{job=\"food-platform\"}[1h])",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 56, "w": 12, "h": 8}
+    },
+    {
+      "id": 14,
+      "title": "Длительность сбора метрик",
+      "description": "Время запроса Prometheus к /metrics. Рост времени может указывать на медленный сбор из БД.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "fieldConfig": {
+        "defaults": {"unit": "s"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scrape_duration_seconds{job=\"food-platform\"}",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 56, "w": 12, "h": 8}
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Внешние системы",
+      "gridPos": {"x": 0, "y": 64, "w": 24, "h": 1},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 20,
+      "title": "Время ответа внешних систем, p95",
+      "description": "95-й перцентиль за 5 минут по операции шлюза, операции курьерской системы и платформе push.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
+      "gridPos": {"x": 0, "y": 65, "w": 24, "h": 8},
+      "fieldConfig": {
+        "defaults": {"unit": "s"},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, op) (rate(payment_gateway_call_duration_seconds_bucket{job=\"food-platform\"}[5m])))",
+          "legendFormat": "Оплата / {{op}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, op) (rate(delivery_courier_call_duration_seconds_bucket{job=\"food-platform\"}[5m])))",
+          "legendFormat": "Курьер / {{op}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.95, sum by (le, platform) (rate(notification_push_duration_seconds_bucket{job=\"food-platform\"}[5m])))",
+          "legendFormat": "Push / {{platform}}"
+        }
+      ]
+    }
+  ]
+}
