@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+
+storage:
+  tsdb:
+    retention:
+      time: 7d
+      size: 512MB
+
+scrape_configs:
+  - job_name: food-platform
+    static_configs:
+      - targets:
+          - auth:8081
+          - delivery:8087
+          - gateway:9100
+          - loyalty:8086
+          - menu:8083
+          - notification:8088
+          - orders:8084
+          - payment:8085
+          - restaurant:8082
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '([^:]+):[0-9]+'
+        target_label: component

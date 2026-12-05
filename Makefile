@@ -6,6 +6,11 @@ SHELL := /bin/bash
 SLICE        ?=
 PG_URL_TEST  ?= postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
 COMPOSE      := docker compose --project-directory . -f deploy/compose/infra.yml $(foreach s,$(SLICE),-f deploy/compose/services/$(s).yml)
+OBSERVE_SLICE := auth gateway restaurant menu orders payment loyalty delivery notification mock-externals web-app web-app-staff
+OBSERVE_COMPOSE := AUTH_MODE=jwks REDIS_ADDR=redis:6379 FP_AUTH_UID_GID=$$(id -u):$$(id -g) \
+	docker compose --project-directory . -p food-platform-observe --profile redis \
+	-f deploy/compose/infra.yml $(foreach s,$(OBSERVE_SLICE),-f deploy/compose/services/$(s).yml) \
+	-f deploy/compose/monitoring/compose.yml
 GO_PKGS      := ./...
 NS           ?= food
 SERVICE      ?=
@@ -19,7 +24,7 @@ help: ## Список команд
 	@awk 'BEGIN{FS=":.*##"} /^[a-zA-Z0-9_.-]+:.*##/{printf "  \033[36m%-20s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
 
 ## ---------- стенд ----------
-.PHONY: up down reset ps logs topics check-topics
+.PHONY: up down reset ps logs topics check-topics observe-up observe-config observe-ps
 up: ## Postgres + Kafka (+ срез SLICE="svc …"); Redis: COMPOSE_PROFILES=redis
 	$(COMPOSE) up -d --build
 	@echo "Postgres :5432 · Kafka (host) :29092 · топики создаёт kafka-init (docker compose logs kafka-init)"
@@ -31,6 +36,17 @@ ps: ## Состояние контейнеров
 	$(COMPOSE) ps
 logs: ## Логи: make logs SERVICE=kafka
 	$(COMPOSE) logs -f --tail=100 $(SERVICE)
+observe-up: observe-config ## Запустить Food Platform, Prometheus и Grafana на localhost
+	$(MAKE) keys SERVICE=auth
+	$(OBSERVE_COMPOSE) up --build --wait --wait-timeout 240
+	@curl -fsS --max-time 5 --retry 10 --retry-connrefused --retry-max-time 60 -o /dev/null http://127.0.0.1:3080/api/actuator/health
+	@curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:3081/api/actuator/health
+	@curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:3030/api/dashboards/uid/food-platform-orders
+	@echo 'Grafana: http://127.0.0.1:3030/d/food-platform-orders'
+observe-config: ## Проверить конфигурацию стенда с мониторингом
+	$(OBSERVE_COMPOSE) config -q
+observe-ps: ## Состояние контейнеров стенда с мониторингом
+	$(OBSERVE_COMPOSE) ps -a
 topics: pydeps-check ## Перегенерировать deploy/compose/kafka/topics.txt из AsyncAPI
 	$(PYTHON) tools/gen-topics/gen_topics.py
 check-topics: pydeps-check ## topics.txt соответствует AsyncAPI
