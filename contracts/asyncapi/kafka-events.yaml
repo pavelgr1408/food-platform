@@ -2,7 +2,7 @@ asyncapi: 3.0.0
 
 info:
   title: Система управления заказами — асинхронные взаимодействия
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Асинхронный контракт платформы управления заказами сети кафе.
 
@@ -78,6 +78,8 @@ channels:
       Оформленный заказ (состав, способ получения и оплаты). Продюсер —
       orders-service. Потребители — payment-service, система производства,
       delivery-service. См. UC-ORD-06, UC-ORD-01/02/03.
+      Первая ревизия доступна всем потребителям. Каждый применяет свои
+      правила допуска к обработке.
     servers:
       - $ref: '#/servers/kafka'
     bindings:
@@ -96,7 +98,8 @@ channels:
     description: |
       Агрегированный статус заказа (принят/готовится/готов/в доставке/
       доставлен/выдан/закрыт). Продюсер — orders-service. Потребители —
-      notification-service и payment-service. См. UC-ORD-06, UC-RCV-01/02/03.
+      notification-service, payment-service, delivery-service и мок системы
+      производства. См. UC-ORD-06, UC-RCV-01/02/03.
     servers:
       - $ref: '#/servers/kafka'
     bindings:
@@ -333,8 +336,15 @@ operations:
 
   receiveOrderStateOnProduction:
     action: receive
-    title: Система производства получает заказ на приготовление
+    title: Система производства получает снимок заказа
     summary: orders.state → система производства
+    description: >-
+      Допуск по `paymentMethod` и `paymentStatus`: для `online` требуется
+      `paid`, для `courier` и `restaurant` достаточно `pending`. Для снимка
+      v1 без `paymentMethod` требуется `paid`. Система
+      производства ставит заказ в очередь однократно по `orderId`. Повтор
+      снимка и более новая ревизия уже поставленного заказа не создают новую
+      постановку. Подтверждение приходит через `orders.dish.status`.
     channel:
       $ref: '#/channels/ordersState'
     tags:
@@ -409,6 +419,23 @@ operations:
     tags:
       - name: service:payment-service
       - name: UC-PAY-01
+    messages:
+      - $ref: '#/channels/ordersStatus/messages/orderStatus'
+
+  receiveOrderCancellationOnProductionMock:
+    action: receive
+    title: Мок производства обрабатывает отмену заказа
+    summary: orders.status → mock-externals (production)
+    description: >-
+      `cancelled` останавливает дальнейшие шаги и блокирует последующие снимки
+      заказа по `orderId`, в том числе при получении отмены до `orders.state`.
+      Порядок между топиками независим. Если постановка уже состоялась, `queued`
+      мог быть опубликован до обработки отмены.
+    channel:
+      $ref: '#/channels/ordersStatus'
+    tags:
+      - name: service:production-system
+      - name: UC-ORD-06
     messages:
       - $ref: '#/channels/ordersStatus/messages/orderStatus'
 
@@ -812,9 +839,9 @@ components:
             Монотонная версия состояния заказа (ADR-10). Снимок публикуется при
             создании (`paymentStatus=pending`), после подтверждения оплаты
             (`paymentStatus=paid`) и при смене способа получения или слота.
-            Потребитель игнорирует события с revision ≤ уже обработанной.
-            Производство действует при оплаченной предоплате или способе
-            `courier` либо `restaurant`. Доставка принимает только `delivery`.
+            Потребитель игнорирует снимок с `revision` ≤ уже обработанной
+            для того же `orderId`. Правила допуска производства определены
+            в `receiveOrderStateOnProduction`. Доставка принимает только `delivery`.
         orderNumber:
           type: string
         restaurantId:
@@ -862,9 +889,9 @@ components:
           type: string
           enum: [pending, paid]
           description: >-
-            pending — заказ создан, оплата не подтверждена; paid — оплата
-            подтверждена. Для способов оплаты courier/restaurant остаётся pending,
-            но заказ уходит в производство сразу (см. `revision`).
+            `pending` — платёж ещё не подтверждён, `paid` — платёж подтверждён.
+            `courier` и `restaurant` допускаются в производство при `pending`;
+            при подтверждении оплаты для них также публикуется `paid`.
         appliedPromotions:
           type: array
           items:
@@ -905,6 +932,9 @@ components:
           description: >-
             `pending_payment` — заказ создан, ждёт онлайн-оплаты (потребители, кроме
             payment, могут игнорировать; уведомление клиенту — с `accepted`).
+            `accepted` — orders-service принял заказ: при подтверждении онлайн-оплаты
+            либо сразу при оформлении с оплатой курьеру или на кассе. Подтверждение
+            постановки на кухню приходит отдельно в `orders.dish.status`.
             `cancelled`: `reason=payment_timeout` — отмена по таймауту неоплаты; причина персонала
             (`customer_request|out_of_stock|restaurant_closed|other`) — отмена сотрудником (S6);
             payment-service по `cancelled` возвращает деньги или отменяет операцию у шлюза.
@@ -1002,8 +1032,11 @@ components:
       required: [orderId, dishes, updatedAt]
       description: >-
         Снимок статусов ВСЕХ блюд заказа на момент `updatedAt` (не дельта). Система производства
-        берёт в работу только оплаченные заказы или заказы без предоплаты (ADR-10) и публикует
-        снимок при каждой смене статуса любого блюда; статусы блюд монотонны
+        берёт в работу только оплаченные заказы или заказы без предоплаты (ADR-10).
+        Первый полный снимок со всеми блюдами в `queued` подтверждает постановку
+        заказа в очередь. Последующий полный снимок с `cooking` или `ready` также
+        подтверждает, что производство получило заказ. Снимок публикуется при каждой
+        смене статуса любого блюда; статусы блюд монотонны
         `queued → cooking → ready`. orders-service выводит статус заказа: все блюда `queued` —
         `accepted` (без изменений); хотя бы одно `cooking` или `ready` (но не все `ready`) —
         `cooking`; все блюда заказа `ready` — `ready` (если заказ был `accepted`, orders проходит
@@ -1149,9 +1182,10 @@ components:
       type: object
       required: [eventId, orderId, paymentId, status]
       description: >-
-        Уведомление кассы (`POST /webhooks/payments/pos`); формат совпадает с `PaymentStatusCallback`
-        из payment.yaml (подпись `X-Signature`, дедупликация по `eventId`, сверка `amount`).
-        Приводит схему к реализации S6 (в dz-1: `receiptId`, `method`, `timestamp`).
+        Уведомление кассы (`POST /webhooks/payments/pos`) принимается по `PaymentStatusCallback`
+        из payment.yaml. Подпись передаётся в `X-Signature`, повтор сохраняет `eventId`,
+        переданный `amount` сверяется с платёжной попыткой. Для корреляции требуется
+        `paymentId`. Сведения о способе оплаты уже сохранены при создании POS-операции.
       properties:
         eventId: { type: string, format: uuid }
         orderId: { type: string, format: uuid }
@@ -1166,6 +1200,7 @@ components:
         tender:
           type: string
           enum: [cash, card]
+          description: Дополнительное поле. Payment определяет способ расчёта по сохранённой операции.
         amount:
           $ref: '#/components/schemas/Money'
         reason: { type: string }
@@ -1180,12 +1215,12 @@ components:
       required: [eventId, orderId, status, timestamp]
       description: >-
         Уведомление курьерской системы, подпись `X-Signature` (HMAC-SHA256, как у вебхуков
-        платежей). Дедупликация по `eventId`. `paid` информативен: деньги подтверждает только
-        payment-service.
+        платежей). Дедупликация по `eventId`, связь с доставкой по `orderId`. Поле `paid`
+        информативно: деньги подтверждает только payment-service.
       properties:
-        eventId: { type: string }
+        eventId: { type: string, description: Идентификатор уведомления длиной до 128 байт у текущего получателя. }
         orderId: { type: string, format: uuid }
-        deliveryId: { type: string }
+        deliveryId: { type: string, description: Мок передаёт UUID заявки как справочное поле. }
         courierId: { type: string }
         courier:
           type: object

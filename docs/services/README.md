@@ -1,26 +1,24 @@
 # Аналитическая документация по сервисам
 
-Для каждого сервиса платформы «Заказ еды» — отдельный документ в формате, привычном системному аналитику. Источник правды по коду — репозиторий, по архитектурным решениям — ADR в `PROJECT-CONTEXT.md`; контракты — `contracts/openapi/*.yaml` и `contracts/asyncapi/kafka-events.yaml`.
-
-Состояние на master `54d443b` (после S9).
+Паспорта описывают API, данные, зависимости и эксплуатацию каждого сервиса платформы. Общая модель владения данными, C4 и режимы отказа собраны в архитектурной документации. [Архитектура](../architecture.md), [контракты](../../contracts/README.md), [восстановление](../recovery-runbook.md).
 
 ## Состав документов
 
 | Сервис | Порт | Документ | OpenAPI | Роль в системе |
 |---|---|---|---|---|
 | auth-service | 8081 | [auth.md](auth.md) | 1.3.0 | регистрация, вход, JWT (RS256), JWKS, роли и привязки, `authorize` |
-| gateway | 8080 | [gateway.md](gateway.md) | 1.4.0 | единая точка входа: маршрутизация, авторизация на периметре, лимиты, CORS |
-| restaurant-service | 8082 | [restaurant.md](restaurant.md) | 1.2.0 | рестораны, поиск по области карты, расписание, «открыто сейчас» |
-| menu-service | 8083 | [menu.md](menu.md) | 1.3.0 | меню, цены, стоп-лист, валидация корзины |
-| orders-service | 8084 | [orders.md](orders.md) | 1.7.0 | заказы, автомат статусов, скидки, оркестрация по событиям |
+| gateway | 8080 | [gateway.md](gateway.md) | 1.6.0 | единая точка входа: маршрутизация, авторизация на периметре, лимиты, CORS |
+| restaurant-service | 8082 | [restaurant.md](restaurant.md) | 1.3.1 | рестораны, поиск по области карты, расписание, «открыто сейчас» |
+| menu-service | 8083 | [menu.md](menu.md) | 1.5.1 | меню, цены, стоп-лист, валидация корзины |
+| orders-service | 8084 | [orders.md](orders.md) | 1.11.0 | заказы, автомат статусов, скидки, оркестрация по событиям |
 | payment-service | 8085 | [payment.md](payment.md) | 1.4.2 | оплата (онлайн, курьеру, касса), вебхуки, сверка, возвраты |
-| loyalty-service | 8086 | [loyalty.md](loyalty.md) | 1.2.0 | акции и их жизненный цикл, публикация `promotions.discount` |
+| loyalty-service | 8086 | [loyalty.md](loyalty.md) | 1.3.1 | акции и их жизненный цикл, публикация `promotions.discount` |
 | delivery-service | 8087 | [delivery.md](delivery.md) | 1.3.0 | заявки курьерской системе, статус и координаты доставки |
 | notification-service | 8088 | [notification.md](notification.md) | 1.2.0 | push-токены и уведомления о статусах заказа |
 
-`tools/mock-externals` (шлюз, касса, курьерская система, push) сервисом не является: это имитация внешних систем для dev и e2e.
+`tools/mock-externals` имитирует платёжный шлюз, кассу, производство, курьерскую систему и push для разработки и сквозной приёмки.
 
-AsyncAPI — версия 1.5.0.
+AsyncAPI — версия 1.6.0.
 
 ## Структура каждого документа
 
@@ -37,7 +35,7 @@ AsyncAPI — версия 1.5.0.
 
 ```mermaid
 flowchart TB
-  CL[клиенты: web, mobile, персонал] --> GW[gateway]
+  CL[web-app и web-app-staff] --> GW[gateway]
   GW --> AUTH[auth]
   GW --> REST[restaurant]
   GW --> MENU[menu]
@@ -58,6 +56,8 @@ flowchart TB
   K ==> PAY
   K ==> DEL
   K ==> NTF
+  K ==>|orders.state, orders.status для отмены в моке| PROD[производство]
+  PROD ==>|orders.dish.status, production.lead.time| K
   PAY -.-> PSP[шлюз / касса]
   DEL -.-> CR[курьерская система]
   NTF -.-> PUSH[APNs / FCM / HMS]
@@ -67,8 +67,8 @@ flowchart TB
 
 | Топик | Продюсер | Потребители |
 |---|---|---|
-| `orders.state` | orders | payment, delivery |
-| `orders.status` | orders | payment, delivery, notification |
+| `orders.state` | orders | payment, delivery, производство |
+| `orders.status` | orders | payment, delivery, notification, мок производства |
 | `orders.payments.status` | payment | orders |
 | `orders.payments.link` | payment | delivery |
 | `orders.delivery.status` | delivery | orders |
@@ -87,7 +87,7 @@ sequenceDiagram
   participant D as delivery
   participant N as notification
   C->>O: POST /orders (Idempotency-Key)
-  O-->>P: orders.state (pending_payment)
+  O-->>P: orders.state (paymentStatus=pending)
   C->>P: POST /orders/{id}/payments
   P-->>O: orders.payments.status = paid
   O-->>D: orders.state (paymentStatus=paid)
@@ -105,7 +105,7 @@ sequenceDiagram
 - Ошибки — `application/problem+json` (RFC 9457) с полями `type, title, status, detail, instance` и расширением `code` — стабильный машинный код ошибки; клиент ветвится по `code`, а не по тексту.
 - Ответ на неизвестный или чужой ресурс — `404` (существование чужого не раскрывается), а не `403`.
 - `X-Request-Id` сквозной (генерируется на входе, пробрасывается в исходящие вызовы и логи).
-- Служебные маршруты: `/healthz` (процесс жив), `/readyz` (проверки зависимостей), `/metrics` (Prometheus).
+- Служебные маршруты: `/health/` (liveness), `/actuator/health` (readiness), `/metrics` (Prometheus).
 - Деньги — `integer` в копейках (ADR-13), `float` запрещён; валюта — ISO-4217.
 - Время — RFC 3339 в UTC.
 

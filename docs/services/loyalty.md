@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | Сервис | `services/loyalty`, порт `8086`, БД `loyalty` (Postgres) |
-| Контракт | `contracts/openapi/loyalty.yaml` v1.3.1; событие — `contracts/asyncapi/kafka-events.yaml` v1.5.0 |
+| Контракт | `contracts/openapi/loyalty.yaml` v1.3.1; событие — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
 | Kafka | только публикует `promotions.discount` (компактный топик); ничего не потребляет |
 | Внешние зависимости | auth-service (`POST /auth/authorize`, действие `promotion.manage`) |
 | Идемпотентность | `Idempotency-Key` на `createPromotion`; активация и завершение идемпотентны по состоянию |
 | Деньги | `bigint` копейки (ADR-13); процент хранится в сотых долях процента (`1500` = 15 %) |
-| Состояние на | master `54d443b` (после S9) |
+| Связанные решения | [Реплика акций и проверка прав](../architecture.md) |
 
 ---
 

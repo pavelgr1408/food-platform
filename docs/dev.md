@@ -78,6 +78,7 @@ make newman SERVICE=e2e
 `mock-externals` (по умолчанию `MOCKS=ping,payment,pos,production,courier`) содержит модуль `production` (:9092): читает `orders.state` (берёт заказ в работу, только если
 `paymentStatus=paid` или оплата не предоплатная — ADR-10), публикует `orders.dish.status` (`queued → cooking → ready`) и `production.lead.time`.
 Тайминги — `MOCK_PRODUCTION_QUEUE_DELAY` (2s), `MOCK_PRODUCTION_COOK_TIME` (3s) или на лету: `POST :9092/_admin/production/timing?queue=1s&cook=2s`.
+Для проверки восстановления при локальном запуске `mock-externals` задайте `MOCK_PRODUCTION_STATE_FILE` как путь к файлу в существующем доступном для записи каталоге. При перезапуске используйте тот же файл с тем же Kafka-стендом. Файл принадлежит одному экземпляру мока. `POST /_admin/production/reset` очищает сохранённую очередь и оставляет текущую позицию группы Kafka. По умолчанию Compose запускает мок с очередью в памяти.
 Управление сценариями: `POST /_admin/production/mode?queue=off|on` («авария очереди», E3: заказы остаются `accepted`, растёт метрика
 `orders_stuck_in_accepted_seconds`), `POST /_admin/production/leadtime?restaurantId=<id>&minutes=<n>` (зафиксировать время приготовления ресторана),
 `POST /_admin/production/reset`, `GET /_inspect/production`. Коллекция `postman/e2e/` сама задаёт тайминги и возвращает настройки в конце.

@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | Сервис | `services/payment`, порт `8085`, БД `payment` (Postgres) |
-| Контракт | `contracts/openapi/payment.yaml` v1.4.2; события — `contracts/asyncapi/kafka-events.yaml` v1.5.0 |
+| Контракт | `contracts/openapi/payment.yaml` v1.4.2; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
 | Kafka | потребляет `orders.state`, `orders.status`; публикует `orders.payments.status`, `orders.payments.link` |
 | Внешние системы | платёжный шлюз (эквайринг), кассовая система (POS); в dev обе — `tools/mock-externals` |
 | Идемпотентность | `Idempotency-Key` на `POST /orders/{id}/payments` и `/payments/pos` (`pkg/idempotency`); вебхуки — по `eventId` |
 | Деньги | `bigint` копейки (ADR-13); валюта — ISO-4217 из заказа |
-| Состояние на | master `54d443b` (после S9) |
+| Связанные решения | [Совместимость вебхуков](../../contracts/README.md), [восстановление](../recovery-runbook.md) |
 
 ---
 
