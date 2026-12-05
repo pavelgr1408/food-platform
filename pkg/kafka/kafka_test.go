@@ -196,7 +196,7 @@ func TestProcessOnceIdempotent(t *testing.T) {
 }
 
 // Сквозной тест на in-memory брокере (kfake): outbox → Kafka → consumer+inbox;
-// дубликат (тот же event-id) игнорируется; падающий обработчик → DLQ; «ядовитая» запись → DLQ.
+// дубликат игнорируется; обратимый отказ → DLQ → повтор той же записи после восстановления.
 func TestEndToEndWithFakeBroker(t *testing.T) {
 	ctx, pool := setup(t)
 	cluster, err := kfake.NewCluster(kfake.NumBrokers(1), kfake.SeedTopics(3, "orders.state", "orders.state.dlq"))
@@ -212,14 +212,23 @@ func TestEndToEndWithFakeBroker(t *testing.T) {
 	}
 	defer prod.Close()
 
-	_, _ = pool.Exec(ctx, `CREATE TABLE effects(order_id text)`)
+	if _, err := pool.Exec(ctx, `CREATE TABLE effects(order_id text)`); err != nil {
+		t.Fatal(err)
+	}
+	var dependencyDown atomic.Bool
+	dependencyDown.Store(true)
+	barrier := make(chan struct{}, 1)
 	cctx, stop := context.WithCancel(ctx)
 	defer stop()
 	cons, err := kafka.NewConsumer(kafka.ConsumerConfig{
 		Brokers: brokers, Group: "payment", Topics: []string{"orders.state"}, Pool: pool,
 		MaxAttempts: 2, Backoff: 10 * time.Millisecond,
 		Handler: func(ctx context.Context, tx pgx.Tx, ev kafka.Event) error {
-			if string(ev.Key) == "bad" {
+			if ev.Type == "barrier.v1" {
+				barrier <- struct{}{}
+				return nil
+			}
+			if ev.Key == "bad" && dependencyDown.Load() {
 				return errors.New("cannot handle")
 			}
 			_, err := tx.Exec(ctx, `INSERT INTO effects VALUES ($1)`, ev.Key)
@@ -249,25 +258,61 @@ func TestEndToEndWithFakeBroker(t *testing.T) {
 	dlq, _ := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.ConsumeTopics("orders.state.dlq"), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	defer dlq.Close()
 	got := map[string]string{}
+	var redrive *kgo.Record
 	deadline := time.Now().Add(30 * time.Second)
 	for len(got) < 2 && time.Now().Before(deadline) {
 		pctx, c := context.WithTimeout(ctx, 2*time.Second)
 		dlq.PollFetches(pctx).EachRecord(func(r *kgo.Record) {
+			if string(r.Key) == "bad" {
+				redrive = &kgo.Record{Topic: bad.Topic, Key: r.Key, Value: r.Value}
+			}
 			for _, h := range r.Headers {
-				if h.Key == kafka.HeaderDLQError {
+				switch h.Key {
+				case kafka.HeaderDLQError:
 					got[string(r.Key)] = string(h.Value)
+				case kafka.HeaderEventID, kafka.HeaderEventType, kafka.HeaderOccurredAt, kafka.HeaderTraceparent:
+					if string(r.Key) == "bad" {
+						redrive.Headers = append(redrive.Headers, h)
+					}
 				}
 			}
 		})
 		c()
 	}
-	if len(got) != 2 || got["bad"] == "" || got["poison"] == "" {
+	if len(got) != 2 || got["bad"] == "" || got["poison"] == "" || redrive == nil {
 		t.Fatalf("DLQ content: %v", got)
 	}
 	var n int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM effects WHERE order_id='ok-1'`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("duplicate delivery produced %d effects, want 1", n)
+	}
+
+	dependencyDown.Store(false)
+	for range 2 {
+		record := &kgo.Record{Topic: redrive.Topic, Key: redrive.Key, Value: redrive.Value, Headers: redrive.Headers}
+		if err := raw.ProduceSync(ctx, record).FirstErr(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marker, err := kafka.NewEvent(ctx, bad.Topic, "barrier.v1", bad.Key, struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := prod.Publish(ctx, marker); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-barrier:
+	case <-ctx.Done():
+		t.Fatal("consumer did not reach the record after replay")
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM effects WHERE order_id='bad'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("replayed event produced %d effects, want 1: %v", n, err)
+	}
+	var sameID bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM processed_events WHERE event_id=$1)`, bad.ID).Scan(&sameID); err != nil || !sameID {
+		t.Fatalf("replay did not preserve event-id: %v", err)
 	}
 }
 
