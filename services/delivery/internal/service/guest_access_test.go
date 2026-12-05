@@ -21,7 +21,7 @@ func TestGuestDeliveryAccessAndContactPrivacy(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	var result error = guestaccess.ErrDenied
+	result := guestaccess.ErrDenied
 	svc := service.New(service.Deps{Pool: e.pool, GuestVerifier: func(context.Context, string) error { return result }})
 	if _, err := svc.Get(ctx, service.Actor{}, id); !service.IsNotFound(err) {
 		t.Fatal("delivery accepted a denied guest key")

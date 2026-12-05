@@ -13,7 +13,7 @@ func TestGuestPaymentRequiresCurrentOrderAccess(t *testing.T) {
 	e := newEnv(t)
 	guest := e.order(t, "online", "", 54990)
 	account := e.order(t, "online", "customer-fixture", 54990)
-	var result error = guestaccess.ErrDenied
+	result := guestaccess.ErrDenied
 	verifications := 0
 	svc := service.New(service.Deps{Pool: e.pool, GuestVerifier: func(_ context.Context, id string) error {
 		if id != guest {

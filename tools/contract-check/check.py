@@ -14,11 +14,26 @@
 `responses.<status>.content.<media type>.schema` и проверяется jsonschema (Draft 2020-12, форматы uuid/date/…).
 Ответ со статусом, которого нет в контракте, или без схемы при наличии тела — провал.
 """
-import argparse, http.cookiejar, json, pathlib, re, sys, urllib.error, urllib.request
+import argparse, http.cookiejar, json, os, pathlib, re, sys, urllib.error, urllib.parse, urllib.request
 
+COOKIES = http.cookiejar.CookieJar()
 urllib.request.install_opener(urllib.request.build_opener(
-    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+    urllib.request.HTTPCookieProcessor(COOKIES)
 ))
+
+
+def seed_guest_cookie(base, order_id):
+    key = os.environ.get("CC_GUEST_KEY")
+    if not order_id or not key:
+        return
+    domain = urllib.parse.urlsplit(base).hostname
+    if "." not in domain:
+        domain += ".local"
+    COOKIES.set_cookie(http.cookiejar.Cookie(
+        version=0, name="fp_guest_" + order_id, value=key, port=None, port_specified=False,
+        domain=domain, domain_specified=False, domain_initial_dot=False, path="/", path_specified=True,
+        secure=False, expires=None, discard=True, comment=None, comment_url=None, rest={"HttpOnly": None},
+    ))
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
@@ -247,6 +262,7 @@ def payment(r, m, o, p):
     S = "payment.yaml"
     run = str(int(time.time() * 1000))
     oid, amount = os.environ.get("CC_PAYMENT_ORDER"), int(os.environ.get("CC_PAYMENT_AMOUNT", "0"))
+    seed_guest_cookie(p, oid)
     if not oid:
         R4 = "a1000000-0000-4000-8000-000000000004"
         menu = json.loads(urllib.request.urlopen(m + f"/restaurants/{R4}/menu").read())
@@ -300,6 +316,8 @@ def delivery(r, m, o, p, d):
     S = "delivery.yaml"
     run = str(int(time.time() * 1000))
     assigned, delivered = os.environ.get("CC_DELIVERY_ASSIGNED"), os.environ.get("CC_DELIVERY_DELIVERED")
+    seed_guest_cookie(d, assigned)
+    seed_guest_cookie(d, delivered)
     if not assigned:
         R4 = "a1000000-0000-4000-8000-000000000004"
         menu = json.loads(urllib.request.urlopen(m + f"/restaurants/{R4}/menu").read())
@@ -329,8 +347,12 @@ def delivery(r, m, o, p, d):
     ghost = "a1000000-0000-4000-8000-0000000000ff"
     check(S, "GET", d, f"/orders/{ghost}/delivery", 404, label="getDeliveryInfo: заказа нет → 404 DELIVERY_NOT_FOUND")
     info = check(S, "GET", d, f"/orders/{assigned}/delivery", 200, label="getDeliveryInfo: курьер назначен")
-    if info and not info.get("courier"):
-        FAILS.append("у активной доставки нет контактов курьера"); print("FAIL у активной доставки нет контактов курьера")
+    if info and info.get("courier"):
+        FAILS.append("гостю отданы контакты курьера"); print("FAIL гостю отданы контакты курьера")
+    staff = {"X-User-Id": "staff-cc", "X-User-Roles": "STAFF", "X-Restaurant-Ids": "a1000000-0000-4000-8000-000000000004"}
+    staff_info = check(S, "GET", d, f"/orders/{assigned}/delivery", 200, headers=staff, label="getDeliveryInfo: сотрудник, курьер назначен")
+    if staff_info and not staff_info.get("courier"):
+        FAILS.append("у сотрудника нет контактов курьера"); print("FAIL у сотрудника нет контактов курьера")
     check(S, "GET", d, f"/orders/{ghost}/delivery/courier-location", 404, label="getCourierLocation: заказа нет → 404")
     if delivered:
         done = check(S, "GET", d, f"/orders/{delivered}/delivery", 200, label="getDeliveryInfo: доставлено")
