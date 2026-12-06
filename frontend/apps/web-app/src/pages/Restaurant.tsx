@@ -114,7 +114,7 @@ export function Restaurant() {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Badge>{r.deliveryEnabled ? `Доставка до ${(r.deliveryRadiusMeters ?? 0) / 1000} км` : "Только самовывоз"}</Badge>
             <a className={buttonStyle("secondary")} target="_blank" rel="noreferrer"
-              href={`https://www.openstreetmap.org/directions?to=${r.location.lat}%2C${r.location.lon}`}>Построить маршрут</a>
+              href={`https://yandex.ru/maps/?rtext=~${r.location.lat}%2C${r.location.lon}`}>Построить маршрут</a>
           </div>
           {!r.openNow ? <Notice tone="info" className="mt-3">Сейчас ресторан закрыт. Меню можно посмотреть, а оформить заказ получится в рабочее время.</Notice> : null}
           <Hours r={r} />

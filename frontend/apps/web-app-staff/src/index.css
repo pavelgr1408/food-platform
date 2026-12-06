@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "leaflet/dist/leaflet.css";
 @import "@fp/design-tokens/theme.css";
 @source "../../../packages/ui/src";
 

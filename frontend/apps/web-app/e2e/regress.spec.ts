@@ -148,7 +148,7 @@ test("навигация: все пункты открываются, 404, на�
   await expect(page.getByText(/не найден/i).first()).toBeVisible();
   await page.goto("/r/00000000-0000-4000-8000-000000000000");
   await expect(page.getByText(/недоступен|не найден/i).first()).toBeVisible();
-  expect(errors.filter((e) => !/Failed to load resource|tile|openstreetmap|fonts/i.test(e))).toEqual([]);
+  expect(errors.filter((e) => !/Failed to load resource|fonts/i.test(e))).toEqual([]);
 });
 
 test("витрина и меню помещаются при ширине от 360 до 1920 px", async ({ page }, testInfo) => {
