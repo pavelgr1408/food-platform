@@ -7,8 +7,16 @@ SLICE        ?=
 PG_URL_TEST  ?= postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
 COMPOSE      := docker compose --project-directory . -f deploy/compose/infra.yml $(foreach s,$(SLICE),-f deploy/compose/services/$(s).yml)
 OBSERVE_SLICE := auth gateway restaurant menu orders payment loyalty delivery notification mock-externals web-app web-app-staff
+OBSERVE_PROJECT ?= food-platform-observe
+export OBSERVE_WEB_PORT ?= 3080
+export OBSERVE_STAFF_PORT ?= 3081
+export OBSERVE_GRAFANA_PORT ?= 3030
+export OBSERVE_PROMETHEUS_PORT ?= 9190
+export OBSERVE_PSP_PORT ?= 9191
+OBSERVE_PRODUCTION_DIR := .dev/$(OBSERVE_PROJECT)/production
 OBSERVE_COMPOSE := AUTH_MODE=jwks REDIS_ADDR=redis:6379 FP_AUTH_UID_GID=$$(id -u):$$(id -g) \
-	docker compose --project-directory . -p food-platform-observe --profile redis \
+	OBSERVE_PRODUCTION_DIR="$(OBSERVE_PRODUCTION_DIR)" \
+	docker compose --project-directory . -p "$(OBSERVE_PROJECT)" --profile redis \
 	-f deploy/compose/infra.yml $(foreach s,$(OBSERVE_SLICE),-f deploy/compose/services/$(s).yml) \
 	-f deploy/compose/monitoring/compose.yml
 GO_PKGS      := ./...
@@ -24,7 +32,7 @@ help: ## Список команд
 	@awk 'BEGIN{FS=":.*##"} /^[a-zA-Z0-9_.-]+:.*##/{printf "  \033[36m%-20s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
 
 ## ---------- стенд ----------
-.PHONY: up down reset ps logs topics check-topics observe-up observe-config observe-ps
+.PHONY: up down reset ps logs topics check-topics observe-up observe-stop observe-config observe-ps observe-check
 up: ## Postgres + Kafka (+ срез SLICE="svc …"); Redis: COMPOSE_PROFILES=redis
 	$(COMPOSE) up -d --build
 	@echo "Postgres :5432 · Kafka (host) :29092 · топики создаёт kafka-init (docker compose logs kafka-init)"
@@ -38,15 +46,39 @@ logs: ## Логи: make logs SERVICE=kafka
 	$(COMPOSE) logs -f --tail=100 $(SERVICE)
 observe-up: observe-config ## Запустить Food Platform, Prometheus и Grafana на localhost
 	$(MAKE) keys SERVICE=auth
+	@umask 077; mkdir -p "$(OBSERVE_PRODUCTION_DIR)"
 	$(OBSERVE_COMPOSE) up --build --wait --wait-timeout 240
-	@curl -fsS --max-time 5 --retry 10 --retry-connrefused --retry-max-time 60 -o /dev/null http://127.0.0.1:3080/api/actuator/health
-	@curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:3081/api/actuator/health
-	@curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:3030/api/dashboards/uid/food-platform-orders
-	@echo 'Grafana: http://127.0.0.1:3030/d/food-platform-orders'
+	@curl --noproxy 127.0.0.1 -fsS --max-time 5 --retry 10 --retry-connrefused --retry-max-time 60 -o /dev/null http://127.0.0.1:$(OBSERVE_WEB_PORT)/api/actuator/health
+	@curl --noproxy 127.0.0.1 -fsS --max-time 5 -o /dev/null http://127.0.0.1:$(OBSERVE_STAFF_PORT)/api/actuator/health
+	@curl --noproxy 127.0.0.1 -fsS --max-time 5 -o /dev/null http://127.0.0.1:$(OBSERVE_GRAFANA_PORT)/api/dashboards/uid/food-platform-orders
+	@echo 'Grafana: http://127.0.0.1:$(OBSERVE_GRAFANA_PORT)/d/food-platform-orders'
+observe-stop: ## Остановить стенд с мониторингом и сохранить его данные
+	$(OBSERVE_COMPOSE) stop
 observe-config: ## Проверить конфигурацию стенда с мониторингом
 	$(OBSERVE_COMPOSE) config -q
 observe-ps: ## Состояние контейнеров стенда с мониторингом
 	$(OBSERVE_COMPOSE) ps -a
+observe-check: ## Сохранить состояние стенда и HTTP-проверки в .dev/<проект>/observe-check.log
+	@umask 077; report_dir=".dev/$(OBSERVE_PROJECT)"; mkdir -p "$$report_dir" || exit 1; \
+	report=$$(mktemp "$$report_dir/observe-check.XXXXXX") || exit 1; \
+	status=0; \
+	{ \
+	  date '+%Y-%m-%dT%H:%M:%S%z'; \
+	  printf '%-18s %-11s %-10s %s\n' SERVICE STATE HEALTH EXIT_CODE; \
+	  $(OBSERVE_COMPOSE) ps -a --format '{{printf "%-18s %-11s %-10s %d" .Service .State .Health .ExitCode}}' || status=1; \
+	  for port in $(OBSERVE_WEB_PORT) $(OBSERVE_STAFF_PORT); do \
+	    for path in / /api/actuator/health /api/restaurants; do \
+	      url="http://127.0.0.1:$$port$$path"; \
+	      code=$$(curl --noproxy 127.0.0.1 -sS --max-time 5 -o /dev/null -w '%{http_code}' "$$url") || status=1; \
+	      printf '%s HTTP %s\n' "$$url" "$$code"; \
+	      [ "$$code" = 200 ] || status=1; \
+	    done; \
+	  done; \
+	  printf 'Код завершения проверки: %s\n' "$$status"; \
+	} > "$$report" 2>&1; \
+	mv -f "$$report" "$$report_dir/observe-check.log" || exit 1; \
+	printf 'Отчёт сохранён в %s/%s/observe-check.log\n' "$(CURDIR)" "$$report_dir"; \
+	exit "$$status"
 topics: pydeps-check ## Перегенерировать deploy/compose/kafka/topics.txt из AsyncAPI
 	$(PYTHON) tools/gen-topics/gen_topics.py
 check-topics: pydeps-check ## topics.txt соответствует AsyncAPI

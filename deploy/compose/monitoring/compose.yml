@@ -13,7 +13,7 @@ services:
   gateway:
     ports: !reset []
     environment:
-      CORS_ALLOWED_ORIGINS: http://127.0.0.1:3080,http://127.0.0.1:3081
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:${OBSERVE_WEB_PORT:-3080},http://127.0.0.1:${OBSERVE_STAFF_PORT:-3081}
   restaurant:
     ports: !reset []
   menu:
@@ -23,8 +23,8 @@ services:
   payment:
     ports: !reset []
     environment:
-      DEFAULT_RETURN_URL: http://127.0.0.1:3080/orders
-      ALLOWED_RETURN_ORIGINS: http://127.0.0.1:3080,http://localhost:3080
+      DEFAULT_RETURN_URL: http://127.0.0.1:${OBSERVE_WEB_PORT:-3080}/orders
+      ALLOWED_RETURN_ORIGINS: http://127.0.0.1:${OBSERVE_WEB_PORT:-3080},http://localhost:${OBSERVE_WEB_PORT:-3080}
   loyalty:
     ports: !reset []
   delivery:
@@ -32,13 +32,35 @@ services:
   notification:
     ports: !reset []
   mock-externals:
-    ports: !reset []
+    user: "${FP_AUTH_UID_GID:-65532:65532}"
+    environment:
+      MOCK_PAYMENT_PUBLIC_URL: http://127.0.0.1:${OBSERVE_PSP_PORT:-9191}
+      MOCK_PRODUCTION_STATE_FILE: /var/lib/mock-production/state.json
+    volumes:
+      - type: bind
+        source: ${OBSERVE_PRODUCTION_DIR:-.dev/food-platform-observe/production}
+        target: /var/lib/mock-production
+        bind:
+          create_host_path: false
+    ports: !override
+      - "127.0.0.1:${OBSERVE_PSP_PORT:-9191}:9091"
   web-app:
+    build:
+      args:
+        VITE_API_MODE: real
+        VITE_PAYMENT_MODE: poll
+    environment:
+      GATEWAY_UPSTREAM: http://gateway:8080
     ports: !override
-      - "127.0.0.1:3080:3000"
+      - "127.0.0.1:${OBSERVE_WEB_PORT:-3080}:3000"
   web-app-staff:
+    build:
+      args:
+        VITE_API_MODE: real
+    environment:
+      GATEWAY_UPSTREAM: http://gateway:8080
     ports: !override
-      - "127.0.0.1:3081:3000"
+      - "127.0.0.1:${OBSERVE_STAFF_PORT:-3081}:3000"
 
   prometheus:
     # Образ для Apple Silicon по дайджесту ARM64-манифеста.
@@ -47,7 +69,7 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
     ports:
-      - "127.0.0.1:9190:9090"
+      - "127.0.0.1:${OBSERVE_PROMETHEUS_PORT:-9190}:9090"
     volumes:
       - ./deploy/compose/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -66,7 +88,7 @@ services:
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
     ports:
-      - "127.0.0.1:3030:3000"
+      - "127.0.0.1:${OBSERVE_GRAFANA_PORT:-3030}:3000"
     volumes:
       - ./deploy/compose/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/compose/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
