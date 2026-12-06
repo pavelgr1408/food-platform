@@ -26,7 +26,7 @@ test("карта доступна при первом входе, геолока
 
   await page.getByRole("button", { name: "Москва", exact: true }).click();
   await expect(page.getByText(/Поиск ведётся от центра города/)).toBeVisible();
-  await page.getByRole("button", { name: "На карте" }).click();
+  await page.getByRole("button", { name: "На карте", exact: true }).click();
   await expect(map(page)).toHaveCount(0);
 
   const search = searchAt(page);
@@ -69,7 +69,7 @@ for (const [code, message] of [
     await page.goto("/?address=Москва");
     const cityHint = page.getByText(/Поиск ведётся от центра города/);
     await expect(cityHint).toBeVisible();
-    await page.getByRole("button", { name: "На карте" }).click();
+    await page.getByRole("button", { name: "На карте", exact: true }).click();
     await page.getByRole("button", { name: "Где я" }).click();
     await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
     await expect(cityHint).toBeVisible();
