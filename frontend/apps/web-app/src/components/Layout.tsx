@@ -49,7 +49,7 @@ export function Layout() {
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-line bg-white">
         <div className="fp-container fp-header flex items-center justify-between gap-3">
-          <Link to="/" aria-label="Лоток — на главную" className="rounded-input"><Wordmark /></Link>
+          <Link to="/" aria-label="Лоток — на главную" className="inline-flex min-h-11 items-center rounded-input"><Wordmark /></Link>
           {desktop ? (
             <nav aria-label="Основная" className="flex items-center gap-1">
               <NavLink to="/" end className={navLink}><Icon name="store" />Рестораны</NavLink>

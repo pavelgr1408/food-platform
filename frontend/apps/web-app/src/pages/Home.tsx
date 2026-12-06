@@ -102,7 +102,7 @@ export function Home() {
             </div>
           </form>
           <div className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 py-1" role="group" aria-label="Быстрый выбор города">
-            {CITIES.map((c) => <Chip key={c} pressed={address === c} onClick={() => searchAddress(c)}>{c}</Chip>)}
+            {CITIES.map((c) => <Chip key={c} className="!min-h-11" pressed={address === c} onClick={() => searchAddress(c)}>{c}</Chip>)}
           </div>
           {geoErr ? <Notice tone="info" className="mt-3">{geoErr}</Notice> : null}
         </div>
@@ -117,10 +117,10 @@ export function Home() {
           {total !== undefined && q.isSuccess ? <span className="text-sm text-muted" aria-live="polite">Найдено: {total}</span> : null}
         </div>
         <div className="-mx-1 mb-4 flex items-center gap-2 overflow-x-auto px-1 py-1" role="group" aria-label="Фильтры">
-          <Chip pressed={deliveryOnly} onClick={() => patch({ deliveryOnly: deliveryOnly ? null : "1" })}>С доставкой</Chip>
-          <Chip pressed={openNow} onClick={() => patch({ openNow: openNow ? null : "1" })}>Открыто сейчас</Chip>
-          <Chip pressed={showMap} onClick={() => setShowMap((v) => !v)}><Icon name="map" size={16} />На карте</Chip>
-          {filtered ? <Button variant="ghost" size="sm" onClick={reset}>Сбросить</Button> : null}
+          <Chip className="!min-h-11" pressed={deliveryOnly} onClick={() => patch({ deliveryOnly: deliveryOnly ? null : "1" })}>С доставкой</Chip>
+          <Chip className="!min-h-11" pressed={openNow} onClick={() => patch({ openNow: openNow ? null : "1" })}>Открыто сейчас</Chip>
+          <Chip className="!min-h-11" pressed={showMap} onClick={() => setShowMap((v) => !v)}><Icon name="map" size={16} />На карте</Chip>
+          {filtered ? <Button variant="ghost" onClick={reset}>Сбросить</Button> : null}
         </div>
 
         {approximate ? (

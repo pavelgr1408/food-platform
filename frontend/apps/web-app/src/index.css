@@ -10,7 +10,15 @@
   }
   .restaurant-menu-heading { grid-area: heading; }
   .restaurant-products { grid-area: products; }
-  .restaurant-cart { grid-area: cart; }
+  .restaurant-cart {
+    grid-area: cart;
+    position: fixed;
+    inset-inline: var(--space-4);
+    bottom: calc(var(--lt-mobile-nav) + var(--space-3));
+    z-index: 40;
+    max-width: 448px;
+    margin-inline: auto;
+  }
   .restaurant-category { scroll-margin-top: 60px; }
 
   .restaurant-categories {
@@ -30,6 +38,7 @@
 
   @media (min-width: 768px) {
     .product-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+    .restaurant-cart { bottom: var(--space-6); }
   }
 
   @media (min-width: 1024px) {
@@ -69,8 +78,13 @@
     .restaurant-cart {
       position: sticky;
       top: calc(var(--lt-header-height) + var(--space-6));
+      inset-inline: auto;
+      bottom: auto;
+      z-index: auto;
       align-self: start;
+      max-width: none;
       max-height: calc(100dvh - var(--lt-header-height) - var(--space-12));
+      margin-inline: 0;
       overflow-y: auto;
     }
   }

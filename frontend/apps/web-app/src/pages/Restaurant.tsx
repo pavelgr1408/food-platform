@@ -99,7 +99,7 @@ export function Restaurant() {
   const menuCart = mineCount > 0 ? cart.cart : null;
 
   return (
-    <div className={mineCount > 0 ? "pb-16 xl:pb-0" : undefined}>
+    <div className={menuCart || flash ? "pb-16 xl:pb-0" : undefined}>
       <Link to="/" className={buttonStyle("ghost", "md", "mb-3 !px-2")}>
         <Icon name="arrowLeft" size={16} />К списку ресторанов
       </Link>
@@ -143,7 +143,7 @@ export function Restaurant() {
           <nav ref={tabsRef} aria-label="Категории" className="restaurant-categories">
             {categories.map((c) => (
               <Chip key={c.id} onClick={() => jump(c.id)} aria-current={active === c.id ? "true" : undefined}
-                className="lg:justify-start lg:rounded-input">{c.name}</Chip>
+                className="!min-h-11 lg:justify-start lg:rounded-input">{c.name}</Chip>
             ))}
           </nav>
         ) : null}
@@ -167,11 +167,11 @@ export function Restaurant() {
           ))}
         </div>
 
-        <aside className="restaurant-cart hidden min-w-0 xl:block" aria-label="Корзина ресторана">
-          <Surface>
-            <h3 className="text-xl">Корзина</h3>
+        <aside className={`restaurant-cart min-w-0 ${menuCart || flash ? "" : "hidden xl:block"}`} aria-label="Корзина ресторана">
+          <div className="rounded-tile border border-line bg-white px-3 py-2 shadow-md xl:rounded-card xl:p-6 xl:shadow-none">
+            <h3 className="hidden text-xl xl:block">Корзина</h3>
             {menuCart ? (
-              <>
+              <div className="hidden xl:block">
                 <ul className="mt-3 divide-y divide-separator text-sm">
                   {menuCart.items.map((item) => (
                     <li key={lineKey(item)} className="flex gap-2 py-2">
@@ -181,22 +181,23 @@ export function Restaurant() {
                   ))}
                 </ul>
                 <p className="my-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator pt-3 font-semibold">Итого <Price money={menuCart.total} /></p>
-                <Link to="/cart" className={buttonStyle("primary", "md", "w-full")}>К оформлению</Link>
-              </>
-            ) : <p className="mt-2 text-sm text-muted">Добавьте блюда из меню.</p>}
-          </Surface>
+              </div>
+            ) : <p className="mt-2 hidden text-sm text-muted xl:block">Добавьте блюда из меню.</p>}
+            {menuCart || flash ? (
+              <div className="flex items-center justify-between gap-2 xl:flex-col xl:items-stretch">
+                <p role="status" className="min-w-0 text-sm font-medium">{flash ?? `${mineCount} в корзине`}</p>
+                {menuCart ? (
+                  <Link to="/cart" aria-label="К оформлению" className={buttonStyle("primary", "md", "fp-financial")}>
+                    <Icon name="bag" size={16} />
+                    <span className="xl:hidden">{formatMoney(menuCart.total.amount, menuCart.total.currency)}</span>
+                    <span className="hidden xl:inline">К оформлению</span>
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </aside>
       </div>
-
-      <p role="status" className={flash ? "sr-only xl:not-sr-only xl:fixed xl:bottom-6 xl:right-6 xl:z-40 xl:rounded-input xl:bg-action xl:px-4 xl:py-3 xl:text-white xl:shadow-md" : "sr-only"}>
-        {flash}
-      </p>
-      {mineCount > 0 || flash ? (
-        <div className="fixed inset-x-4 bottom-[calc(var(--lt-mobile-nav)+0.75rem)] z-40 mx-auto flex max-w-md items-center justify-between gap-2 rounded-tile border border-line bg-white py-2 pl-4 pr-2 shadow-md md:bottom-6 xl:hidden">
-          <span className="min-w-0 truncate text-sm font-medium">{flash ?? `${mineCount} в корзине`}</span>
-          <Link to="/cart" aria-label="Корзина" className={buttonStyle("primary", "md", "fp-financial")}><Icon name="bag" size={16} />{menuCart ? formatMoney(menuCart.total.amount, menuCart.total.currency) : "Корзина"}</Link>
-        </div>
-      ) : null}
 
       {picked ? (
         <ItemDialog item={picked.item} category={picked.category} busy={add.isPending} error={add.error} onClose={() => setPicked(null)} onAdd={(mods, qty) => request({ item: picked.item, mods, qty })} />
