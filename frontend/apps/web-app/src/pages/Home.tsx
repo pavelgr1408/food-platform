@@ -58,7 +58,7 @@ export function Home() {
     lat: center?.lat, lon: center?.lon,
     address: center ? undefined : address || undefined,
     deliveryOnly: deliveryOnly || undefined, openNow: openNow || undefined,
-    radiusMeters: center ? radius : undefined, limit: PAGE,
+    radiusMeters: center || address ? radius : undefined, limit: PAGE,
   }), [center?.lat, center?.lon, address, deliveryOnly, openNow, radius]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = useInfiniteQuery({
@@ -67,10 +67,13 @@ export function Home() {
     initialPageParam: 0,
     getNextPageParam: (last: RestaurantPage) => (last.offset + last.items.length < last.total ? last.offset + last.limit : undefined),
   });
-  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
-  const total = q.data?.pages[0]?.total;
-  const hint = q.data?.pages[0]?.hint;
-  const approximate = !center && !!address && !!q.data?.pages[0]?.center;
+  const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);
+  const markers = useMemo(() => items.map((r) => ({ id: r.id, name: r.name, at: r.location })), [items]);
+  const page = q.data?.pages[0];
+  const total = page?.total;
+  const hint = page?.hint;
+  const searchCenter = center ?? page?.center ?? null;
+  const approximate = !center && !!address && !!page?.center;
 
   const locate = () => {
     setGeoErr(null);
@@ -132,17 +135,17 @@ export function Home() {
 
         {showMap ? (
           <Surface className="mb-5 grid gap-3">
-            <MapPicker label="Карта поиска. Нажмите, чтобы поставить точку" value={center} radiusMeters={center ? radius : undefined}
-              markers={items.map((r) => ({ id: r.id, name: r.name, at: r.location }))} onChange={setCenter} />
+            <MapPicker label="Карта поиска. Нажмите, чтобы поставить точку" value={searchCenter} radiusMeters={searchCenter ? radius : undefined}
+              markers={markers} onChange={setCenter} />
             <div className="grid grid-cols-2 gap-3">
               <Field label="Широта" inputMode="decimal" value={latDraft} onChange={(e) => setLatDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(latDraft, -90, 90, lonDraft)} />
               <Field label="Долгота" inputMode="decimal" value={lonDraft} onChange={(e) => setLonDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(lonDraft, -180, 180, latDraft)} />
             </div>
             <div>
               <label htmlFor="radius" className="mb-1 block text-sm font-semibold">Радиус поиска: {km(radiusDraft)}</label>
-              <input id="radius" type="range" min={100} max={50000} step={100} value={radiusDraft} disabled={!center} className="h-12 w-full disabled:opacity-40"
+              <input id="radius" type="range" min={100} max={50000} step={100} value={radiusDraft} disabled={!searchCenter} className="h-12 w-full disabled:opacity-40"
                 onChange={(e) => setRadiusDraft(+e.target.value)} onPointerUp={() => patch({ radius: String(radiusDraft) })} onKeyUp={() => patch({ radius: String(radiusDraft) })} />
-              {!center ? <p className="text-sm text-muted">Поставьте точку на карте — тогда можно задать радиус.</p> : null}
+              {!searchCenter ? <p className="text-sm text-muted">Поставьте точку на карте, чтобы задать радиус.</p> : null}
             </div>
           </Surface>
         ) : null}

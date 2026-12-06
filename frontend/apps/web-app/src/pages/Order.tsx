@@ -6,10 +6,9 @@ import { formatMoney } from "@fp/shared";
 import { useApi } from "../app/api-context";
 import { Button, Empty, Notice, Price, Skeleton, Spinner, StatusPill, Surface } from "../components/ui";
 import { Thumb, imageOf } from "../components/art";
-import { MapPicker } from "../components/LazyMap";
 import { GuestOrderRecovery } from "../components/GuestOrderRecovery";
 import { errorText } from "../lib/errors";
-import { agoSeconds, fmtDateTime, fmtTime } from "../lib/format";
+import { fmtDateTime, fmtTime } from "../lib/format";
 import { PAYMENT_MODE } from "../lib/env";
 import { localPayments } from "../lib/local";
 import { isTerminal, reasonText, stepsFor, STATUS_LABEL } from "../lib/status";
@@ -317,8 +316,6 @@ function DeliveryBlock({ o }: { o: OrderT }) {
     retry: (n, e) => isApiError(e) && e.status === 404 && n < 5, retryDelay: (_n, e) => ((e as ApiError).retryAfter ?? 1) * 1000,
     refetchInterval: (qq) => (qq.state.data && ["delivered", "failed"].includes(qq.state.data.status) ? false : 5000),
   });
-  const moving = d.data?.status === "picked_up" || d.data?.status === "en_route";
-  const loc = useQuery({ queryKey: ["courier", o.id], queryFn: () => api.delivery.courierLocation(o.id), enabled: moving, retry: false, refetchInterval: 20_000 });
   const snapshot = o.delivery;
   const noCourier = (snapshot?.status === "failed" && snapshot.failReason === "no_courier")
     || (d.data?.status === "failed" && d.data.failReason === "no_courier");
@@ -342,12 +339,6 @@ function DeliveryBlock({ o }: { o: OrderT }) {
           <p className="mt-2 text-sm text-muted">Оплатите картой при получении. Ссылку на оплату получит курьер.</p>
         ) : null}
       </> : null}
-      {moving && loc.data ? (
-        <div className="mt-3">
-          <MapPicker label="Положение курьера" value={loc.data.location} />
-          <p className="mt-1 text-xs text-muted">Обновлено {agoSeconds(loc.data.updatedAt)} с назад</p>
-        </div>
-      ) : null}
     </Surface>
   );
 }

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { db, R1, R2, R3, renderApp, resetWorld, server } from "./helpers";
 import { settleMockPayment } from "../mocks/handlers";
 
-// Карта (Leaflet) в jsdom не нужна: подменяем заглушкой, координаты вводятся полями
+// В jsdom координаты вводятся полями, а карта подменена заглушкой.
 vi.mock("../components/LazyMap", () => ({ MapPicker: ({ label }: { label: string }) => <div role="application" aria-label={label} /> }));
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));

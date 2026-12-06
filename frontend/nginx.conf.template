@@ -4,12 +4,12 @@ server {
   server_name _;
   root /usr/share/nginx/html;
 
-  # Заголовки безопасности. Шрифты и тайлы карты — внешние хосты (self-host шрифтов — S11).
+  # Подложка Яндекс Карт загружается как изображения Tiles API, логотип — с CDN Яндекса.
   # Фото блюд и ресторанов (imageUrl, долг №79) грузятся с хостов из IMG_SRC_HOSTS (список через пробел);
   # CSP проверяет и цели редиректов, поэтому для picsum.photos указан и fastly.picsum.photos.
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy strict-origin-when-cross-origin always;
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org ${IMG_SRC_HOSTS}; connect-src 'self'; frame-ancestors 'none'" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tiles.api-maps.yandex.ru/v1/tiles/ https://yastatic.net/s3/front-maps-static/maps-front-maps/static/v30/icons/core/logo-web-ru-80x40.svg ${IMG_SRC_HOSTS}; connect-src 'self'; frame-ancestors 'none'" always;
 
   # Адрес резолвится при запросе (не при старте): nginx поднимается, даже если gateway ещё не готов.
   # Docker: 127.0.0.11; Kubernetes: kube-dns (NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local).
