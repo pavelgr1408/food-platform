@@ -5,7 +5,7 @@ import { isApiError, type MenuItem, type PromotionPublic, type RestaurantDetails
 import { formatBasisPoints, formatMoney } from "@fp/shared";
 import { fullAddress } from "../lib/format";
 import { useApi } from "../app/api-context";
-import { Badge, Button, Chip, ContentGrid, Empty, Icon, IconButton, Notice, Price, QtyStepper, SearchInput, Skeleton, Surface, buttonStyle } from "../components/ui";
+import { Badge, Button, Chip, ContentGrid, Empty, Icon, IconButton, Notice, Price, QtyStepper, SearchInput, Skeleton, buttonStyle } from "../components/ui";
 import { Cover, Thumb, imageOf } from "../components/art";
 import { Modal } from "../components/Modal";
 import { lineKey, useCart } from "../lib/cart";
