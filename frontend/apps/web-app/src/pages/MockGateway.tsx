@@ -14,7 +14,7 @@ export function MockGateway() {
       <h1 className="text-[length:var(--lt-fs-h2)]">Мок-шлюз оплаты</h1>
       <p className="my-3 text-muted">Имитация страницы банка. Картные данные не вводятся и никуда не отправляются.</p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="accent" onClick={() => finish(true)}>Оплатить успешно</Button>
+        <Button variant="primary" onClick={() => finish(true)}>Оплатить успешно</Button>
         <Button variant="outline" onClick={() => finish(false)}>Отказ банка</Button>
       </div>
     </Surface>

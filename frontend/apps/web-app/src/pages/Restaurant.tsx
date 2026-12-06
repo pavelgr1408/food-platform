@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { isApiError, type MenuItem, type PromotionPublic, type RestaurantDetails } from "@fp/api";
 import { formatBasisPoints, formatMoney } from "@fp/shared";
 import { fullAddress } from "../lib/format";
 import { useApi } from "../app/api-context";
-import { Badge, Button, Empty, Notice, Price, QtyStepper, Skeleton, Surface } from "../components/ui";
+import { Badge, Button, Chip, ContentGrid, Empty, Icon, IconButton, Notice, Price, QtyStepper, SearchInput, Skeleton, Surface, buttonStyle } from "../components/ui";
 import { Cover, Thumb, imageOf } from "../components/art";
 import { Modal } from "../components/Modal";
-import { useCart } from "../lib/cart";
+import { lineKey, useCart } from "../lib/cart";
 import { errorText } from "../lib/errors";
 import { scheduleRows, upcomingExceptions } from "../lib/schedule";
 
@@ -18,7 +18,6 @@ export function Restaurant() {
   const { restaurantId = "" } = useParams();
   const api = useApi();
   const cart = useCart();
-  const nav = useNavigate();
 
   const rest = useQuery({ queryKey: ["restaurant", restaurantId], queryFn: () => api.restaurants.get(restaurantId), retry: false });
   const menu = useQuery({ queryKey: ["menu", restaurantId], queryFn: () => api.restaurants.menu(restaurantId), retry: false });
@@ -81,7 +80,11 @@ export function Restaurant() {
   useEffect(() => {
     tabsRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [active]);
-  const jump = (id: string) => { setActive(id); document.getElementById(`cat-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const jump = (id: string) => {
+    setActive(id);
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(`cat-${id}`)?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  };
 
   if (rest.isLoading) return <RestaurantSkeleton />;
   if (rest.isError) {
@@ -93,31 +96,30 @@ export function Restaurant() {
     );
   }
   const r = rest.data!;
-  const photo = imageOf(r);
+  const menuCart = mineCount > 0 ? cart.cart : null;
 
   return (
-    <div className="lt-rise">
-      <div className="relative -mx-4 -mt-5 mb-4 h-40 overflow-hidden md:mx-0 md:mt-0 md:h-52 md:rounded-card">
-        {photo ? <img src={photo} alt="" className="size-full object-cover" /> : <Cover name={r.name} seed={r.id} className={`h-full w-full ${r.openNow ? "" : "grayscale"}`} />}
-        <Link to="/" aria-label="К списку ресторанов" className="absolute left-3 top-3 grid size-11 place-items-center rounded-full bg-white text-xl font-bold shadow">←</Link>
-      </div>
-
-      <Surface className="mb-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-[length:var(--lt-fs-h2)] leading-tight md:text-[length:var(--lt-fs-h1)]">{r.name}</h1>
-            <p className="mt-1 text-muted">{fullAddress(r)}</p>
+    <div className={mineCount > 0 ? "pb-16 xl:pb-0" : undefined}>
+      <Link to="/" className={buttonStyle("ghost", "md", "mb-3 !px-2")}>
+        <Icon name="arrowLeft" size={16} />К списку ресторанов
+      </Link>
+      <section className="mb-6 overflow-hidden rounded-3xl border border-line bg-white md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <Cover imageUrl={imageOf(r)} eager className="h-36 w-full md:h-full md:min-h-48" />
+        <div className="min-w-0 p-4 md:p-6">
+          <div className="flex flex-wrap items-start gap-2">
+            <h1 className="mr-auto text-[length:var(--lt-fs-h2)] font-bold md:text-[length:var(--lt-fs-h1)]">{r.name}</h1>
+            <Badge tone={r.openNow ? "ok" : "neutral"}>{r.openNow ? "Открыто" : "Закрыто"}</Badge>
           </div>
-          <Badge tone={r.openNow ? "ok" : "neutral"} className={r.openNow ? "" : "border-2 border-ink"}>{r.openNow ? "Открыто" : "Закрыто"}</Badge>
+          <p className="mt-2 flex items-start gap-1.5 text-muted"><Icon name="pin" size={16} className="mt-1 shrink-0" />{fullAddress(r)}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Badge>{r.deliveryEnabled ? `Доставка до ${(r.deliveryRadiusMeters ?? 0) / 1000} км` : "Только самовывоз"}</Badge>
+            <a className={buttonStyle("secondary")} target="_blank" rel="noreferrer"
+              href={`https://www.openstreetmap.org/directions?to=${r.location.lat}%2C${r.location.lon}`}>Построить маршрут</a>
+          </div>
+          {!r.openNow ? <Notice tone="info" className="mt-3">Сейчас ресторан закрыт. Меню можно посмотреть, а оформить заказ получится в рабочее время.</Notice> : null}
+          <Hours r={r} />
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Badge tone={r.deliveryEnabled ? "warn" : "neutral"}>{r.deliveryEnabled ? `Доставка до ${(r.deliveryRadiusMeters ?? 0) / 1000} км` : "Только самовывоз"}</Badge>
-          <a className="inline-flex min-h-11 items-center rounded-full border-2 border-ink px-4 text-sm font-semibold hover:bg-ink/5" target="_blank" rel="noreferrer"
-            href={`https://www.openstreetmap.org/directions?to=${r.location.lat}%2C${r.location.lon}`}>Построить маршрут</a>
-        </div>
-        {!r.openNow ? <Notice tone="info" className="mt-3">Сейчас ресторан закрыт. Меню можно посмотреть, а оформить заказ получится в рабочее время.</Notice> : null}
-        <Hours r={r} />
-      </Surface>
+      </section>
 
       {promos.isError ? (
         <Notice className="mb-5">
@@ -128,77 +130,71 @@ export function Restaurant() {
         </Notice>
       ) : promos.data && promos.data.length > 0 ? <Promos list={promos.data} /> : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[length:var(--lt-fs-h2)]">Меню</h2>
-        {menu.data ? (
-          <div className="w-full sm:w-72">
-            <label htmlFor="menu-search" className="sr-only">Поиск по меню</label>
-            <input id="menu-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Найти блюдо"
-              className="min-h-[var(--lt-tap)] w-full rounded-full border-2 border-ink/25 bg-white px-5 placeholder:text-faint focus:border-ink" />
-          </div>
-        ) : null}
-      </div>
-
-      {menu.isLoading ? <MenuSkeleton /> : null}
-      {menu.isError ? <Notice>{isApiError(menu.error) && menu.error.code === "MENU_NOT_FOUND" ? "Меню временно недоступно." : errorText(menu.error)}</Notice> : null}
-      {menu.data ? (
-        <>
-          {categories.length > 1 ? (
-            <nav ref={tabsRef} aria-label="Категории" className="sticky top-[60px] z-20 -mx-4 mb-4 flex gap-2 overflow-x-auto bg-paper/95 px-4 py-2 backdrop-blur [scrollbar-width:none]">
-              {categories.map((c) => (
-                <button key={c.id} type="button" onClick={() => jump(c.id)} aria-current={active === c.id ? "true" : undefined}
-                  className="min-h-11 shrink-0 rounded-full border-2 border-ink/25 bg-white px-4 font-semibold transition-colors aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:text-white">{c.name}</button>
-              ))}
-            </nav>
+      <div className="restaurant-menu grid min-w-0 gap-x-6" data-categories={categories.length > 1 || undefined} role="region" aria-labelledby="menu-title">
+        <div className="restaurant-menu-heading mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <h2 id="menu-title" className="text-[length:var(--lt-fs-h2)]">Меню</h2>
+          {menu.data ? (
+            <SearchInput label="Поиск по меню" hideLabel value={search} onChange={(e) => setSearch(e.target.value)}
+              placeholder="Найти блюдо" className="w-full sm:w-64" />
           ) : null}
-          {q && categories.length === 0 ? <Empty title="Такого блюда нет">Попробуйте другое слово или <button className="font-semibold underline" onClick={() => setSearch("")}>покажите всё меню</button>.</Empty> : null}
+        </div>
+
+        {categories.length > 1 ? (
+          <nav ref={tabsRef} aria-label="Категории" className="restaurant-categories">
+            {categories.map((c) => (
+              <Chip key={c.id} onClick={() => jump(c.id)} aria-current={active === c.id ? "true" : undefined}
+                className="lg:justify-start lg:rounded-input">{c.name}</Chip>
+            ))}
+          </nav>
+        ) : null}
+
+        <div className="restaurant-products min-w-0">
+          {menu.isLoading ? <MenuSkeleton /> : null}
+          {menu.isError ? <Notice>{isApiError(menu.error) && menu.error.code === "MENU_NOT_FOUND" ? "Меню временно недоступно." : errorText(menu.error)}{" "}<button className="underline" onClick={() => void menu.refetch()}>Повторить</button></Notice> : null}
+          {menu.data && categories.length === 0 ? (
+            q ? <Empty title="Такого блюда нет">Попробуйте другое слово или <button className="font-semibold underline" onClick={() => setSearch("")}>покажите всё меню</button>.</Empty> : <Empty title="В меню пока нет блюд" />
+          ) : null}
           {categories.map((c) => (
-            <section key={c.id} id={`cat-${c.id}`} className="mb-8 scroll-mt-32">
-              <h3 className="mb-3 text-[length:var(--lt-fs-price)]">{c.name}</h3>
-              <ul className="grid gap-3 sm:grid-cols-2">
-                {c.items.map((it) => {
-                  const qty = inCart(it.id);
-                  const hasMods = it.modifiers.length > 0;
-                  return (
-                    <li key={it.id} onClick={() => setPicked({ item: it, category: c.name })}
-                      className={`flex cursor-pointer gap-3 rounded-card bg-white p-3 shadow-[0_1px_0_var(--lt-border)] transition-shadow hover:shadow-[0_8px_24px_-14px_rgba(18,19,26,0.4)] ${it.available ? "" : "cursor-default"}`}>
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <h4 className={`font-display font-semibold leading-snug ${it.available ? "" : "text-faint"}`}>{it.name}</h4>
-                        {it.description ? <p className="mt-1 line-clamp-2 text-sm text-muted">{it.description}</p> : null}
-                        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                          {it.available ? <Price money={it.price} /> : <span className="rounded-full border-2 border-faint px-3 py-1 text-sm font-medium text-faint">Нет в наличии</span>}
-                        </div>
-                      </div>
-                      <div className="relative shrink-0 self-start">
-                        <Thumb name={it.name} category={c.name} seed={it.id} imageUrl={imageOf(it)} className={`size-28 rounded-tile ${it.available ? "" : "opacity-50 grayscale"}`} />
-                        {it.available ? (
-                          <div className="absolute inset-x-0 -bottom-3 flex justify-center" onClick={(e) => e.stopPropagation()}>
-                            {!hasMods && qty > 0 ? (
-                              <QtyStepper size="sm" label={it.name} value={qty} onDec={() => quick(it, -1)} onInc={() => quick(it, 1)} />
-                            ) : (
-                              <button type="button" aria-label={hasMods ? `Выбрать «${it.name}»` : `Добавить «${it.name}»`}
-                                onClick={() => (hasMods ? setPicked({ item: it, category: c.name }) : quick(it, 1))}
-                                className="relative grid size-11 place-items-center rounded-full bg-ink text-2xl font-semibold leading-none text-white shadow-lg hover:bg-black">
-                                +
-                                {hasMods && qty > 0 ? <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-tomato px-1 text-[11px] font-bold">{qty}</span> : null}
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+            <section key={c.id} id={`cat-${c.id}`} className="restaurant-category mb-8">
+              <h3 className="mb-3 text-xl">{c.name}</h3>
+              <ContentGrid className="product-grid">
+                {c.items.map((it) => (
+                  <ProductCard key={it.id} item={it} category={c.name} quantity={inCart(it.id)} busy={bump.isPending}
+                    onOpen={() => setPicked({ item: it, category: c.name })} onChange={(delta) => quick(it, delta)} />
+                ))}
+              </ContentGrid>
             </section>
           ))}
-        </>
-      ) : null}
+        </div>
 
+        <aside className="restaurant-cart hidden min-w-0 xl:block" aria-label="Корзина ресторана">
+          <Surface>
+            <h3 className="text-xl">Корзина</h3>
+            {menuCart ? (
+              <>
+                <ul className="mt-3 divide-y divide-separator text-sm">
+                  {menuCart.items.map((item) => (
+                    <li key={lineKey(item)} className="flex gap-2 py-2">
+                      <span className="min-w-0 flex-1 break-words">{item.name}</span>
+                      <span className="fp-financial shrink-0 text-muted">× {item.quantity}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="my-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator pt-3 font-semibold">Итого <Price money={menuCart.total} /></p>
+                <Link to="/cart" className={buttonStyle("primary", "md", "w-full")}>К оформлению</Link>
+              </>
+            ) : <p className="mt-2 text-sm text-muted">Добавьте блюда из меню.</p>}
+          </Surface>
+        </aside>
+      </div>
+
+      <p role="status" className={flash ? "sr-only xl:not-sr-only xl:fixed xl:bottom-6 xl:right-6 xl:z-40 xl:rounded-input xl:bg-action xl:px-4 xl:py-3 xl:text-white xl:shadow-md" : "sr-only"}>
+        {flash}
+      </p>
       {mineCount > 0 || flash ? (
-        <div role="status" className="fixed inset-x-4 bottom-20 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-full bg-ink py-2 pl-5 pr-2 text-white shadow-xl md:bottom-6">
-          <span className="min-w-0 truncate">{flash ?? `${mineCount} в корзине${cart.cart ? ` · ${formatMoney(cart.cart.total.amount, cart.cart.total.currency)}` : ""}`}</span>
-          <button className="min-h-11 shrink-0 rounded-full bg-lemon px-5 font-semibold text-ink" onClick={() => nav("/cart")}>Корзина</button>
+        <div className="fixed inset-x-4 bottom-[calc(var(--lt-mobile-nav)+0.75rem)] z-40 mx-auto flex max-w-md items-center justify-between gap-2 rounded-tile border border-line bg-white py-2 pl-4 pr-2 shadow-md md:bottom-6 xl:hidden">
+          <span className="min-w-0 truncate text-sm font-medium">{flash ?? `${mineCount} в корзине`}</span>
+          <Link to="/cart" aria-label="Корзина" className={buttonStyle("primary", "md", "fp-financial")}><Icon name="bag" size={16} />{menuCart ? formatMoney(menuCart.total.amount, menuCart.total.currency) : "Корзина"}</Link>
         </div>
       ) : null}
 
@@ -211,12 +207,41 @@ export function Restaurant() {
           <p className="text-muted">В корзине блюда из другого ресторана. Чтобы заказать здесь, корзину придётся начать заново.</p>
           {add.error || bump.error ? <Notice className="mt-3">{errorText(add.error ?? bump.error)}</Notice> : null}
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button variant="accent" disabled={add.isPending || bump.isPending} onClick={() => { cart.startNew(); const p = switchTo; setSwitchTo(null); add.mutate(p); }}>Начать новую</Button>
+            <Button variant="primary" disabled={add.isPending || bump.isPending} onClick={() => { cart.startNew(); const p = switchTo; setSwitchTo(null); add.mutate(p); }}>Начать новую</Button>
             <Button variant="outline" onClick={() => setSwitchTo(null)}>Оставить прежнюю</Button>
           </div>
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+function ProductCard({ item, category, quantity, busy, onOpen, onChange }: {
+  item: MenuItem; category: string; quantity: number; busy: boolean; onOpen: () => void; onChange: (delta: number) => void;
+}) {
+  const hasModifiers = item.modifiers.length > 0;
+  return (
+    <li className="flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-white">
+      <button type="button" className="group min-w-0 text-left focus-visible:outline-offset-[-3px]" onClick={onOpen} aria-label={`О блюде «${item.name}»`}>
+        <Thumb name={item.name} category={category} imageUrl={imageOf(item)} className={`aspect-square w-full ${item.available ? "" : "grayscale"}`} />
+        <span className="block p-3 pb-0">
+          <span className="block font-semibold leading-snug group-hover:underline">{item.name}</span>
+          {item.description ? <span className="mt-1 line-clamp-2 text-sm text-muted">{item.description}</span> : null}
+        </span>
+      </button>
+      <div className="mt-auto flex min-h-16 flex-wrap items-center justify-between gap-1 p-3 pt-2">
+        {item.available ? <Price money={item.price} /> : <Badge>Нет в наличии</Badge>}
+        {item.available && !hasModifiers && quantity > 0 ? (
+          <QtyStepper label={item.name} value={quantity} busy={busy} onDec={() => onChange(-1)} onInc={() => onChange(1)} />
+        ) : item.available ? (
+          <div className="relative">
+            <IconButton variant="secondary" icon="plus" label={hasModifiers ? `Выбрать «${item.name}»` : `Добавить «${item.name}»`}
+              disabled={!hasModifiers && busy} onClick={hasModifiers ? onOpen : () => onChange(1)} />
+            {hasModifiers && quantity > 0 ? <span className="absolute -end-1 -top-1 min-w-5 rounded-full bg-action px-1 text-center text-xs text-white">{quantity}</span> : null}
+          </div>
+        ) : null}
+      </div>
+    </li>
   );
 }
 
@@ -228,7 +253,7 @@ function ItemDialog({ item, category, onClose, onAdd, busy, error }: { item: Men
   const toggle = (id: string) => setMods((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else if (n.size < 20) n.add(id); return n; });
   return (
     <Modal title={item.name} onClose={onClose}
-      hero={<Thumb name={item.name} category={category} seed={item.id} imageUrl={imageOf(item)} className={`h-44 w-full [@media(max-height:700px)]:h-28 ${item.available ? "" : "grayscale"}`} />}
+      hero={<Thumb name={item.name} category={category} imageUrl={imageOf(item)} className={`h-44 w-full [@media(max-height:700px)]:h-28 ${item.available ? "" : "grayscale"}`} />}
       footer={item.available ? (
         <>
           <div className="mb-3 flex items-center justify-between">
@@ -236,7 +261,7 @@ function ItemDialog({ item, category, onClose, onAdd, busy, error }: { item: Men
             <QtyStepper label={item.name} value={qty} onDec={() => setQty((q) => Math.max(1, q - 1))} onInc={() => setQty((q) => Math.min(99, q + 1))} />
           </div>
           {error ? <Notice className="mb-3">{errorText(error)}</Notice> : null}
-          <Button variant="accent" cta className="w-full" disabled={busy} onClick={() => onAdd([...mods], qty)}>
+          <Button variant="primary" cta className="w-full" disabled={busy} onClick={() => onAdd([...mods], qty)}>
             {busy ? "Добавляем…" : `В корзину · ${formatMoney(unit * qty, item.price.currency)}`}
           </Button>
         </>
@@ -249,8 +274,8 @@ function ItemDialog({ item, category, onClose, onAdd, busy, error }: { item: Men
           <ul className="grid gap-2">
             {item.modifiers.map((m) => (
               <li key={m.id}>
-                <label className={`flex min-h-[var(--lt-tap)] items-center gap-3 rounded-input border-2 px-4 ${mods.has(m.id) ? "border-ink bg-lemon/30" : "border-ink/25"} ${m.available ? "cursor-pointer" : "opacity-50"}`}>
-                  <input type="checkbox" className="size-5 accent-[var(--lt-tomato)]" disabled={!m.available} checked={mods.has(m.id)} onChange={() => toggle(m.id)} />
+                <label className={`flex min-h-[var(--lt-tap)] items-center gap-3 rounded-input border-2 px-4 ${mods.has(m.id) ? "border-ink bg-highlight" : "border-control"} ${m.available ? "cursor-pointer" : "opacity-50"}`}>
+                  <input type="checkbox" className="size-5 shrink-0" disabled={!m.available} checked={mods.has(m.id)} onChange={() => toggle(m.id)} />
                   <span className="flex-1">{m.name}{m.available ? "" : " — нет в наличии"}</span>
                   <span className="font-semibold">+{formatMoney(m.price.amount, m.price.currency)}</span>
                 </label>
@@ -274,7 +299,7 @@ function Hours({ r }: { r: Pick<RestaurantDetails, "workingHours" | "scheduleExc
       <table className="mt-2 w-full max-w-sm text-sm">
         <tbody>
           {rows.map((d) => (
-            <tr key={d.day} className="border-b border-ink/10"><th scope="row" className="py-1 pr-4 text-left font-medium">{d.name}</th><td>{d.intervals.length ? d.intervals.join(", ") : "выходной"}</td></tr>
+            <tr key={d.day} className="border-b border-line"><th scope="row" className="py-1 pr-4 text-left font-medium">{d.name}</th><td>{d.intervals.length ? d.intervals.join(", ") : "выходной"}</td></tr>
           ))}
         </tbody>
       </table>
@@ -291,16 +316,15 @@ function Hours({ r }: { r: Pick<RestaurantDetails, "workingHours" | "scheduleExc
 function Promos({ list }: { list: PromotionPublic[] }) {
   const fmt = (d: string) => new Date(d).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
   return (
-    <section aria-label="Акции" className="mb-6 flex snap-x gap-3 overflow-x-auto pb-1 md:grid md:grid-cols-2 md:overflow-visible">
+    <section aria-label="Акции" className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {list.map((p) => (
-        <article key={p.id} className="relative min-w-[85%] snap-start overflow-hidden rounded-card bg-tomato p-5 text-white md:min-w-0">
-          <div aria-hidden className="absolute -right-6 -top-6 size-24 rounded-full bg-lemon/40" />
-          <p className="relative font-display text-2xl font-semibold">
+        <article key={p.id} className="rounded-card border border-line bg-highlight p-4">
+          <p className="fp-financial text-xl font-bold text-success-strong">
             {p.discount.type === "percent" ? `−${formatBasisPoints(p.discount.value)}` : `−${formatMoney(p.discount.value, p.currency ?? "RUB")}`}
           </p>
-          <h3 className="relative mt-1 font-display font-semibold">{p.title}</h3>
-          {p.description ? <p className="relative mt-1 text-sm text-white/90">{p.description}</p> : null}
-          <p className="relative mt-2 text-sm text-white/90">
+          <h3 className="mt-1 font-semibold">{p.title}</h3>
+          {p.description ? <p className="mt-1 text-sm text-muted">{p.description}</p> : null}
+          <p className="mt-2 text-sm text-muted">
             {p.conditions?.minSubtotal ? `от ${formatMoney(p.conditions.minSubtotal, p.currency ?? "RUB")} · ` : ""}
             {p.conditions?.fulfillment === "pickup" ? "самовывоз · " : p.conditions?.fulfillment === "delivery" ? "доставка · " : ""}
             {fmt(p.startsAt)} – {fmt(p.endsAt)}
@@ -315,5 +339,5 @@ function RestaurantSkeleton() {
   return <div aria-busy="true" role="status" aria-label="Загружаем ресторан" className="grid gap-4"><Skeleton className="h-40 rounded-card" /><Skeleton className="h-40 rounded-card" /><Skeleton className="h-32 rounded-card" /></div>;
 }
 function MenuSkeleton() {
-  return <ul aria-busy="true" role="status" aria-label="Загружаем меню" className="grid gap-3 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <li key={i}><Skeleton className="h-36 rounded-card" /></li>)}</ul>;
+  return <ul aria-busy="true" role="status" aria-label="Загружаем меню" className="product-grid grid gap-4">{[0, 1, 2, 3].map((i) => <li key={i}><Skeleton className="aspect-square" /><Skeleton className="mt-3 h-12 w-4/5" /></li>)}</ul>;
 }

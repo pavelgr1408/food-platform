@@ -67,7 +67,7 @@ test("гость: от поиска до оплаченного заказа", a
   await page.getByRole("button", { name: "Выбрать «Бургер «Классика»»" }).click();
   await page.getByRole("dialog").getByLabel(/Двойной сыр/).check();
   await page.getByRole("dialog").getByRole("button", { name: /В корзину · 299/ }).click();
-  await page.getByRole("button", { name: "Корзина" }).last().click();
+  await page.getByRole("main").getByRole("link", { name: /^(Корзина|К оформлению)$/ }).click();
 
   await expect(page.getByRole("heading", { name: "Корзина" })).toBeVisible();
   await page.getByRole("radio", { name: "Самовывоз" }).check({ force: true });
@@ -93,7 +93,7 @@ test("отказ банка: можно оплатить снова", async ({ p
   await page.goto("/r/11111111-1111-4111-8111-111111111111");
   await page.getByRole("button", { name: "Выбрать «Картофель фри»" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /В корзину/ }).click();
-  await page.getByRole("button", { name: "Корзина" }).last().click();
+  await page.getByRole("main").getByRole("link", { name: /^(Корзина|К оформлению)$/ }).click();
   await page.getByRole("radio", { name: "Самовывоз" }).check({ force: true });
   await expect(page.getByText(/Выбрано: самовывоз/)).toBeVisible();
   await page.getByRole("radio", { name: "Картой онлайн" }).check({ force: true });
@@ -126,7 +126,7 @@ test("мобильная вёрстка: нет горизонтального �
   await page.getByRole("button", { name: "Добавить «Картофель фри»" }).or(page.getByRole("button", { name: "Выбрать «Картофель фри»" })).click();
   await page.getByRole("dialog").getByRole("button", { name: /В корзину/ }).click();
   await expect(page.getByRole("status").filter({ hasText: "в корзине" })).toBeVisible();
-  await page.getByRole("button", { name: "Корзина" }).click();
+  await page.getByRole("main").getByRole("link", { name: /^(Корзина|К оформлению)$/ }).click();
   await expect(page.getByRole("heading", { name: "Корзина" })).toBeVisible();
   await check("корзина");
 });

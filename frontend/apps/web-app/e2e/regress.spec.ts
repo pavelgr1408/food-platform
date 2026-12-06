@@ -150,3 +150,36 @@ test("навигация: все пункты открываются, 404, на�
   await expect(page.getByText(/недоступен|не найден/i).first()).toBeVisible();
   expect(errors.filter((e) => !/Failed to load resource|tile|openstreetmap|fonts/i.test(e))).toEqual([]);
 });
+
+test("витрина и меню помещаются при ширине от 360 до 1920 px", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Размер окна меняется в рамках теста.");
+  const widths = [360, 390, 430, 768, 1024, 1280, 1440, 1920];
+  const expectViewportFit = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Лоток на Тверской/ })).toBeVisible();
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectViewportFit();
+    if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`catalog-${width}.png`) });
+  }
+
+  await page.goto(R1);
+  const product = page.getByRole("button", { name: /О блюде «Бургер/ }).first();
+  await expect(product).toBeVisible();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectViewportFit();
+    if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`menu-${width}.png`) });
+  }
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await product.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.locator('[role="dialog"] :focus')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(product).toBeFocused();
+});

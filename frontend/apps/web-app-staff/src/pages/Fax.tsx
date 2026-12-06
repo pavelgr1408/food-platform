@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isApiError, type ApiError, type Cart, type CartItemInput, type MenuItem, type Order, type PaymentMethodType, type UnavailableItem } from "@fp/api";
 import { formatMoney, isE164, normalizePhone } from "@fp/shared";
-import { Badge, Button, Field, Modal, Notice, PageTitle, Price, QtyStepper, Skeleton, Surface, cx, errorText, useApi } from "@fp/ui";
+import { Badge, Button, Field, Modal, Notice, PageTitle, RadioOption, Price, QtyStepper, Skeleton, Surface, Tabs, cx, errorText, useApi } from "@fp/ui";
 import { MapPicker, type LatLon } from "@fp/ui/map";
 import { useWorkplace } from "../app/workplace";
 import { lineKey, useFaxCart } from "../lib/faxCart";
@@ -39,7 +39,7 @@ export function Fax() {
   const bump = (key: string, d: number) => edit.mutate((cur) => cur.flatMap((l) => (lineKey(l) !== key ? [l] : Math.min(99, l.quantity + d) > 0 ? [{ ...l, quantity: Math.min(99, l.quantity + d) }] : [])));
 
   return (
-    <div className="lt-rise grid gap-5 lg:grid-cols-[1fr_420px]">
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="grid content-start gap-4">
         <PageTitle sub={`${rest.name} · заказ диктует клиент по телефону или присылает по факсу`}>Заказ по факсу</PageTitle>
         {note ? <Notice tone="info">{note}</Notice> : null}
@@ -49,41 +49,41 @@ export function Fax() {
           : menu.isError ? <Notice>{errorText(menu.error, "Не удалось загрузить меню.")} <button className="font-bold underline" onClick={() => void menu.refetch()}>Повторить</button></Notice>
           : (
             <>
-              <div role="tablist" aria-label="Категории меню" className="flex flex-wrap gap-2">
-                {cats.map((c) => (
-                  <button key={c.id} type="button" role="tab" aria-selected={activeCat?.id === c.id} onClick={() => setCategory(c.id)}
-                    className={cx("min-h-11 rounded-full border-2 px-4 font-semibold", activeCat?.id === c.id ? "border-ink bg-ink text-white" : "border-ink bg-white hover:bg-ink/5")}>{c.name}</button>
-                ))}
+              {activeCat ? (
+                <Tabs label="Категории меню" panelId="fax-menu-items" selected={activeCat.id} onChange={setCategory}
+                  items={cats.map((c) => ({ id: c.id, label: c.name }))} />
+              ) : null}
+              <div id="fax-menu-items" role="tabpanel" aria-labelledby={activeCat ? `fax-menu-items-${activeCat.id}` : undefined}>
+                <ul className="grid gap-3 sm:grid-cols-2" aria-label={activeCat?.name}>
+                  {(activeCat?.items ?? []).map((it) => {
+                    const mods = it.modifiers.filter((m) => m.available);
+                    return (
+                      <li key={it.id} className={cx("flex flex-col justify-between gap-3 rounded-card bg-white p-4 border border-line", !it.available && "opacity-60")}>
+                        <div>
+                          <p className="font-semibold leading-snug">{it.name}</p>
+                          {it.description ? <p className="mt-1 text-sm text-muted">{it.description}</p> : null}
+                          {!it.available ? <p className="mt-1 text-sm font-semibold text-error-strong">Нет в наличии</p> : null}
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <Price money={it.price} />
+                          {it.available ? (
+                            mods.length ? (
+                              <Button variant="outline" aria-label={`Добавить «${it.name}» с добавками`} onClick={() => setPicking(it)}>Добавки…</Button>
+                            ) : (
+                              <Button variant="primary" aria-label={`Добавить «${it.name}»`} disabled={add.isPending} onClick={() => add.mutate({ menuItemId: it.id, quantity: 1, modifierIds: [] })}>+ Добавить</Button>
+                            )
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
-              <ul className="grid gap-3 sm:grid-cols-2" aria-label={activeCat?.name}>
-                {(activeCat?.items ?? []).map((it) => {
-                  const mods = it.modifiers.filter((m) => m.available);
-                  return (
-                    <li key={it.id} className={cx("flex flex-col justify-between gap-3 rounded-card bg-white p-4 shadow-[0_1px_0_var(--lt-border)]", !it.available && "opacity-60")}>
-                      <div>
-                        <p className="font-semibold leading-snug">{it.name}</p>
-                        {it.description ? <p className="mt-1 text-sm text-muted">{it.description}</p> : null}
-                        {!it.available ? <p className="mt-1 text-sm font-semibold text-tomato">Нет в наличии</p> : null}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <Price money={it.price} />
-                        {it.available ? (
-                          mods.length ? (
-                            <Button variant="outline" aria-label={`Добавить «${it.name}» с добавками`} onClick={() => setPicking(it)}>Добавки…</Button>
-                          ) : (
-                            <Button variant="accent" aria-label={`Добавить «${it.name}»`} disabled={add.isPending} onClick={() => add.mutate({ menuItemId: it.id, quantity: 1, modifierIds: [] })}>+ Добавить</Button>
-                          )
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
             </>
           )}
       </div>
 
-      <aside className="grid content-start gap-4 lg:sticky lg:top-24 lg:self-start">
+      <aside className="grid content-start gap-4 xl:sticky xl:top-24 xl:self-start">
         <Surface>
           <h2 className="mb-3 text-[length:var(--lt-fs-price)]">Заказ</h2>
           {fc.isLoading ? <Skeleton className="h-20 rounded-tile" /> : lines.length === 0 ? <p className="text-muted">Пока пусто. Выберите блюда в меню.</p> : (
@@ -97,12 +97,12 @@ export function Fax() {
                         <div className="min-w-0">
                           <p className="font-semibold leading-snug">{it.name}</p>
                           {mods ? <p className="text-sm text-muted">{mods}</p> : null}
-                          {!it.available ? <p className="text-sm font-semibold text-tomato">Нет в наличии</p> : null}
+                          {!it.available ? <p className="text-sm font-semibold text-error-strong">Нет в наличии</p> : null}
                         </div>
                         <span className="whitespace-nowrap font-medium">{formatMoney(it.lineTotal.amount, it.lineTotal.currency)}</span>
                       </div>
                       <div className="mt-1 flex items-center justify-between">
-                        <QtyStepper size="sm" label={it.name} value={it.quantity} busy={edit.isPending} onDec={() => bump(lineKey(it), -1)} onInc={() => bump(lineKey(it), 1)} />
+                        <QtyStepper label={it.name} value={it.quantity} busy={edit.isPending} onDec={() => bump(lineKey(it), -1)} onInc={() => bump(lineKey(it), 1)} />
                         <button type="button" aria-label={`Убрать «${it.name}»`} className="min-h-11 rounded-full px-3 text-sm font-semibold text-muted underline hover:text-ink" onClick={() => bump(lineKey(it), -it.quantity)}>Убрать</button>
                       </div>
                     </li>
@@ -110,7 +110,7 @@ export function Fax() {
                 })}
               </ul>
               {lines.some((i) => !i.available) ? (
-                <Button className="mt-3" variant="accent" disabled={edit.isPending} onClick={() => edit.mutate((cur) => cur.filter((l) => lines.find((x) => lineKey(x) === lineKey(l))?.available))}>Удалить недоступные</Button>
+                <Button className="mt-3" variant="primary" disabled={edit.isPending} onClick={() => edit.mutate((cur) => cur.filter((l) => lines.find((x) => lineKey(x) === lineKey(l))?.available))}>Удалить недоступные</Button>
               ) : null}
               <Totals cart={cart!} />
             </>
@@ -132,7 +132,7 @@ export function Fax() {
 
 function Totals({ cart }: { cart: Cart }) {
   return (
-    <div className="mt-3 border-t border-dashed border-ink/30 pt-3">
+    <div className="mt-3 border-t border-dashed border-line pt-3">
       <dl className="grid gap-1">
         <div className="flex justify-between"><dt>Подытог</dt><dd className="font-medium">{formatMoney(cart.subtotal.amount, cart.subtotal.currency)}</dd></div>
         {cart.appliedPromotions.map((p) => (
@@ -152,13 +152,13 @@ function ModifierDialog({ item, onClose, onAdd }: { item: MenuItem; onClose: () 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
     <Modal title={item.name} onClose={onClose}
-      footer={<Button variant="accent" cta className="w-full" onClick={() => onAdd({ menuItemId: item.id, quantity: qty, modifierIds: picked })}>Добавить · {formatMoney(sum * qty, item.price.currency)}</Button>}>
+      footer={<Button variant="primary" cta className="w-full" onClick={() => onAdd({ menuItemId: item.id, quantity: qty, modifierIds: picked })}>Добавить · {formatMoney(sum * qty, item.price.currency)}</Button>}>
       {item.description ? <p className="mb-3 text-muted">{item.description}</p> : null}
       <fieldset className="mb-4 grid gap-2">
         <legend className="mb-1 text-sm font-semibold">Добавки</legend>
         {item.modifiers.map((m) => (
-          <label key={m.id} className={cx("flex min-h-[var(--lt-tap)] items-center gap-3 rounded-input border-2 border-ink/30 px-4 py-2", m.available ? "cursor-pointer" : "cursor-not-allowed opacity-50")}>
-            <input type="checkbox" className="size-5 accent-[var(--lt-tomato)]" disabled={!m.available} checked={picked.includes(m.id)} onChange={() => toggle(m.id)} />
+          <label key={m.id} className={cx("flex min-h-[var(--lt-tap)] items-center gap-3 rounded-input border border-control px-4 py-2", m.available ? "cursor-pointer" : "cursor-not-allowed opacity-50")}>
+            <input type="checkbox" className="size-5" disabled={!m.available} checked={picked.includes(m.id)} onChange={() => toggle(m.id)} />
             <span className="flex-1 font-medium">{m.name}{!m.available ? " · нет в наличии" : ""}</span>
             <span className="text-muted">+{formatMoney(m.price.amount, m.price.currency)}</span>
           </label>
@@ -237,7 +237,7 @@ function Checkout({ cart, restaurantDeliveryEnabled, restaurantRadius, onDone, o
       {error && !dialog ? <Notice>{errorText(error, undefined, { FORBIDDEN: "Нет доступа к этому ресторану." })}{error.code === "IDEMPOTENCY_IN_PROGRESS" ? " Нажмите ещё раз через пару секунд." : ""}</Notice> : null}
       <div className="grid gap-1">
         {missing ? <p className="text-center text-sm text-muted" role="status">{missing}</p> : null}
-        <Button variant="accent" cta className="w-full" disabled={!ready || place.isPending} onClick={go}>
+        <Button variant="primary" cta className="w-full" disabled={!ready || place.isPending} onClick={go}>
           {place.isPending ? "Оформляем…" : `Оформить заказ · ${formatMoney(cart.total.amount, cart.total.currency)}`}
         </Button>
       </div>
@@ -249,7 +249,7 @@ function Checkout({ cart, restaurantDeliveryEnabled, restaurantRadius, onDone, o
             Новая сумма — <strong>{formatMoney(cart.total.amount, cart.total.currency)}</strong>. Назовите её клиенту. Заказ ещё не создан.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button variant="accent" onClick={() => { setDialog(null); go(); }}>Клиент согласен</Button>
+            <Button variant="primary" onClick={() => { setDialog(null); go(); }}>Клиент согласен</Button>
             <Button variant="outline" onClick={() => setDialog(null)}>Вернуться</Button>
           </div>
         </Modal>
@@ -259,7 +259,7 @@ function Checkout({ cart, restaurantDeliveryEnabled, restaurantRadius, onDone, o
           <ul className="mb-4 list-disc pl-5 text-muted">
             {(dialog.items ?? []).map((u) => <li key={u.menuItemId}>{cart.items.find((i) => i.menuItemId === u.menuItemId)?.name ?? u.menuItemId}: {u.reason ?? u.reasonCode}</li>)}
           </ul>
-          <Button variant="accent" onClick={() => { onUnavailable(dialog.items ?? []); setDialog(null); }}>Убрать и продолжить</Button>
+          <Button variant="primary" onClick={() => { onUnavailable(dialog.items ?? []); setDialog(null); }}>Убрать и продолжить</Button>
         </Modal>
       ) : null}
     </>
@@ -294,8 +294,8 @@ function Fulfillment({ cart, deliveryEnabled, radius, onSaved }: { cart: Cart; d
     <Surface>
       <h2 id={hid} className="mb-3 text-[length:var(--lt-fs-price)]">Получение</h2>
       <div role="radiogroup" aria-labelledby={hid} className="mb-3 grid gap-2 sm:grid-cols-2">
-        <Choice checked={type === "pickup"} onChange={choosePickup} label="Самовывоз" desc="Оплата на кассе" />
-        <Choice checked={type === "delivery"} onChange={() => setType("delivery")} disabled={deliveryEnabled === false} label="Доставка" desc={deliveryEnabled === false ? "Ресторан не доставляет" : "Оплата картой курьеру"} />
+        <RadioOption name="fax-fulfillment" value="pickup" checked={type === "pickup"} onChange={choosePickup} label="Самовывоз" description="Оплата на кассе" />
+        <RadioOption name="fax-fulfillment" value="delivery" checked={type === "delivery"} onChange={() => setType("delivery")} disabled={deliveryEnabled === false} label="Доставка" description={deliveryEnabled === false ? "Ресторан не доставляет" : "Оплата картой курьеру"} />
       </div>
       {type === "delivery" ? (
         <div className="grid gap-3">
@@ -308,22 +308,11 @@ function Fulfillment({ cart, deliveryEnabled, radius, onSaved }: { cart: Cart; d
           {err?.code === "ADDRESS_LOCATION_REQUIRED" ? <Notice>{errorText(err)}</Notice> : null}
           {outOfZone ? <Notice>{errorText(err)} <button className="font-bold underline" onClick={choosePickup}>Предложить самовывоз</button></Notice> : null}
           {err && !["ADDRESS_REQUIRED", "ADDRESS_LOCATION_REQUIRED", "ADDRESS_OUT_OF_ZONE", "DELIVERY_NOT_AVAILABLE"].includes(err.code) ? <Notice>{errorText(err)}</Notice> : null}
-          <Button variant="accent" disabled={save.isPending} onClick={() => save.mutate({ type: "delivery", address: { raw: raw.trim() || undefined, location: pin ?? undefined } })}>{save.isPending ? "Проверяем зону…" : "Проверить зону и сохранить"}</Button>
+          <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate({ type: "delivery", address: { raw: raw.trim() || undefined, location: pin ?? undefined } })}>{save.isPending ? "Проверяем зону…" : "Проверить зону и сохранить"}</Button>
         </div>
       ) : err ? <Notice>{errorText(err)}</Notice> : null}
       {cur ? <p className="mt-3 text-sm font-medium text-muted">Выбрано: {cur.type === "pickup" ? "самовывоз" : `доставка — ${cur.address?.raw ?? "точка на карте"}`}</p> : null}
     </Surface>
-  );
-}
-
-function Choice({ checked, onChange, label, desc, disabled }: { checked: boolean; onChange: () => void; label: string; desc?: string; disabled?: boolean }) {
-  return (
-    <label className={cx("flex min-h-[var(--lt-tap)] items-center gap-3 rounded-input border-2 px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink",
-      disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer", checked ? "border-ink bg-lemon/40" : "border-ink/30")}>
-      <input type="radio" className="sr-only" name="fax-fulfillment" disabled={disabled} checked={checked} onChange={onChange} />
-      <span aria-hidden className={cx("grid size-6 shrink-0 place-items-center rounded-full border-2 border-ink", checked ? "bg-ink" : "bg-white")}>{checked ? <span className="size-2 rounded-full bg-lemon" /> : null}</span>
-      <span><span className="block font-semibold">{label}</span>{desc ? <span className="block text-sm text-muted">{desc}</span> : null}</span>
-    </label>
   );
 }
 
@@ -333,7 +322,7 @@ function Done({ order, onNew }: { order: Order; onNew: () => void }) {
   const copy = async () => { try { await navigator.clipboard.writeText(order.number); setCopied(true); } catch { /* буфер недоступен — номер виден на экране */ } };
   const pos = order.paymentMethod === "pos";
   return (
-    <div className="lt-rise mx-auto grid max-w-xl gap-5 text-center">
+    <div className="mx-auto grid max-w-xl gap-5 text-center">
       <Surface>
         <Badge tone="ok">Заказ принят</Badge>
         <p className="mt-4 text-muted">Назовите клиенту номер заказа:</p>
@@ -341,7 +330,7 @@ function Done({ order, onNew }: { order: Order; onNew: () => void }) {
         <p className="mb-4"><Price money={order.total} big /></p>
         <p className="text-muted">{pos ? "Оплата на кассе при получении: примите её в карточке заказа." : "Оплата картой курьеру при получении."} Клиент не получит push — только этот номер.</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Link to={`/o/${encodeURIComponent(order.number)}`} className="inline-flex min-h-[var(--lt-tap)] items-center rounded-full bg-lemon px-6 font-semibold text-ink">Открыть заказ</Link>
+          <Link to={`/o/${encodeURIComponent(order.number)}`} className="inline-flex min-h-[var(--lt-tap)] items-center rounded-full bg-secondary px-6 font-semibold text-ink">Открыть заказ</Link>
           <Button variant="outline" onClick={() => void copy()}>{copied ? "Скопировано" : "Скопировать номер"}</Button>
           <Button variant="primary" onClick={onNew}>Новый заказ</Button>
         </div>

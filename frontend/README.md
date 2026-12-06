@@ -1,6 +1,6 @@
 # frontend/ — клиенты «Лоток» (S10, ADR-5/12/14/15)
 
-Монорепо npm workspaces. Источник требований — `claude/FRONTEND-CONTRACT.md` (юзкейсы `UC-*`), визуальный язык — `claude/DESIGN-SYSTEM.md`, правда по форматам — `contracts/openapi/`.
+Монорепо npm workspaces. Источник требований — `claude/FRONTEND-CONTRACT.md` (юзкейсы `UC-*`), визуальный язык — [Дизайн-система «Лоток»](DESIGN_SYSTEM.md), правда по форматам — `contracts/openapi/`.
 
 | Путь | Что |
 |---|---|
@@ -10,7 +10,7 @@
 | `packages/mocks` | мок-бэкенд MSW на `contracts/openapi`: гость/покупатель и персонал (`@fp/mocks`, `@fp/mocks/browser`) |
 | `packages/api` | типы из OpenAPI (`src/generated`, **не править**), клиент: `problem+json`, single-flight refresh, `Idempotency-Key` |
 | `packages/shared` | деньги (int64 копейки → «549,90 ₽», одна функция), телефон E.164, пароль по байтам |
-| `packages/design-tokens` | `tokens.css` / `tokens.json` («Лоток», `--lt-*`) |
+| `packages/design-tokens` | `tokens.css` и общая тема Tailwind `theme.css` |
 
 Вход в `web-app-staff`. Режим mock: `+79990000010` STAFF (касса, факс) · `+79990000011` FRANCHISE_OWNER (+ акции своего ресторана) · `+79990000012` HQ_STAFF (вся сеть), пароль `secret1`. Режим real (seed auth, `SEED_ON_START`): `+79993333333` / `staff123` (STAFF, Невский), `+79994444444` / `staff2123` (STAFF, Тверская), `+79995555555` / `owner123` (FRANCHISE_OWNER, Невский), `+79991111111` / `admin123` (HQ_STAFF).
 Запуск: `make web-staff-dev-mock` (моки) или `make web-staff-dev` (gateway :8080); e2e — `make web-staff-e2e`; срез — `make up SLICE="… gateway web-app-staff"` (порт 3001).

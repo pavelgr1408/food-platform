@@ -7,7 +7,7 @@ export type { LatLon } from "./MapPicker";
 /** Leaflet тяжёлый — грузим только когда карта реально показана. */
 export function MapPicker(props: ComponentProps<typeof Impl>) {
   return (
-    <Suspense fallback={<div role="status" className="grid h-64 place-items-center rounded-tile border-2 border-ink text-muted">Загружаем карту…</div>}>
+    <Suspense fallback={<div role="status" className="grid h-64 place-items-center rounded-tile border border-control text-muted">Загружаем карту…</div>}>
       <Impl {...props} />
     </Suspense>
   );

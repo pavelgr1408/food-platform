@@ -1,11 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isApiError, type ApiError, type Cart as CartT, type PaymentMethodType, type UnavailableItem } from "@fp/api";
 import { formatMoney, isE164, normalizePhone } from "@fp/shared";
 import { useApi } from "../app/api-context";
 import { useAuth } from "../app/auth";
-import { Button, Empty, Field, Notice, Price, QtyStepper, Skeleton, Surface } from "../components/ui";
+import { Button, Empty, Field, Notice, Price, QtyStepper, RadioOption, Skeleton, StickyActionBar, Surface, buttonStyle } from "../components/ui";
 import { Thumb, imageOf } from "../components/art";
 import { Modal } from "../components/Modal";
 import { MapPicker, type LatLon } from "../components/LazyMap";
@@ -48,7 +48,7 @@ export function Cart() {
     return (
       <Empty page title="Корзина пуста">
         <p>Выберите ресторан и добавьте блюда.</p>
-        <Link to="/" className="mt-3 inline-block rounded-full bg-lemon px-6 py-3 font-semibold text-ink">К ресторанам</Link>
+        <Link to="/" className={buttonStyle("primary", "md", "mt-3")}>К ресторанам</Link>
       </Empty>
     );
   }
@@ -56,7 +56,7 @@ export function Cart() {
   if (cart.status === "ordered") {
     return (
       <Empty page title="Эта корзина уже оформлена">
-        {cart.orderId ? <Link to={`/orders/${cart.orderId}`} className="mt-1 inline-block rounded-full bg-lemon px-6 py-3 font-semibold text-ink">Открыть заказ</Link> : null}
+        {cart.orderId ? <Link to={`/orders/${cart.orderId}`} className={buttonStyle("primary", "md", "mt-1")}>Открыть заказ</Link> : null}
         <div className="mt-3"><Button variant="outline" onClick={() => c.startNew()}>Начать новую корзину</Button></div>
       </Empty>
     );
@@ -64,7 +64,7 @@ export function Cart() {
   if (cart.items.length === 0) {
     return (
       <Empty page title="Корзина пуста">
-        <Link to={`/r/${cart.restaurantId}`} className="mt-1 inline-block rounded-full bg-lemon px-6 py-3 font-semibold text-ink">Вернуться в меню</Link>
+        <Link to={`/r/${cart.restaurantId}`} className={buttonStyle("primary", "md", "mt-1")}>Вернуться в меню</Link>
       </Empty>
     );
   }
@@ -81,8 +81,8 @@ export function Cart() {
   const unavailable = cart.items.filter((i) => !i.available);
 
   return (
-    <div className="lt-rise grid gap-5 lg:grid-cols-[1fr_380px]">
-      <div className="grid content-start gap-5">
+    <div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1fr)_320px] xl:gap-8">
+      <div className="grid min-w-0 content-start gap-5">
         <header>
           <h1 className="text-[length:var(--lt-fs-h2)] md:text-[length:var(--lt-fs-h1)]">Корзина</h1>
           {rest.data ? <p className="mt-1 text-muted">Заказ из <Link to={`/r/${rest.data.id}`} className="font-semibold underline">{rest.data.name}</Link></p> : null}
@@ -91,34 +91,34 @@ export function Cart() {
         {lines.error && !(isApiError(lines.error) && lines.error.code === "ITEMS_UNAVAILABLE") ? <Notice>{errorText(lines.error)}</Notice> : null}
 
         <Surface>
-          <ul className="divide-y divide-dashed divide-ink/20">
+          <ul className="divide-y divide-separator">
             {cart.items.map((it) => (
               <li key={lineKey(it)} className={`flex gap-3 py-3 first:pt-0 last:pb-0 ${it.available ? "" : "opacity-60"}`}>
-                <Thumb name={it.name} category={lookup.cats.get(it.menuItemId)} seed={it.menuItemId} imageUrl={lookup.imgs.get(it.menuItemId)} className="size-20 shrink-0 rounded-tile" />
+                <Thumb name={it.name} category={lookup.cats.get(it.menuItemId)} imageUrl={lookup.imgs.get(it.menuItemId)} className="size-14 shrink-0 rounded-input sm:size-20" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-semibold leading-snug">{it.name}</p>
                       {it.modifierIds.length ? (
                         <p className="text-sm text-muted">{it.modifierIds.map((id) => lookup.mods.get(id)).filter(Boolean).join(", ") || `Добавок: ${it.modifierIds.length}`}</p>
                       ) : null}
-                      {!it.available ? <p className="text-sm font-semibold text-tomato">Нет в наличии</p> : null}
+                      {!it.available ? <p className="text-sm font-semibold text-error-strong">Нет в наличии</p> : null}
                     </div>
                     <Price money={it.lineTotal} />
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <QtyStepper size="sm" label={it.name} value={it.quantity} onDec={() => change(it, -1)} onInc={() => change(it, 1)} />
-                    <button type="button" onClick={() => change(it, -it.quantity)} aria-label={`Убрать «${it.name}»`} className="min-h-11 rounded-full px-3 text-sm font-semibold text-muted underline hover:text-ink">Убрать</button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <QtyStepper label={it.name} value={it.quantity} onDec={() => change(it, -1)} onInc={() => change(it, 1)} />
+                    <Button variant="ghost" onClick={() => change(it, -it.quantity)} aria-label={`Убрать «${it.name}»`}>Убрать</Button>
                   </div>
                 </div>
               </li>
             ))}
           </ul>
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-dashed border-ink/20 pt-3">
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-dashed border-line pt-3">
             {unavailable.length > 0 ? (
-              <Button variant="accent" disabled={lines.isPending} onClick={() => lines.mutate((cur) => cur.filter((l) => !unavailable.some((u) => u.menuItemId === l.menuItemId)))}>Удалить недоступные</Button>
+              <Button variant="primary" disabled={lines.isPending} onClick={() => lines.mutate((cur) => cur.filter((l) => !unavailable.some((u) => u.menuItemId === l.menuItemId)))}>Удалить недоступные</Button>
             ) : null}
-            <Link to={`/r/${cart.restaurantId}`} className="inline-flex min-h-[var(--lt-tap)] items-center rounded-full border-2 border-ink px-5 font-semibold hover:bg-ink/5">Добавить ещё</Link>
+            <Link to={`/r/${cart.restaurantId}`} className={buttonStyle("secondary")}>Добавить ещё</Link>
             <Button variant="ghost" disabled={lines.isPending} onClick={() => setConfirmClear(true)}>Очистить</Button>
           </div>
         </Surface>
@@ -127,12 +127,29 @@ export function Cart() {
           <Modal title="Очистить корзину?" onClose={() => setConfirmClear(false)}>
             <p className="text-muted">Все блюда будут удалены из корзины.</p>
             <div className="mt-5 flex flex-wrap gap-2">
-              <Button variant="primary" onClick={() => { setConfirmClear(false); lines.mutate(() => []); }}>Очистить</Button>
+              <Button variant="destructive" onClick={() => { setConfirmClear(false); lines.mutate(() => []); }}>Очистить</Button>
               <Button variant="outline" onClick={() => setConfirmClear(false)}>Оставить</Button>
             </div>
           </Modal>
         ) : null}
 
+      </div>
+
+      <aside className="min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-[calc(var(--lt-header-height)+1.5rem)] lg:self-start">
+        <Surface>
+          <h2 className="mb-3 text-[length:var(--lt-fs-price)]">Итого</h2>
+          <dl className="grid gap-1 border-b border-dashed border-line pb-3">
+            <Row k="Подытог" v={formatMoney(cart.subtotal.amount, cart.subtotal.currency)} />
+            {cart.appliedPromotions.map((p) => (
+              <Row key={p.promotionId ?? p.title} k={`Акция: ${p.title ?? ""}`} v={p.discount ? `−${formatMoney(p.discount.amount, p.discount.currency)}` : ""} />
+            ))}
+            {cart.discountTotal.amount > 0 && cart.appliedPromotions.length === 0 ? <Row k="Скидка" v={`−${formatMoney(cart.discountTotal.amount, cart.discountTotal.currency)}`} /> : null}
+          </dl>
+          <p className="mt-3 flex items-center justify-between"><span className="font-semibold">К оплате</span><Price money={cart.total} big /></p>
+        </Surface>
+      </aside>
+
+      <div className="grid min-w-0 content-start gap-5 lg:col-start-1">
         <FulfillmentSection cart={cart} deliveryEnabled={rest.data?.deliveryEnabled} onSaved={(next) => c.refetch().then(() => next)} />
         <Checkout cart={cart} isAuthed={auth.status === "user"} defaultPhone={auth.principal?.phone} onUnavailable={(items) => lines.mutate((cur) => cur.filter((l) => !items.some((u) => u.menuItemId === l.menuItemId)))}
           onDone={(order) => {
@@ -141,26 +158,11 @@ export function Cart() {
             nav(`/orders/${order.id}`);
           }} />
       </div>
-
-      <aside className="lg:sticky lg:top-20 lg:self-start">
-        <Surface>
-          <h2 className="mb-3 text-[length:var(--lt-fs-price)]">Итого</h2>
-          <dl className="grid gap-1 border-b border-dashed border-ink/30 pb-3">
-            <Row k="Подытог" v={formatMoney(cart.subtotal.amount, cart.subtotal.currency)} />
-            {cart.appliedPromotions.map((p) => (
-              <Row key={p.promotionId ?? p.title} k={`Акция: ${p.title ?? ""}`} v={p.discount ? `−${formatMoney(p.discount.amount, p.discount.currency)}` : ""} />
-            ))}
-            {cart.discountTotal.amount > 0 && cart.appliedPromotions.length === 0 ? <Row k="Скидка" v={`−${formatMoney(cart.discountTotal.amount, cart.discountTotal.currency)}`} /> : null}
-          </dl>
-          <p className="mt-3 flex items-center justify-between"><span className="font-semibold">К оплате</span><Price money={cart.total} big /></p>
-          <p className="mt-2 text-xs text-muted">Цены и скидки пересчитывает сервер при каждом открытии корзины.</p>
-        </Surface>
-      </aside>
     </div>
   );
 }
 
-const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-3"><dt>{k}</dt><dd className="font-medium">{v}</dd></div>;
+const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-3"><dt>{k}</dt><dd className="fp-financial shrink-0 font-medium">{v}</dd></div>;
 
 /* ---------------- Получение: самовывоз / доставка ---------------- */
 function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; onSaved: (c: CartT) => void; deliveryEnabled?: boolean }) {
@@ -195,9 +197,9 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
     <Surface>
       <StepTitle n={1}>Получение</StepTitle>
       <div role="radiogroup" aria-label="Способ получения" className="mb-3 flex flex-col gap-2 sm:flex-row">
-        <Radio name="fulfillment" value="pickup" checked={type === "pickup"} onChange={choosePickup} label="Самовывоз" desc="Заберёте сами в ресторане" />
-        <Radio name="fulfillment" value="delivery" checked={type === "delivery"} onChange={() => setType("delivery")} label="Доставка"
-          desc={deliveryEnabled === false ? "Этот ресторан не доставляет — только самовывоз" : "Привезёт курьер"} disabled={deliveryEnabled === false} />
+        <RadioOption name="fulfillment" value="pickup" checked={type === "pickup"} onChange={choosePickup} label="Самовывоз" description="Заберёте сами в ресторане" />
+        <RadioOption name="fulfillment" value="delivery" checked={type === "delivery"} onChange={() => setType("delivery")} label="Доставка"
+          description={deliveryEnabled === false ? "Этот ресторан не доставляет — только самовывоз" : "Привезёт курьер"} disabled={deliveryEnabled === false} />
       </div>
       {type === "delivery" ? (
         <div className="grid gap-3">
@@ -229,7 +231,7 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
             </Notice>
           ) : null}
           {err && !["ADDRESS_REQUIRED", "ADDRESS_LOCATION_REQUIRED", "ADDRESS_OUT_OF_ZONE", "DELIVERY_NOT_AVAILABLE"].includes(err.code) ? <Notice>{errorText(err)}</Notice> : null}
-          <Button variant="accent" disabled={save.isPending} onClick={() => save.mutate({ type: "delivery", address: { raw: raw.trim() || undefined, location: pin ?? undefined } })}>
+          <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate({ type: "delivery", address: { raw: raw.trim() || undefined, location: pin ?? undefined } })}>
             {save.isPending ? "Проверяем…" : "Доставить сюда"}
           </Button>
         </div>
@@ -242,22 +244,8 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
 function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <h2 className="mb-3 flex items-center gap-3 text-[length:var(--lt-fs-price)]">
-      <span aria-hidden className="grid size-8 place-items-center rounded-full bg-ink text-sm text-white">{n}</span>{children}
+      <span aria-hidden className="grid size-8 place-items-center rounded-full bg-highlight text-sm text-success-strong">{n}</span>{children}
     </h2>
-  );
-}
-
-function Radio({ checked, onChange, label, desc, name, value, disabled }: { checked: boolean; onChange: () => void; label: string; desc?: string; name: string; value: string; disabled?: boolean }) {
-  const id = useId();
-  return (
-    <label className={`flex min-h-[var(--lt-tap)] flex-1 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"} items-center gap-3 rounded-input border-2 px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink ${checked ? "border-ink bg-lemon/30" : "border-ink/25 hover:border-ink"}`}>
-      <input type="radio" className="sr-only" name={name} value={value} disabled={disabled} checked={checked} onChange={onChange} aria-labelledby={`${id}-t`} aria-describedby={desc ? `${id}-d` : undefined} />
-      <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-full border-2 border-ink ${checked ? "bg-ink" : "bg-white"}`}>{checked ? <span className="size-2 rounded-full bg-lemon" /> : null}</span>
-      <span>
-        <span id={`${id}-t`} className="block font-semibold">{label}</span>
-        {desc ? <span id={`${id}-d`} className="block text-sm text-muted">{desc}</span> : null}
-      </span>
-    </label>
   );
 }
 
@@ -341,19 +329,19 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
         <StepTitle n={3}>Оплата</StepTitle>
         {!fType ? <p className="text-muted">Сначала выберите способ получения.</p> : (
           <div role="radiogroup" aria-label="Способ оплаты" className="flex flex-col gap-2 sm:flex-row">
-            {allowed.map((m) => <Radio key={m} name="payment" value={m} checked={method === m} onChange={() => setMethod(m)} label={PAY_LABEL[m]} desc={PAY_DESC[m]} />)}
+            {allowed.map((m) => <RadioOption key={m} name="payment" value={m} checked={method === m} onChange={() => setMethod(m)} label={PAY_LABEL[m]} description={PAY_DESC[m]} />)}
           </div>
         )}
         <p className="mt-2 text-xs text-muted">Способ оплаты нельзя изменить после оформления. Наличных курьеру нет.</p>
       </Surface>
 
       {error && !dialog ? <Notice>{errorText(error)}{error.code === "IDEMPOTENCY_IN_PROGRESS" ? " Нажмите ещё раз через пару секунд." : ""}</Notice> : null}
-      <div className="sticky bottom-[68px] z-20 -mx-4 grid gap-1 bg-paper/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      <StickyActionBar>
         {missing ? <p className="text-center text-sm text-muted" role="status">{missing}</p> : null}
-        <Button variant="accent" cta className="w-full" disabled={!ready || place.isPending} onClick={() => { if (placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>
+        <Button variant="primary" cta className="w-full" disabled={!ready} loading={place.isPending} onClick={() => { if (placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>
           {place.isPending ? "Оформляем…" : `Оформить заказ · ${formatMoney(cart.total.amount, cart.total.currency)}`}
         </Button>
-      </div>
+      </StickyActionBar>
 
       {dialog?.kind === "price" || dialog?.kind === "total" ? (
         <Modal title={dialog.kind === "price" ? "Цены обновились" : "Итог изменился"} onClose={() => setDialog(null)}>
@@ -362,7 +350,7 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
             Новая сумма заказа — <strong>{formatMoney(cart.total.amount, cart.total.currency)}</strong>. Заказ ещё не создан.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button variant="accent" onClick={() => { setDialog(null); if (placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>Подтвердить</Button>
+            <Button variant="primary" onClick={() => { setDialog(null); if (placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>Подтвердить</Button>
             <Button variant="outline" onClick={() => setDialog(null)}>Вернуться</Button>
           </div>
         </Modal>
@@ -372,7 +360,7 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
           <ul className="mb-4 list-disc pl-5 text-muted">
             {(dialog.items ?? []).map((u) => <li key={u.menuItemId}>{cart.items.find((i) => i.menuItemId === u.menuItemId)?.name ?? u.menuItemId}: {u.reason ?? u.reasonCode}</li>)}
           </ul>
-          <Button variant="accent" onClick={() => { onUnavailable(dialog.items ?? []); setDialog(null); }}>Убрать и продолжить</Button>
+          <Button variant="primary" onClick={() => { onUnavailable(dialog.items ?? []); setDialog(null); }}>Убрать и продолжить</Button>
         </Modal>
       ) : null}
     </>

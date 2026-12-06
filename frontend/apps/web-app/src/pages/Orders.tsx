@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 import { isApiError } from "@fp/api";
-import { formatMoney } from "@fp/shared";
 import { useApi } from "../app/api-context";
-import { Badge, Empty, PageTitle, Skeleton, StatusPill, Surface } from "../components/ui";
+import { Badge, Empty, Icon, PageTitle, Price, Skeleton, StatusPill, Surface, buttonStyle } from "../components/ui";
 import { GuestOrderRecovery } from "../components/GuestOrderRecovery";
 import { fmtDateTime } from "../lib/format";
 import { localOrders } from "../lib/local";
@@ -34,12 +33,12 @@ export function Orders() {
   const restName = (id: string) => rests.find((r) => r.data?.id === id)?.data?.name;
 
   return (
-    <div className="lt-rise">
-      <PageTitle sub="Список хранится на этом устройстве: на другом браузере заказы не появятся.">Мои заказы</PageTitle>
+    <div className="mx-auto max-w-3xl">
+      <PageTitle sub="История заказов с этого устройства.">Мои заказы</PageTitle>
       <GuestOrderRecovery onRecovered={(order) => nav(`/orders/${order.id}`)} />
-      {pruned > 0 ? <p role="status" className="mb-3 rounded-card bg-lemon/40 px-4 py-2 text-sm">Убрано из истории заказов, которых нет на сервере: {pruned}.</p> : null}
+      {pruned > 0 ? <p role="status" className="mb-3 rounded-card bg-warning-soft px-4 py-2 text-sm">Убрано из истории заказов, которых нет на сервере: {pruned}.</p> : null}
       {list.length === 0 ? (
-        <Empty title="Заказов пока нет"><Link to="/" className="font-semibold underline">Выбрать ресторан</Link></Empty>
+        <Empty title="Заказов пока нет"><Link to="/" className={buttonStyle("primary", "md", "mt-2")}>Выбрать ресторан</Link></Empty>
       ) : (
         <ul className="grid gap-3">
           {list.map((o, i) => {
@@ -50,7 +49,7 @@ export function Orders() {
             return (
               <li key={o.id}>
                 <Link to={`/orders/${o.id}`} className="block rounded-card focus-visible:outline-offset-4">
-                  <Surface as="div" className="grid gap-2 transition-transform hover:-translate-y-0.5 motion-reduce:transition-none">
+                  <Surface as="div" className="grid gap-2 transition-colors hover:border-control">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="font-display font-semibold">{o.number}</p>
                       {r ? <StatusPill status={r.status} /> : gone ? <Badge>Не найден</Badge> : res?.isLoading ? <Skeleton className="h-7 w-24 rounded-full" /> : null}
@@ -59,7 +58,7 @@ export function Orders() {
                     {summary ? <p className="line-clamp-2 text-sm text-muted">{summary}</p> : null}
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-sm text-muted">{fmtDateTime(o.createdAt)}{r ? ` · ${r.fulfillment.type === "delivery" ? "доставка" : "самовывоз"}` : ""}</p>
-                      <span className="font-semibold">{formatMoney(o.totalAmount, o.currency)}</span>
+                      <span className="flex shrink-0 items-center gap-2"><Price money={{ amount: o.totalAmount, currency: o.currency }} /><Icon name="arrowRight" size={16} /></span>
                     </div>
                   </Surface>
                 </Link>

@@ -1,10 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-/**
- * Иллюстрации «Лотка». У каждого блюда и ресторана — фирменный рисунок: плоские цвета, контур ink 3 px.
- * Если бэкенд отдал imageUrl (menu 1.4.1, restaurant 1.3.1), <Thumb> показывает фото, а рисунок остаётся
- * запасным (нет поля, не https, фото не загрузилось).
- */
+import { Icon } from "@fp/ui";
 
 export type DishKind =
   | "burger" | "roll" | "fries" | "drink" | "sandwich" | "pizza" | "salad" | "dessert" | "coffee" | "soup" | "sushi" | "chicken" | "plate";
@@ -30,14 +26,6 @@ export function dishKind(name: string, category?: string): DishKind {
   return "plate";
 }
 
-export function hashOf(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
-  return h >>> 0;
-}
-
-const BG = ["#FFE680", "#9BE8C8", "#FFB3AB", "#C9D3FF", "#FFD2A6"] as const;
 const INK = "#12131A";
 const S = { stroke: INK, strokeWidth: 3, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 
@@ -163,54 +151,41 @@ const SPRITES: Record<DishKind, ReactNode> = {
   ),
 };
 
-/** Рисунок блюда на цветной подложке. Подложка стабильна для одного и того же id/названия; рисунок целиком, без обрезки. */
-export function DishArt({ name, category, seed, className = "" }: { name: string; category?: string; seed?: string; className?: string }) {
-  const kind = dishKind(name, category);
-  const bg = BG[hashOf(seed ?? name) % BG.length]!;
+function DishArt({ name, category, className }: { name: string; category?: string; className: string }) {
   return (
-    <div className={`relative overflow-hidden ${className}`} style={{ backgroundColor: bg }}>
-      <span aria-hidden className="absolute -right-6 -top-6 size-24 rounded-full bg-white/35" />
-      <span aria-hidden className="absolute -bottom-8 -left-6 size-28 rounded-full bg-white/25" />
-      <svg viewBox="0 0 120 120" role="img" aria-label={name} className="relative block size-full" preserveAspectRatio="xMidYMid meet">
-        <g transform="translate(60 62) scale(.9) translate(-60 -62)">{SPRITES[kind]}</g>
+    <div className={`grid place-items-center overflow-hidden bg-secondary ${className}`} aria-hidden="true">
+      <svg viewBox="0 0 120 120" className="block h-full max-h-32 w-full max-w-32 p-2 opacity-70 saturate-[.35]">
+        {SPRITES[dishKind(name, category)]}
       </svg>
     </div>
   );
 }
 
-/** Картинка позиции/ресторана: фото из imageUrl, а если его нет или оно не загрузилось — рисунок. */
-export function Thumb({ name, category, seed, imageUrl, className = "" }: { name: string; category?: string; seed?: string; imageUrl?: string; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  if (imageUrl && !broken) {
-    return <img src={imageUrl} alt={name} loading="lazy" decoding="async" onError={() => setBroken(true)} className={`block object-cover ${className}`} />;
-  }
-  return <DishArt name={name} category={category} seed={seed} className={className} />;
+function useCatalogImage(imageUrl?: string) {
+  const [unavailable, setUnavailable] = useState<string>();
+  const src = imageUrl === unavailable ? undefined : imageUrl;
+  return { src, onError: () => setUnavailable(imageUrl) };
 }
 
-/** imageUrl — необязательное поле каталога (menu 1.4.1, restaurant 1.3.1); принимаем только https. */
-export const imageOf = (x: unknown): string | undefined => {
-  const u = (x as { imageUrl?: unknown } | null)?.imageUrl;
-  return typeof u === "string" && /^https:\/\//.test(u) ? u : undefined;
-};
+export function Thumb({ name, category, imageUrl, className = "" }: {
+  name: string; category?: string; imageUrl?: string; className?: string;
+}) {
+  const { src, onError } = useCatalogImage(imageUrl);
+  return src
+    ? <img src={src} alt="" loading="lazy" decoding="async" onError={onError} className={`block object-cover ${className}`} />
+    : <DishArt name={name} category={category} className={className} />;
+}
 
-/** Обложка ресторана: пять рисунков в ряд на цветном фоне, без внешних картинок. Состав и цвет зависят от id. */
-export function Cover({ name, seed, className = "" }: { name: string; seed: string; className?: string }) {
-  const h = hashOf(seed);
-  const all: DishKind[] = ["burger", "fries", "drink", "pizza", "roll", "sandwich", "dessert", "salad", "coffee", "chicken"];
-  const step = [1, 3, 7, 9][(h >>> 5) % 4]!;
-  const kinds = [0, 1, 2, 3, 4].map((i) => all[((h % all.length) + i * step) % all.length]!);
-  const bg = ["#D62A16", "#12131A", "#17A673", "#E8473B", "#4F5DFF"][(h >>> 9) % 5]!;
-  return (
-    <svg viewBox="0 0 600 140" role="img" aria-label={`Ресторан ${name}`} className={`block ${className}`} preserveAspectRatio="xMidYMid slice">
-      <rect width="600" height="140" fill={bg} />
-      <circle cx="540" cy="10" r="80" fill="#FFD43B" opacity=".2" />
-      <circle cx="40" cy="150" r="70" fill="#fff" opacity=".1" />
-      {kinds.map((k, i) => (
-        <g key={i} transform={`translate(${12 + i * 116} ${i % 2 ? 22 : 8}) rotate(${[-7, 5, -3, 6, -5][i]} 50 50) scale(.86)`}>
-          <circle cx="60" cy="62" r="52" fill="#fff" opacity=".93" />
-          {SPRITES[k]}
-        </g>
-      ))}
-    </svg>
-  );
+export const imageOf = (value: { imageUrl?: string } | null | undefined): string | undefined =>
+  value?.imageUrl && /^https:\/\//.test(value.imageUrl) ? value.imageUrl : undefined;
+
+export function Cover({ imageUrl, eager, className = "" }: { imageUrl?: string; eager?: boolean; className?: string }) {
+  const { src, onError } = useCatalogImage(imageUrl);
+  return src
+    ? <img src={src} alt="" loading={eager ? "eager" : "lazy"} decoding="async" onError={onError} className={`block object-cover ${className}`} />
+    : (
+      <div className={`grid place-items-center bg-feature-surface text-success-strong ${className}`} aria-hidden="true">
+        <span className="grid size-16 place-items-center rounded-card border border-white bg-white/70"><Icon name="store" size={24} /></span>
+      </div>
+    );
 }

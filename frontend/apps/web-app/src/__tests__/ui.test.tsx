@@ -92,7 +92,7 @@ describe("корзина: названия добавок", () => {
     await u.click(within(dlg).getByLabelText(/Двойной сыр/));
     await u.click(within(dlg).getByRole("button", { name: /В корзину/ }));
     await screen.findByText(/в корзине/);
-    await u.click(screen.getByRole("button", { name: "Корзина" }));
+    await u.click(screen.getByRole("link", { name: "К оформлению" }));
     expect(await screen.findByText("Двойной сыр")).toBeInTheDocument();
     expect(screen.queryByText(/Добавок: 1/)).toBeNull();
   });

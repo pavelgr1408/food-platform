@@ -59,8 +59,8 @@ export function Order() {
   const dead = o.status === "cancelled" || o.status === "not_received";
 
   return (
-    <div className="lt-rise grid gap-5 lg:grid-cols-[1fr_380px]">
-      <div className="grid content-start gap-5">
+    <div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1fr)_320px] xl:gap-8">
+      <div className="grid min-w-0 content-start gap-5">
         <StatusHero o={o} dead={dead} />
 
         {dead ? <DeadNotice o={o} /> : <Stepper steps={steps} current={idx} />}
@@ -86,8 +86,8 @@ export function Order() {
           <h2 className="mb-3 text-[length:var(--lt-fs-price)]">Состав</h2>
           <ul className="grid gap-3">
             {o.items.map((i) => (
-              <li key={`${i.menuItemId}|${i.modifierIds.join(",")}`} className="flex items-center gap-3">
-                <Thumb name={i.name} category={names.cats.get(i.menuItemId)} seed={i.menuItemId} imageUrl={names.imgs.get(i.menuItemId)} className="size-14 shrink-0 rounded-input" />
+              <li key={`${i.menuItemId}|${i.modifierIds.join(",")}`} className="flex flex-wrap items-center gap-3">
+                <Thumb name={i.name} category={names.cats.get(i.menuItemId)} imageUrl={names.imgs.get(i.menuItemId)} className="size-14 shrink-0 rounded-input" />
                 <div className="min-w-0 flex-1">
                   <p className="leading-snug">{i.name} × {i.quantity}</p>
                   {i.modifierIds.length ? <p className="text-sm text-muted">{i.modifierIds.map((id) => names.mods.get(id)).filter(Boolean).join(", ") || `Добавок: ${i.modifierIds.length}`}</p> : null}
@@ -96,7 +96,7 @@ export function Order() {
               </li>
             ))}
           </ul>
-          <dl className="mt-3 grid gap-1 border-t border-dashed border-ink/30 pt-3 text-sm">
+          <dl className="mt-3 grid gap-1 border-t border-dashed border-line pt-3 text-sm">
             <div className="flex justify-between"><dt>Подытог</dt><dd>{formatMoney(o.subtotal.amount, o.subtotal.currency)}</dd></div>
             {(o.appliedPromotions ?? []).map((p) => <div key={p.promotionId ?? p.title} className="flex justify-between"><dt>Акция: {p.title}</dt><dd>−{formatMoney(p.discount?.amount ?? 0, p.discount?.currency)}</dd></div>)}
           </dl>
@@ -113,13 +113,13 @@ export function Order() {
 
 function Stepper({ steps, current }: { steps: string[]; current: number }) {
   return (
-    <ol aria-label="Этапы заказа" className="grid rounded-card bg-white p-4 shadow-[0_1px_0_var(--lt-border)]" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+    <ol aria-label="Этапы заказа" className="grid rounded-card bg-white p-4 border border-line" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
       {steps.map((s, i) => {
         const done = i < current, now = i === current;
         return (
           <li key={s} aria-current={now ? "step" : undefined} className="relative flex flex-col items-center gap-1.5 text-center">
             {i > 0 ? <span aria-hidden className={`absolute right-1/2 top-3.5 h-0.5 w-full -translate-y-1/2 ${i <= current ? "bg-ink" : "bg-ink/15"}`} /> : null}
-            <span aria-hidden className={`relative z-10 grid size-7 place-items-center rounded-full border-2 text-sm font-bold ${done ? "border-ink bg-ink text-white" : now ? "border-tomato bg-tomato text-white" : "border-ink/20 bg-white text-faint"}`}>{done ? "✓" : i + 1}</span>
+            <span aria-hidden className={`relative z-10 grid size-7 place-items-center rounded-full border-2 text-sm font-bold ${done ? "border-ink bg-ink text-white" : now ? "border-success-strong bg-success-soft text-success-strong" : "border-line bg-white text-faint"}`}>{done ? "✓" : i + 1}</span>
             <span className={`text-[11px] leading-tight sm:text-sm ${now ? "font-semibold" : done ? "" : "text-faint"}`}>{STATUS_LABEL[s as keyof typeof STATUS_LABEL]}</span>
           </li>
         );
@@ -129,11 +129,11 @@ function Stepper({ steps, current }: { steps: string[]; current: number }) {
 }
 
 const HERO: Partial<Record<OrderT["status"], { bg: string; text: string }>> = {
-  pending_payment: { bg: "bg-lemon", text: "Осталось оплатить — иначе заказ отменится через 15 минут." },
+  pending_payment: { bg: "bg-secondary", text: "Осталось оплатить — иначе заказ отменится через 15 минут." },
   accepted: { bg: "bg-white", text: "Ресторан получил заказ." },
   cooking: { bg: "bg-white", text: "Повара уже готовят." },
-  ready: { bg: "bg-mint", text: "Можно забирать." },
-  on_delivery: { bg: "bg-tomato text-white", text: "Курьер уже едет к вам." },
+  ready: { bg: "bg-success-soft", text: "Можно забирать." },
+  on_delivery: { bg: "bg-action text-white", text: "Курьер уже едет к вам." },
   delivered: { bg: "bg-ink text-white", text: "Приятного аппетита!" },
   handed_over: { bg: "bg-ink text-white", text: "Приятного аппетита!" },
   closed: { bg: "bg-ink text-white", text: "Заказ завершён." },
@@ -141,13 +141,13 @@ const HERO: Partial<Record<OrderT["status"], { bg: string; text: string }>> = {
 
 function StatusHero({ o, dead }: { o: OrderT; dead: boolean }) {
   const [copied, setCopied] = useState(false);
-  const h = dead ? { bg: "bg-coral/40", text: "" } : HERO[o.status] ?? { bg: "bg-white", text: "" };
+  const h = dead ? { bg: "bg-error-soft", text: "" } : HERO[o.status] ?? { bg: "bg-white", text: "" };
   const text = o.status === "ready" && (o.fulfillment.type === "delivery" || o.paymentConfirmationPending) ? "Заказ приготовлен." : h.text;
   const copy = async () => {
     try { await navigator.clipboard.writeText(o.number); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* буфер недоступен */ }
   };
   return (
-    <header className={`rounded-card p-5 shadow-[0_1px_0_var(--lt-border)] ${h.bg}`}>
+    <header className={`rounded-card p-5 border border-line ${h.bg}`}>
       <p className="text-sm font-semibold opacity-80">Заказ</p>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-[length:var(--lt-fs-h2)] font-semibold md:text-[length:var(--lt-fs-h1)]" aria-label={`Номер заказа ${o.number}`}>{o.number}</h1>
@@ -164,7 +164,7 @@ function StatusHero({ o, dead }: { o: OrderT; dead: boolean }) {
 
 function DeadNotice({ o }: { o: OrderT }) {
   return (
-    <Surface className="bg-coral/30">
+    <Surface className="bg-error-soft">
       <h2 className="text-[length:var(--lt-fs-price)]">{o.status === "cancelled" ? "Заказ отменён" : "Заказ не получен"}</h2>
       {reasonText(o.statusReason) ? <p className="mt-1">{reasonText(o.statusReason)}</p> : null}
       {o.refundStatus === "pending" ? <p className="mt-2 font-medium">Возврат денег выполняется.</p> : null}
@@ -255,7 +255,7 @@ function OnlinePayment({ o }: { o: OrderT }) {
       {methods.isError ? <Notice className="mt-3">{errorText(methods.error)}</Notice> : null}
       {err ? <Notice className="mt-3">{err.code === "PAYMENT_IN_PROGRESS" ? "Платёж уже обрабатывается. Подождите результата." : errorText(err)}</Notice> : null}
       <div className="mt-4">
-        <Button variant="accent" cta className="w-full sm:w-auto" disabled={!online?.enabled || start.isPending || o.paymentStatus === "unknown" || (o.paymentStatus === "pending" && !!paymentId)} onClick={() => { if (payBusy.current) return; payBusy.current = true; start.mutate(); }}>
+        <Button variant="primary" cta className="w-full sm:w-auto" disabled={!online?.enabled || start.isPending || o.paymentStatus === "unknown" || (o.paymentStatus === "pending" && !!paymentId)} onClick={() => { if (payBusy.current) return; payBusy.current = true; start.mutate(); }}>
           {start.isPending ? "Переходим к оплате…" : `Оплатить ${formatMoney(o.total.amount, o.total.currency)}`}
         </Button>
         {online && !online.enabled ? <p className="mt-2 text-sm text-muted">Сейчас оплата недоступна.</p> : null}
@@ -291,11 +291,11 @@ function PickupSlot({ o, tz }: { o: OrderT; tz?: string }) {
       <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_auto]" onSubmit={(e) => { e.preventDefault(); if (from) save.mutate(); }}>
         <div>
           <label htmlFor="slot-from" className="mb-1 block text-sm font-semibold">С какого времени (по вашим часам)</label>
-          <input id="slot-from" type="datetime-local" required value={from} onChange={(e) => setFrom(e.target.value)} className="min-h-[var(--lt-tap)] w-full rounded-input border-2 border-ink bg-white px-3" />
+          <input id="slot-from" type="datetime-local" required value={from} onChange={(e) => setFrom(e.target.value)} className="fp-control" />
         </div>
         <div>
           <label htmlFor="slot-len" className="mb-1 block text-sm font-semibold">Длительность</label>
-          <select id="slot-len" value={mins} onChange={(e) => setMins(+e.target.value)} className="min-h-[var(--lt-tap)] w-full rounded-input border-2 border-ink bg-white px-3">
+          <select id="slot-len" value={mins} onChange={(e) => setMins(+e.target.value)} className="fp-control">
             {[15, 30, 60, 120, 240].map((m) => <option key={m} value={m}>{m < 60 ? `${m} мин` : `${m / 60} ч`}</option>)}
           </select>
         </div>

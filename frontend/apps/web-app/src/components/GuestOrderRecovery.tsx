@@ -25,17 +25,17 @@ export function GuestOrderRecovery({ orderId, onRecovered }: { orderId?: string;
     },
   });
   return (
-    <details className="my-4 rounded-card border border-ink/20 p-4 text-left">
+    <details className="my-4 rounded-card border border-line p-4 text-left">
       <summary className="cursor-pointer font-semibold">Восстановить доступ к гостевому заказу</summary>
       <form className="mt-3 grid gap-3" onSubmit={(event) => { event.preventDefault(); recovery.mutate(); }}>
         <p className="text-sm text-muted">Код восстановления можно получить у сотрудника ресторана при личном обращении.</p>
         {!orderId ? <label className="grid gap-1">
           ID заказа
-          <input className="rounded-input border border-ink/30 px-3 py-2" value={id} onChange={(e) => setId(e.target.value)} required />
+          <input className="rounded-input border border-line px-3 py-2" value={id} onChange={(e) => setId(e.target.value)} required />
         </label> : null}
         <label className="grid gap-1">
           Код восстановления
-          <input className="rounded-input border border-ink/30 px-3 py-2" autoComplete="off" spellCheck={false}
+          <input className="rounded-input border border-line px-3 py-2" autoComplete="off" spellCheck={false}
             value={code} onChange={(e) => setCode(e.target.value)} required />
         </label>
         <Button type="submit" disabled={recovery.isPending || code.trim().length !== 43}>Открыть заказ</Button>
