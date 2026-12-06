@@ -75,7 +75,7 @@ export function Queue() {
   });
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <PageTitle sub={wp.current!.name}>Касса</PageTitle>
 
       <Surface>
@@ -87,7 +87,7 @@ export function Queue() {
         </form>
       </Surface>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <Tabs label="Статус заказов" panelId="queue-results" selected={tab} onChange={setTab} className="max-w-full"
           items={TABS.map((t, i) => {
             const n = counts[i]?.data?.total;
@@ -103,7 +103,7 @@ export function Queue() {
         </label>
       </div>
 
-      <section id="queue-results" role="tabpanel" aria-labelledby={`queue-results-${tab}`} aria-busy={list.isFetching}>
+      <section id="queue-results" role="tabpanel" aria-labelledby={`queue-results-${tab}`} aria-busy={list.isFetching} className="min-w-0">
         {list.isLoading ? (
           <div role="status" aria-label="Загружаем очередь" className="grid gap-2"><Skeleton className="h-12" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
         ) : list.isError ? (

@@ -113,8 +113,8 @@ function Editor({ promotion }: { promotion?: Promotion }) {
   const locked = readOnly || save.isPending;
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="grid content-start gap-5">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-5">
         <header>
           <p className="mb-1 text-sm"><Link to="/promotions" className="font-semibold underline">← Все акции</Link></p>
           <PageTitle sub={editing ? undefined : "Сначала сохраняется черновик: скидка заработает после активации."}>{editing ? promotion.title : "Новая акция"}</PageTitle>
@@ -140,7 +140,7 @@ function Editor({ promotion }: { promotion?: Promotion }) {
 
         <Surface>
           <h2 className="mb-3 text-[length:var(--lt-fs-price)]">Где действует</h2>
-          <fieldset className="grid gap-3" disabled={editing || locked}>
+          <fieldset className="grid min-w-0 gap-3" disabled={editing || locked}>
             <legend className="sr-only">Охват</legend>
             <div role="radiogroup" aria-label="Охват" className="grid gap-2 sm:grid-cols-2">
               <RadioOption name="promotion-scope" value="local" checked={form.scope === "local"} onChange={() => set("scope", "local")} label="Один ресторан" description="Локальная акция" />
@@ -171,7 +171,7 @@ function Editor({ promotion }: { promotion?: Promotion }) {
 
         <Surface>
           <h2 className="mb-3 text-[length:var(--lt-fs-price)]">Скидка</h2>
-          <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
             <div role="radiogroup" aria-label="Тип скидки" className="grid gap-2">
               <RadioOption name="promotion-discount" value="percent" checked={form.discountType === "percent"} onChange={() => { set("discountType", "percent"); set("discountValue", ""); }} label="Процент" description="От суммы заказа" disabled={locked} />
               <RadioOption name="promotion-discount" value="fixed" checked={form.discountType === "fixed"} onChange={() => { set("discountType", "fixed"); set("discountValue", ""); }} label="Сумма" description="Фиксированная, в рублях" disabled={locked} />
@@ -198,7 +198,7 @@ function Editor({ promotion }: { promotion?: Promotion }) {
               <span><span className="block font-semibold">Суммируется с другими акциями</span><span className="block text-sm text-muted">Две нестекуемые акции одного приоритета с пересечением активировать вместе нельзя</span></span>
             </label>
           </div>
-          <fieldset className="mt-4" disabled={locked || form.scope !== "local"}>
+          <fieldset className="mt-4 min-w-0" disabled={locked || form.scope !== "local"}>
             <legend className="mb-1 text-sm font-semibold">Позиции меню</legend>
             {form.scope !== "local" ? <p className="text-sm text-muted">Для национальной акции позиции не выбираются: у каждого ресторана свои идентификаторы блюд. Скидка действует на весь заказ.</p>
               : menu.isLoading ? <Skeleton className="h-16 rounded-tile" />

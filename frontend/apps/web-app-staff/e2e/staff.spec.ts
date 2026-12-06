@@ -108,7 +108,10 @@ test("владелец: акция — черновик → активация �
 test("касса и редактор акций помещаются при ширине от 360 до 1920 px", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Размер окна меняется в рамках теста.");
   const widths = [360, 390, 430, 768, 1024, 1280, 1440, 1920];
-  const expectViewportFit = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const expectViewportFit = (screen: string, width: number) => expect.poll(
+    () => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)),
+    { message: `${screen}, ширина ${width} px: горизонтальное переполнение в пикселях` },
+  ).toBe(0);
   await login(page, "+79990000011");
   await expect(page.getByRole("heading", { name: "Касса" })).toBeVisible();
 
@@ -121,7 +124,7 @@ test("касса и редактор акций помещаются при ши
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    await expectViewportFit();
+    await expectViewportFit("Касса", width);
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`queue-${width}.png`) });
   }
 
@@ -130,7 +133,7 @@ test("касса и редактор акций помещаются при ши
   await expect(page.getByRole("heading", { name: "Новая акция" })).toBeVisible();
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    await expectViewportFit();
+    await expectViewportFit("Редактор акций", width);
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`promotion-editor-${width}.png`) });
   }
 });

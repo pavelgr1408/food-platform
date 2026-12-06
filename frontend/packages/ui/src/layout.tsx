@@ -32,7 +32,7 @@ export function DataTable({ label, headings, children, className }: {
   label: string; headings: ReactNode[]; children: ReactNode; className?: string;
 }) {
   return (
-    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto rounded-card border border-line bg-white">
+    <div role="region" aria-label={label} tabIndex={0} className="min-w-0 max-w-full overflow-x-auto rounded-card border border-line bg-white">
       <table className={cx("w-full border-collapse text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3", className)}>
         <thead className="border-b border-line bg-secondary text-muted">
           <tr>{headings.map((heading, i) => <th key={i} scope="col" className="font-semibold">{heading}</th>)}</tr>
