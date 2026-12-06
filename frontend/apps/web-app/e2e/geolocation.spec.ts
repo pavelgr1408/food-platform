@@ -38,6 +38,23 @@ test("карта доступна при первом входе, геолока
   await expect(page.getByRole("link", { name: /Лоток на Тверской/ }).getByText("0 м", { exact: true })).toBeVisible();
 });
 
+test("поздняя геолокация не сбрасывает выбранный город", async ({ page }) => {
+  await page.addInitScript(({ latitude, longitude }) => {
+    navigator.geolocation.getCurrentPosition = (success) => {
+      document.addEventListener("test-position-ready", () => {
+        success({ coords: { latitude, longitude }, timestamp: Date.now() } as GeolocationPosition);
+      }, { once: true });
+    };
+  }, point);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Где я" }).click();
+  await expect(page.getByRole("button", { name: "Определяем…" })).toBeDisabled();
+  await page.getByRole("button", { name: "Москва", exact: true }).click();
+  await page.evaluate(() => document.dispatchEvent(new Event("test-position-ready")));
+  await expect(page.getByText(/Поиск ведётся от центра города/)).toBeVisible();
+  await expect(page.getByLabel("Широта")).toHaveValue("");
+});
+
 for (const [code, message] of [
   [1, "Доступ к геолокации заблокирован"],
   [2, "Устройство не смогло определить местоположение"],

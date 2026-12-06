@@ -22,9 +22,9 @@ function mapColor(token: "--color-accent" | "--color-surface") {
   return getComputedStyle(document.documentElement).getPropertyValue(token).trim();
 }
 
-export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
+export function MapPicker({ value, onChange, radiusMeters, markers, label, recenterVersion }: {
   value: LatLon | null; onChange?: (p: LatLon) => void; radiusMeters?: number;
-  markers?: { id: string; name: string; at: LatLon }[]; label: string;
+  markers?: { id: string; name: string; at: LatLon }[]; label: string; recenterVersion?: number;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>(undefined);
@@ -76,7 +76,7 @@ export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
     pin.on("dragend", () => emitPoint(pin.getLatLng()));
     instance.panTo(point, { animate: false });
     return () => { pin.remove(); };
-  }, [lat, lon, canEdit]);
+  }, [lat, lon, canEdit, recenterVersion]);
 
   useEffect(() => {
     const instance = map.current;

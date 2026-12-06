@@ -37,6 +37,7 @@ export function Home() {
   const [lonDraft, setLonDraft] = useState(lon ?? "");
   const [geoErr, setGeoErr] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [locationVersion, setLocationVersion] = useState(0);
   const [showMap, setShowMap] = useState(true);
   const addrRef = useRef<HTMLInputElement>(null);
   const latRef = useRef<HTMLInputElement>(null);
@@ -103,6 +104,7 @@ export function Home() {
       (p) => {
         if (locationRequest.current !== request) return;
         setShowMap(true);
+        setLocationVersion((version) => version + 1);
         setCenter({ lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6) });
       },
       ({ code }) => {
@@ -173,7 +175,7 @@ export function Home() {
         {showMap ? (
           <Surface className="mb-5 grid gap-3">
             <MapPicker label="Карта поиска. Нажмите, чтобы поставить точку" value={searchCenter} radiusMeters={searchCenter ? radius : undefined}
-              markers={markers} onChange={setCenter} />
+              markers={markers} onChange={setCenter} recenterVersion={locationVersion} />
             <div className="grid grid-cols-2 gap-3">
               <Field ref={latRef} label="Широта" inputMode="decimal" value={latDraft} onChange={(e) => setLatDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(latDraft, -90, 90, lonDraft)} />
               <Field label="Долгота" inputMode="decimal" value={lonDraft} onChange={(e) => setLonDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(lonDraft, -180, 180, latDraft)} />
