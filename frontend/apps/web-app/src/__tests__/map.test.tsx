@@ -24,7 +24,16 @@ it("загружает тайлы Яндекс Карт и передаёт ко
   expect(screen.getByRole("link", { name: "Яндекс Карты" })).toHaveAttribute("href", "https://yandex.ru/maps/");
   expect(screen.getByRole("link", { name: "Открыть в Картах" })).toHaveAttribute("href", expect.stringContaining("ll=37.6173%2C55.7558"));
 
-  fireEvent.load(tile);
+  const tiles = () => screen.getByRole("application").querySelectorAll<HTMLImageElement>("img.leaflet-tile");
+  fireEvent.error(tile);
+  for (const other of tiles()) {
+    if (other !== tile) fireEvent.load(other);
+  }
+  expect(screen.getByRole("status")).toHaveTextContent("Подложка карты недоступна");
+  fireEvent.click(screen.getByRole("button", { name: "Загрузить снова" }));
+  expect(screen.getByRole("status")).toHaveTextContent("Загружаем карту");
+  expect(tiles().length).toBeGreaterThan(0);
+  for (const image of tiles()) fireEvent.load(image);
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
   const map = screen.getByRole("application").querySelector(".leaflet-container")!;
   expect(map.querySelector(".leaflet-marker-icon")).toBeInTheDocument();

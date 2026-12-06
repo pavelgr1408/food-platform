@@ -22,13 +22,14 @@ function mapColor(token: "--color-accent" | "--color-surface") {
   return getComputedStyle(document.documentElement).getPropertyValue(token).trim();
 }
 
-export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
+export function MapPicker({ value, onChange, radiusMeters, markers, label, recenterVersion }: {
   value: LatLon | null; onChange?: (p: LatLon) => void; radiusMeters?: number;
-  markers?: { id: string; name: string; at: LatLon }[]; label: string;
+  markers?: { id: string; name: string; at: LatLon }[]; label: string; recenterVersion?: number;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>(undefined);
   const tileLayer = useRef<L.TileLayer>(undefined);
+  const fittedRestaurants = useRef(false);
   const [tileStatus, setTileStatus] = useState<"loading" | "ready" | "failed">("loading");
   const lat = value?.lat;
   const lon = value?.lon;
@@ -45,13 +46,16 @@ export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
 
   useEffect(() => {
     if (!tilesApiKey || !container.current) return;
+    fittedRestaurants.current = false;
     const instance = L.map(container.current, initialView());
     const tiles = L.tileLayer(
       `https://tiles.api-maps.yandex.ru/v1/tiles/?x={x}&y={y}&z={z}&l=map&lang=ru_RU&projection=web_mercator&apikey=${encodeURIComponent(tilesApiKey)}`,
       { maxZoom: 20, updateWhenIdle: true, keepBuffer: 1, referrerPolicy: "strict-origin-when-cross-origin" },
     );
-    tiles.on("tileload", () => setTileStatus("ready"));
-    tiles.on("tileerror", () => setTileStatus((status) => status === "ready" ? status : "failed"));
+    let tileFailed = false;
+    tiles.on("loading", () => { tileFailed = false; });
+    tiles.on("tileerror", () => { tileFailed = true; });
+    tiles.on("load", () => setTileStatus(tileFailed ? "failed" : "ready"));
     tiles.addTo(instance);
     instance.on("click", (event: L.LeafletMouseEvent) => emitPoint(event.latlng));
     map.current = instance;
@@ -67,11 +71,12 @@ export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
     const instance = map.current;
     const point = coordinates(lat, lon);
     if (!instance || !point) return;
+    fittedRestaurants.current = false;
     const pin = L.marker(point, { icon: pinIcon, draggable: canEdit, title: "Точка" }).addTo(instance);
     pin.on("dragend", () => emitPoint(pin.getLatLng()));
     instance.panTo(point, { animate: false });
     return () => { pin.remove(); };
-  }, [lat, lon, canEdit]);
+  }, [lat, lon, canEdit, recenterVersion]);
 
   useEffect(() => {
     const instance = map.current;
@@ -85,17 +90,23 @@ export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
     const instance = map.current;
     if (!instance || !markers?.length) return;
     const restaurants = L.layerGroup().addTo(instance);
+    const bounds = L.latLngBounds([]);
     const color = mapColor("--color-accent");
     const fillColor = mapColor("--color-surface");
     for (const { at, name } of markers) {
       const point = coordinates(at.lat, at.lon);
       if (!point) continue;
+      bounds.extend(point);
       const hint = document.createElement("span");
       hint.textContent = name;
       L.circleMarker(point, { radius: 8, color, fillColor, fillOpacity: 1, weight: 2 }).bindTooltip(hint).addTo(restaurants);
     }
+    if (!coordinates(lat, lon) && !fittedRestaurants.current && bounds.isValid()) {
+      instance.fitBounds(bounds, { padding: [24, 24], maxZoom: 12, animate: false });
+      fittedRestaurants.current = true;
+    }
     return () => { restaurants.remove(); };
-  }, [markers]);
+  }, [lat, lon, markers]);
 
   const mapLink = coordinates(lat, lon) ? `https://yandex.ru/maps/?ll=${lon}%2C${lat}&z=14` : "https://yandex.ru/maps/";
   return (

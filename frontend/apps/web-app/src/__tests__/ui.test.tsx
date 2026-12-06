@@ -139,7 +139,6 @@ describe("главная: координаты", () => {
     const u = userEvent.setup();
     renderApp("/");
     await screen.findByRole("link", { name: /Лоток на Тверской/ });
-    await u.click(screen.getByRole("button", { name: "На карте" }));
     await u.type(await screen.findByLabelText("Широта"), "95");
     expect(await screen.findByText("От -90 до 90")).toBeInTheDocument();
     expect(screen.getAllByText("Укажите и это значение").length).toBeGreaterThan(0);

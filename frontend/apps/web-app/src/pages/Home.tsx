@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { isApiError, type RestaurantPage, type RestaurantSearchParams, type RestaurantSummary } from "@fp/api";
@@ -14,6 +14,11 @@ const CATALOG_GRID = "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
 const CITIES = ["Москва", "Санкт-Петербург", "Казань", "Екатеринбург"];
 const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".0", "")} км` : `${m} м`);
 const inRange = (v: string, lo: number, hi: number) => v.trim() !== "" && Number.isFinite(+v.replace(",", ".")) && +v.replace(",", ".") >= lo && +v.replace(",", ".") <= hi;
+const geoErrors: Record<number, string> = {
+  1: "Доступ к геолокации заблокирован. Разрешите его для сайта в браузере и проверьте настройки геолокации устройства.",
+  2: "Устройство не смогло определить местоположение. Проверьте службы геолокации и подключение к сети.",
+  3: "Определение местоположения заняло слишком много времени. Попробуйте ещё раз.",
+};
 
 /** UC-CAT-01…07: центр поиска (геолокация/пин/город), фильтры, радиус, список и пустая выдача по hint. */
 export function Home() {
@@ -32,17 +37,30 @@ export function Home() {
   const [lonDraft, setLonDraft] = useState(lon ?? "");
   const [geoErr, setGeoErr] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
-  const [showMap, setShowMap] = useState(!!center);
+  const [locationVersion, setLocationVersion] = useState(0);
+  const [showMap, setShowMap] = useState(true);
   const addrRef = useRef<HTMLInputElement>(null);
+  const latRef = useRef<HTMLInputElement>(null);
+  const locationRequest = useRef<symbol | null>(null);
+  const latestSearch = useRef(sp);
+  useLayoutEffect(() => { latestSearch.current = sp; }, [sp]);
+  useLayoutEffect(() => () => { locationRequest.current = null; }, []);
+
+  const cancelLocation = () => {
+    locationRequest.current = null;
+    setLocating(false);
+    setGeoErr(null);
+  };
 
   const patch = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(sp);
+    const next = new URLSearchParams(latestSearch.current);
     for (const [k, v] of Object.entries(changes)) {
       if (v === null || v === "") next.delete(k); else next.set(k, v);
     }
     setSp(next, { replace: true });
   };
   const setCenter = (p: LatLon) => {
+    cancelLocation();
     setAddrDraft("");
     setLatDraft(String(p.lat)); setLonDraft(String(p.lon));
     patch({ lat: String(p.lat), lon: String(p.lon), address: null });
@@ -77,16 +95,29 @@ export function Home() {
 
   const locate = () => {
     setGeoErr(null);
-    if (!navigator.geolocation) return setGeoErr("Браузер не поддерживает геолокацию. Выберите город или поставьте точку на карте.");
+    if (!window.isSecureContext) return setGeoErr("Для геолокации откройте сайт по HTTPS или через localhost.");
+    if (!navigator.geolocation) return setGeoErr("Браузер не поддерживает геолокацию.");
+    const request = Symbol();
+    locationRequest.current = request;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      (p) => { setLocating(false); setShowMap(true); setCenter({ lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6) }); },
-      () => { setLocating(false); setGeoErr("Не удалось определить местоположение. Выберите город или поставьте точку на карте."); },
+      (p) => {
+        if (locationRequest.current !== request) return;
+        setShowMap(true);
+        setLocationVersion((version) => version + 1);
+        setCenter({ lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6) });
+      },
+      ({ code }) => {
+        if (locationRequest.current !== request) return;
+        locationRequest.current = null;
+        setLocating(false);
+        setGeoErr(geoErrors[code] ?? "Не удалось определить местоположение.");
+      },
       { timeout: 8000 },
     );
   };
-  const searchAddress = (v: string) => { setAddrDraft(v); patch({ address: v.trim() || null, lat: null, lon: null }); setLatDraft(""); setLonDraft(""); };
-  const reset = () => { setAddrDraft(""); setLatDraft(""); setLonDraft(""); setSp(new URLSearchParams(), { replace: true }); };
+  const searchAddress = (v: string) => { cancelLocation(); setAddrDraft(v); patch({ address: v.trim() || null, lat: null, lon: null }); setLatDraft(""); setLonDraft(""); };
+  const reset = () => { cancelLocation(); setAddrDraft(""); setLatDraft(""); setLonDraft(""); setSp(new URLSearchParams(), { replace: true }); };
   const filtered = !!(center || address || deliveryOnly || openNow);
 
   return (
@@ -107,7 +138,15 @@ export function Home() {
           <div className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 py-1" role="group" aria-label="Быстрый выбор города">
             {CITIES.map((c) => <Chip key={c} className="!min-h-11" pressed={address === c} onClick={() => searchAddress(c)}>{c}</Chip>)}
           </div>
-          {geoErr ? <Notice tone="info" className="mt-3">{geoErr}</Notice> : null}
+          {geoErr ? (
+            <Notice tone="info" className="mt-3">
+              {geoErr} Выберите город или укажите точку вручную.{" "}
+              <button type="button" className="min-h-11 font-semibold underline" onClick={() => {
+                setShowMap(true);
+                requestAnimationFrame(() => latRef.current?.focus());
+              }}>Ввести координаты</button>
+            </Notice>
+          ) : null}
         </div>
         <div className="relative h-28 bg-feature-surface sm:h-36 md:h-auto md:min-h-56">
           <img src="/marketplace-table.webp" alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover" />
@@ -136,9 +175,9 @@ export function Home() {
         {showMap ? (
           <Surface className="mb-5 grid gap-3">
             <MapPicker label="Карта поиска. Нажмите, чтобы поставить точку" value={searchCenter} radiusMeters={searchCenter ? radius : undefined}
-              markers={markers} onChange={setCenter} />
+              markers={markers} onChange={setCenter} recenterVersion={locationVersion} />
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Широта" inputMode="decimal" value={latDraft} onChange={(e) => setLatDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(latDraft, -90, 90, lonDraft)} />
+              <Field ref={latRef} label="Широта" inputMode="decimal" value={latDraft} onChange={(e) => setLatDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(latDraft, -90, 90, lonDraft)} />
               <Field label="Долгота" inputMode="decimal" value={lonDraft} onChange={(e) => setLonDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(lonDraft, -180, 180, latDraft)} />
             </div>
             <div>
