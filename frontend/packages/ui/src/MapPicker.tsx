@@ -7,6 +7,10 @@ import shadowUrl from "leaflet/dist/images/marker-shadow.png";
 // бандлеры ломают автоопределение путей иконок Leaflet
 L.Icon.Default.mergeOptions({ iconUrl, iconRetinaUrl, shadowUrl });
 
+function mapColor(token: "--color-accent" | "--color-surface") {
+  return getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+}
+
 export interface LatLon { lat: number; lon: number }
 
 /**
@@ -49,7 +53,7 @@ export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
         });
       } else pin.current.setLatLng(ll);
       if (radiusMeters) {
-        if (!circle.current) circle.current = L.circle(ll, { radius: radiusMeters, color: "#D62A16", weight: 2, fillOpacity: 0.08 }).addTo(m);
+        if (!circle.current) circle.current = L.circle(ll, { radius: radiusMeters, color: mapColor("--color-accent"), weight: 2, fillOpacity: 0.08 }).addTo(m);
         else { circle.current.setLatLng(ll); circle.current.setRadius(radiusMeters); }
       } else if (circle.current) { circle.current.remove(); circle.current = null; }
       m.setView(ll, m.getZoom());
@@ -58,8 +62,8 @@ export function MapPicker({ value, onChange, radiusMeters, markers, label }: {
 
   useEffect(() => {
     layer.current?.clearLayers();
-    for (const mk of markers ?? []) L.circleMarker([mk.at.lat, mk.at.lon], { radius: 8, color: "#12131A", fillColor: "#FFD43B", fillOpacity: 1, weight: 2 }).bindTooltip(mk.name).addTo(layer.current!);
+    for (const mk of markers ?? []) L.circleMarker([mk.at.lat, mk.at.lon], { radius: 8, color: mapColor("--color-accent"), fillColor: mapColor("--color-surface"), fillOpacity: 1, weight: 2 }).bindTooltip(mk.name).addTo(layer.current!);
   }, [markers]);
 
-  return <div ref={el} role="application" aria-label={label} className="h-64 w-full overflow-hidden rounded-tile border-2 border-ink" />;
+  return <div ref={el} role="application" aria-label={label} className="h-64 w-full overflow-hidden rounded-tile border border-control" />;
 }

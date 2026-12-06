@@ -1,33 +1,91 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
-@import "@fp/design-tokens/tokens.css";
-/* Классы Tailwind из общего пакета UI (рабочая область вне корня приложения не сканируется сама) */
+@import "@fp/design-tokens/theme.css";
 @source "../../../packages/ui/src";
 
-@theme {
-  --color-tomato: var(--lt-tomato);
-  --color-lemon: var(--lt-lemon);
-  --color-ink: var(--lt-ink);
-  --color-paper: var(--lt-paper);
-  --color-mint: var(--lt-mint);
-  --color-coral: var(--lt-coral);
-  --color-muted: var(--lt-text-muted);
-  --color-faint: var(--lt-text-disabled);
-  --font-display: var(--lt-font-display);
-  --font-sans: var(--lt-font-body);
-  --radius-card: var(--lt-r-card);
-  --radius-tile: var(--lt-r-tile);
-  --radius-input: var(--lt-r-input);
-  --breakpoint-sm: 480px;
-  --breakpoint-md: 768px;
-  --breakpoint-lg: 1024px;
-  --breakpoint-xl: 1280px;
+@layer components {
+  .restaurant-menu {
+    grid-template-areas: "heading" "categories" "products";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .restaurant-menu-heading { grid-area: heading; }
+  .restaurant-products { grid-area: products; }
+  .restaurant-cart {
+    grid-area: cart;
+    position: fixed;
+    inset-inline: var(--space-4);
+    bottom: calc(var(--lt-mobile-nav) + var(--space-3));
+    z-index: 40;
+    max-width: 448px;
+    margin-inline: auto;
+  }
+  .restaurant-category { scroll-margin-top: 60px; }
+
+  .restaurant-categories {
+    grid-area: categories;
+    position: sticky;
+    top: var(--lt-header-height);
+    z-index: 20;
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+    margin: 0 calc(-1 * var(--lt-gutter)) var(--space-4);
+    padding: var(--space-2) var(--lt-gutter);
+    background-color: var(--color-background);
+  }
+
+  .product-grid { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
+
+  @media (min-width: 768px) {
+    .product-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+    .restaurant-cart { bottom: var(--space-6); }
+  }
+
+  @media (min-width: 1024px) {
+    .restaurant-menu[data-categories] {
+      grid-template-areas: "categories heading" "categories products";
+      grid-template-columns: 184px minmax(0, 1fr);
+    }
+
+    .restaurant-category { scroll-margin-top: 0; }
+
+    .restaurant-categories {
+      align-self: start;
+      top: calc(var(--lt-header-height) + var(--space-6));
+      flex-direction: column;
+      gap: var(--space-1);
+      margin: 0;
+      max-height: calc(100dvh - var(--lt-header-height) - var(--space-12));
+      padding: var(--space-3);
+      overflow-y: auto;
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--color-border);
+      background-color: var(--color-surface);
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .restaurant-menu {
+      grid-template-areas: "heading cart" "products cart";
+      grid-template-columns: minmax(0, 1fr) 260px;
+    }
+
+    .restaurant-menu[data-categories] {
+      grid-template-areas: "categories heading cart" "categories products cart";
+      grid-template-columns: 184px minmax(0, 1fr) 260px;
+    }
+
+    .restaurant-cart {
+      position: sticky;
+      top: calc(var(--lt-header-height) + var(--space-6));
+      inset-inline: auto;
+      bottom: auto;
+      z-index: auto;
+      align-self: start;
+      max-width: none;
+      max-height: calc(100dvh - var(--lt-header-height) - var(--space-12));
+      margin-inline: 0;
+      overflow-y: auto;
+    }
+  }
 }
-
-html { background: var(--lt-bg); color: var(--lt-text); }
-body { font-family: var(--lt-font-body); font-size: var(--lt-fs-body); min-height: 100dvh; -webkit-font-smoothing: antialiased; }
-h1, h2, h3 { font-family: var(--lt-font-display); font-weight: 600; letter-spacing: -0.01em; }
-
-@keyframes lt-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-.lt-rise { animation: lt-rise var(--lt-dur) var(--lt-ease) backwards; }
-@media (prefers-reduced-motion: reduce) { .lt-rise { animation: none; } }

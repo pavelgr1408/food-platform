@@ -3,13 +3,14 @@ import { Link, useSearchParams } from "react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { isApiError, type RestaurantPage, type RestaurantSearchParams, type RestaurantSummary } from "@fp/api";
 import { useApi } from "../app/api-context";
-import { Badge, Button, Empty, Field, Notice, Skeleton, Surface } from "../components/ui";
+import { Badge, Button, Chip, ContentGrid, Empty, Field, Icon, Notice, Skeleton, Surface } from "../components/ui";
 import { Cover, imageOf } from "../components/art";
 import { MapPicker, type LatLon } from "../components/LazyMap";
 import { errorText } from "../lib/errors";
 import { fullAddress } from "../lib/format";
 
 const PAGE = 20;
+const CATALOG_GRID = "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
 const CITIES = ["Москва", "Санкт-Петербург", "Казань", "Екатеринбург"];
 const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".0", "")} км` : `${m} м`);
 const inRange = (v: string, lo: number, hi: number) => v.trim() !== "" && Number.isFinite(+v.replace(",", ".")) && +v.replace(",", ".") >= lo && +v.replace(",", ".") <= hi;
@@ -86,125 +87,122 @@ export function Home() {
   const filtered = !!(center || address || deliveryOnly || openNow);
 
   return (
-    <div className="lt-rise">
-      <section className="relative mb-5 overflow-hidden rounded-card bg-tomato p-5 text-white md:p-8">
-        <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-48 rounded-full bg-lemon/30" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-16 right-24 size-40 rounded-full bg-white/10" />
-        <h1 className="relative max-w-xl text-[length:var(--lt-fs-h2)] leading-tight md:text-[length:var(--lt-fs-hero)]">Закажи еду быстро</h1>
-        <p className="relative mt-2 max-w-md text-white/90">Рестораны рядом: заберите заказ сами или попросите курьера.</p>
-        <form className="relative mt-4 flex max-w-xl flex-col gap-2 sm:flex-row" role="search" onSubmit={(e) => { e.preventDefault(); searchAddress(addrDraft); }}>
-          <Field ref={addrRef} label="Город или адрес" value={addrDraft} onChange={(e) => setAddrDraft(e.target.value)} placeholder="Москва" className="flex-1 [&_label]:text-white [&_input]:border-white [&_input]:text-ink" />
-          <div className="flex gap-2 sm:self-end">
-            <Button type="submit" variant="accent" className="flex-1 sm:flex-none">Найти</Button>
-            <Button variant="outline" className="flex-1 !border-white !text-white hover:!bg-white/10 sm:flex-none" onClick={locate} disabled={locating}>{locating ? "Определяем…" : "Где я"}</Button>
+    <div>
+      <section className="mb-8 grid overflow-hidden rounded-3xl bg-feature-surface md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]" aria-labelledby="marketplace-title">
+        <div className="min-w-0 px-4 py-6 sm:px-6 lg:p-8 xl:p-10">
+          <h1 id="marketplace-title" className="text-[length:var(--lt-fs-h1)] font-bold leading-tight md:text-[length:var(--lt-fs-hero)]">Рестораны рядом</h1>
+          <p className="mt-2 text-muted">Закажите с доставкой или заберите сами.</p>
+          <form className="mt-5 grid gap-2 xl:grid-cols-[minmax(0,1fr)_auto]" role="search" onSubmit={(e) => { e.preventDefault(); searchAddress(addrDraft); }}>
+            <Field icon="search" ref={addrRef} label="Город или адрес" value={addrDraft} onChange={(e) => setAddrDraft(e.target.value)} placeholder="Например, Москва" />
+            <div className="flex gap-2 xl:self-end">
+              <Button type="submit" className="flex-1 xl:flex-none">Найти</Button>
+              <Button variant="outline" className="flex-1 xl:flex-none" onClick={locate} loading={locating}>
+                <Icon name="locate" size={16} />{locating ? "Определяем…" : "Где я"}
+              </Button>
+            </div>
+          </form>
+          <div className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 py-1" role="group" aria-label="Быстрый выбор города">
+            {CITIES.map((c) => <Chip key={c} className="!min-h-11" pressed={address === c} onClick={() => searchAddress(c)}>{c}</Chip>)}
           </div>
-        </form>
-        <div className="relative mt-3 flex flex-wrap gap-2" role="group" aria-label="Быстрый выбор города">
-          {CITIES.map((c) => (
-            <button key={c} type="button" onClick={() => searchAddress(c)} aria-pressed={address === c}
-              className={`min-h-11 rounded-full border-2 border-white/70 px-4 text-sm font-semibold ${address === c ? "bg-white text-tomato" : "text-white hover:bg-white/10"}`}>{c}</button>
-          ))}
+          {geoErr ? <Notice tone="info" className="mt-3">{geoErr}</Notice> : null}
         </div>
-        {geoErr ? <Notice tone="info" className="relative mt-3 max-w-xl">{geoErr}</Notice> : null}
+        <div className="relative h-28 bg-feature-surface sm:h-36 md:h-auto md:min-h-56">
+          <img src="/marketplace-table.webp" alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover" />
+        </div>
       </section>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Фильтры">
-        <Chip on={deliveryOnly} onClick={() => patch({ deliveryOnly: deliveryOnly ? null : "1" })}>С доставкой</Chip>
-        <Chip on={openNow} onClick={() => patch({ openNow: openNow ? null : "1" })}>Открыто сейчас</Chip>
-        <Chip on={showMap} onClick={() => setShowMap((v) => !v)}>На карте</Chip>
-        {filtered ? <button type="button" onClick={reset} className="min-h-11 px-3 text-sm font-semibold underline">Сбросить</button> : null}
-        {total !== undefined && q.isSuccess ? <span className="ml-auto text-sm text-muted" aria-live="polite">Найдено: {total}</span> : null}
-      </div>
-
-      {approximate ? (
-        <Notice tone="info" className="mb-4">
-          Поиск ведётся от центра города. Расстояния и доступность доставки предварительные. Для точного поиска разрешите геолокацию или{" "}
-          <button type="button" className="inline-flex min-h-11 items-center font-semibold underline" onClick={() => setShowMap(true)}>укажите точку на карте</button>.
-        </Notice>
-      ) : null}
-
-      {showMap ? (
-        <Surface className="mb-5 grid gap-3">
-          <MapPicker label="Карта поиска. Нажмите, чтобы поставить точку" value={center} radiusMeters={center ? radius : undefined}
-            markers={items.map((r) => ({ id: r.id, name: r.name, at: r.location }))} onChange={setCenter} />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Широта" inputMode="decimal" value={latDraft} onChange={(e) => setLatDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(latDraft, -90, 90, lonDraft)} />
-            <Field label="Долгота" inputMode="decimal" value={lonDraft} onChange={(e) => setLonDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(lonDraft, -180, 180, latDraft)} />
-          </div>
-          <div>
-            <label htmlFor="radius" className="mb-1 block text-sm font-semibold">Радиус поиска: {km(radiusDraft)}</label>
-            <input id="radius" type="range" min={100} max={50000} step={100} value={radiusDraft} disabled={!center} className="h-12 w-full accent-[var(--lt-tomato)] disabled:opacity-40"
-              onChange={(e) => setRadiusDraft(+e.target.value)} onPointerUp={() => patch({ radius: String(radiusDraft) })} onKeyUp={() => patch({ radius: String(radiusDraft) })} />
-            {!center ? <p className="text-sm text-muted">Поставьте точку на карте — тогда можно задать радиус.</p> : null}
-          </div>
-        </Surface>
-      ) : null}
-
-      {q.isLoading ? (
-        <ul className="grid gap-4 md:grid-cols-2" aria-label="Загружаем рестораны" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => <li key={i}><Skeleton className="h-64 rounded-card" /></li>)}
-        </ul>
-      ) : null}
-      {q.isError ? (
-        <Notice>{errorText(q.error)} <button className="font-semibold underline" onClick={() => q.refetch()}>Повторить</button></Notice>
-      ) : null}
-      {q.isError && isApiError(q.error) && q.error.code === "COORDINATES_INCOMPLETE" ? <p className="mt-2 text-sm text-muted">Заполните и широту, и долготу.</p> : null}
-
-      {q.isSuccess && items.length === 0 ? (
-        <Empty title="Ничего не нашли">
-          {hint === "pickup" ? <p>{approximate ? "Для центра города не найдено ресторанов с доставкой. Уточните точку или посмотрите варианты самовывоза." : "Доставка сюда не доходит, но рядом есть рестораны для самовывоза."}</p> : null}
-          {hint === "expand_radius" ? <p>Увеличьте радиус поиска.</p> : null}
-          {hint === "change_address" || !hint ? <p>Уточните адрес или поставьте точку на карте.</p> : null}
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {hint === "pickup" ? <Button variant="accent" onClick={() => patch({ deliveryOnly: null })}>Снять фильтр доставки</Button> : null}
-            {hint === "expand_radius" ? <Button variant="accent" onClick={() => { const r = Math.min(50000, radius * 2); setRadiusDraft(r); patch({ radius: String(r) }); }}>Увеличить радиус</Button> : null}
-            {hint === "change_address" ? <Button variant="outline" onClick={() => { addrRef.current?.focus(); addrRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }}>Изменить адрес</Button> : null}
-          </div>
-        </Empty>
-      ) : null}
-
-      <ul className="grid gap-4 md:grid-cols-2" aria-label="Рестораны">
-        {items.map((r) => <RestaurantCard key={r.id} r={r} approximate={approximate} />)}
-      </ul>
-      {q.hasNextPage ? (
-        <div className="mt-6 text-center">
-          <Button variant="outline" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>{q.isFetchingNextPage ? "Загружаем…" : "Показать ещё"}</Button>
+      <section aria-labelledby="catalog-title">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="catalog-title" className="text-[length:var(--lt-fs-h2)]">Все рестораны</h2>
+          {total !== undefined && q.isSuccess ? <span className="text-sm text-muted" aria-live="polite">Найдено: {total}</span> : null}
         </div>
-      ) : null}
+        <div className="-mx-1 mb-4 flex items-center gap-2 overflow-x-auto px-1 py-1" role="group" aria-label="Фильтры">
+          <Chip className="!min-h-11" pressed={deliveryOnly} onClick={() => patch({ deliveryOnly: deliveryOnly ? null : "1" })}>С доставкой</Chip>
+          <Chip className="!min-h-11" pressed={openNow} onClick={() => patch({ openNow: openNow ? null : "1" })}>Открыто сейчас</Chip>
+          <Chip className="!min-h-11" pressed={showMap} onClick={() => setShowMap((v) => !v)}><Icon name="map" size={16} />На карте</Chip>
+          {filtered ? <Button variant="ghost" onClick={reset}>Сбросить</Button> : null}
+        </div>
+
+        {approximate ? (
+          <Notice tone="info" className="mb-4">
+            Поиск ведётся от центра города. Расстояния и доступность доставки предварительные. Для точного поиска разрешите геолокацию или{" "}
+            <button type="button" className="inline-flex min-h-11 items-center font-semibold underline" onClick={() => setShowMap(true)}>укажите точку на карте</button>.
+          </Notice>
+        ) : null}
+
+        {showMap ? (
+          <Surface className="mb-5 grid gap-3">
+            <MapPicker label="Карта поиска. Нажмите, чтобы поставить точку" value={center} radiusMeters={center ? radius : undefined}
+              markers={items.map((r) => ({ id: r.id, name: r.name, at: r.location }))} onChange={setCenter} />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Широта" inputMode="decimal" value={latDraft} onChange={(e) => setLatDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(latDraft, -90, 90, lonDraft)} />
+              <Field label="Долгота" inputMode="decimal" value={lonDraft} onChange={(e) => setLonDraft(e.target.value)} onBlur={applyCoords} onKeyDown={(e) => e.key === "Enter" && applyCoords()} error={coordErr(lonDraft, -180, 180, latDraft)} />
+            </div>
+            <div>
+              <label htmlFor="radius" className="mb-1 block text-sm font-semibold">Радиус поиска: {km(radiusDraft)}</label>
+              <input id="radius" type="range" min={100} max={50000} step={100} value={radiusDraft} disabled={!center} className="h-12 w-full disabled:opacity-40"
+                onChange={(e) => setRadiusDraft(+e.target.value)} onPointerUp={() => patch({ radius: String(radiusDraft) })} onKeyUp={() => patch({ radius: String(radiusDraft) })} />
+              {!center ? <p className="text-sm text-muted">Поставьте точку на карте — тогда можно задать радиус.</p> : null}
+            </div>
+          </Surface>
+        ) : null}
+
+        {q.isLoading ? (
+          <ContentGrid className={CATALOG_GRID} aria-label="Загружаем рестораны" aria-busy="true">
+            {[0, 1, 2, 3].map((i) => <li key={i}><Skeleton className="aspect-video" /><Skeleton className="mt-3 h-12 w-4/5" /></li>)}
+          </ContentGrid>
+        ) : null}
+        {q.isError ? (
+          <Notice>{errorText(q.error)} <button className="font-semibold underline" onClick={() => q.refetch()}>Повторить</button></Notice>
+        ) : null}
+        {q.isError && isApiError(q.error) && q.error.code === "COORDINATES_INCOMPLETE" ? <p className="mt-2 text-sm text-muted">Заполните и широту, и долготу.</p> : null}
+
+        {q.isSuccess && items.length === 0 ? (
+          <Empty title="Ничего не нашли">
+            {hint === "pickup" ? <p>{approximate ? "Для центра города не найдено ресторанов с доставкой. Уточните точку или посмотрите варианты самовывоза." : "Доставка сюда не доходит, но рядом есть рестораны для самовывоза."}</p> : null}
+            {hint === "expand_radius" ? <p>Увеличьте радиус поиска.</p> : null}
+            {hint === "change_address" || !hint ? <p>Уточните адрес или поставьте точку на карте.</p> : null}
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {hint === "pickup" ? <Button variant="primary" onClick={() => patch({ deliveryOnly: null })}>Снять фильтр доставки</Button> : null}
+              {hint === "expand_radius" ? <Button variant="primary" onClick={() => { const r = Math.min(50000, radius * 2); setRadiusDraft(r); patch({ radius: String(r) }); }}>Увеличить радиус</Button> : null}
+              {hint === "change_address" ? <Button variant="outline" onClick={() => { addrRef.current?.focus(); addrRef.current?.scrollIntoView({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}>Изменить адрес</Button> : null}
+            </div>
+          </Empty>
+        ) : null}
+
+        <ContentGrid className={CATALOG_GRID} aria-label="Рестораны">
+          {items.map((r) => <RestaurantCard key={r.id} r={r} approximate={approximate} />)}
+        </ContentGrid>
+        {q.hasNextPage ? (
+          <div className="mt-6 text-center">
+            <Button variant="outline" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>{q.isFetchingNextPage ? "Загружаем…" : "Показать ещё"}</Button>
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }
 
 function RestaurantCard({ r, approximate }: { r: RestaurantSummary; approximate: boolean }) {
-  const photo = imageOf(r);
   const delivery = approximate
     ? (r.deliveryAvailable ? "Предварительно есть доставка" : "Доставка не подтверждена")
     : (r.deliveryAvailable ? "Есть доставка" : "Только самовывоз");
   return (
     <li>
-      <Link to={`/r/${r.id}`} className="group block overflow-hidden rounded-card bg-white shadow-[0_1px_0_var(--lt-border),0_10px_28px_-16px_rgba(18,19,26,0.28)] transition-transform hover:-translate-y-0.5 motion-reduce:transition-none">
-        <div className="relative h-36 overflow-hidden">
-          {photo ? <img src={photo} alt="" loading="lazy" className="size-full object-cover" /> : <Cover name={r.name} seed={r.id} className={`h-full w-full ${r.openNow ? "" : "grayscale"}`} />}
-          <Badge tone={r.openNow ? "ok" : "neutral"} className={`absolute left-3 top-3 ${r.openNow ? "" : "bg-white"}`}>{r.openNow ? "Открыто" : "Закрыто"}</Badge>
-          {r.distanceMeters !== undefined ? <Badge className="absolute right-3 top-3 bg-white">{approximate ? "Около " : ""}{km(r.distanceMeters)}</Badge> : null}
+      <Link to={`/r/${r.id}`} className="group flex h-full flex-col overflow-hidden rounded-card border border-line bg-white transition-colors hover:border-control">
+        <div className="relative aspect-video overflow-hidden bg-feature-surface">
+          <Cover imageUrl={imageOf(r)} className="size-full" />
+          <Badge className="absolute left-3 top-3" tone={r.openNow ? "ok" : "neutral"}>{r.openNow ? "Открыто" : "Закрыто"}</Badge>
         </div>
-        <div className="p-4">
-          <h3 className="text-[length:var(--lt-fs-price)]">{r.name}</h3>
-          <p className="mt-0.5 text-muted">{fullAddress(r)}</p>
-          <p className="mt-3 flex flex-wrap gap-2 text-sm">
-            <Badge tone={r.deliveryAvailable ? "warn" : "neutral"}>{delivery}</Badge>
-          </p>
+        <div className="flex flex-1 flex-col items-start p-4">
+          <h3 className="text-lg font-semibold group-hover:underline">{r.name}</h3>
+          <p className="mt-1 flex items-start gap-1.5 text-sm text-muted"><Icon name="pin" size={16} className="mt-0.5 shrink-0" />{fullAddress(r)}</p>
+          <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-xs text-muted">
+            <Badge>{delivery}</Badge>
+            {r.distanceMeters !== undefined ? <span>{approximate ? "Около " : ""}{km(r.distanceMeters)}</span> : null}
+          </div>
         </div>
       </Link>
     </li>
-  );
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onClick}
-      className={`min-h-11 rounded-full border-2 px-4 font-semibold transition-colors ${on ? "border-ink bg-ink text-white" : "border-ink/25 bg-white hover:border-ink"}`}>
-      {children}
-    </button>
   );
 }

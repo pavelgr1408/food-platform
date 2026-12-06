@@ -5,7 +5,7 @@ import { isApiError, type ApiError } from "@fp/api";
 import { isE164, normalizePhone, passwordProblem } from "@fp/shared";
 import { useApi } from "../app/api-context";
 import { useAuth } from "../app/auth";
-import { Button, Field, Notice, PageTitle, Surface } from "../components/ui";
+import { Button, Field, Notice, PageTitle, Surface, buttonStyle } from "../components/ui";
 import { errorText } from "../lib/errors";
 
 function useCountdown(sec?: number) {
@@ -44,11 +44,11 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
   if (auth.status === "user") return <Navigate to={next} replace />;
 
   return (
-    <div className="lt-rise mx-auto max-w-md">
-      <div role="tablist" aria-label="Вход или регистрация" className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-ink/5 p-1">
-        <Link role="tab" aria-selected={mode === "login"} to={`/login?next=${encodeURIComponent(next)}`} replace className={`grid min-h-11 place-items-center rounded-full font-semibold ${mode === "login" ? "bg-ink text-white" : ""}`}>Вход</Link>
-        <Link role="tab" aria-selected={mode === "register"} to={`/register?next=${encodeURIComponent(next)}`} replace className={`grid min-h-11 place-items-center rounded-full font-semibold ${mode === "register" ? "bg-ink text-white" : ""}`}>Регистрация</Link>
-      </div>
+    <div className="mx-auto max-w-md">
+      <nav aria-label="Вход или регистрация" className="mb-5 grid grid-cols-2 gap-1 rounded-input bg-white p-1">
+        <Link aria-current={mode === "login" ? "page" : undefined} to={`/login?next=${encodeURIComponent(next)}`} replace className={buttonStyle(mode === "login" ? "tertiary" : "ghost")}>Вход</Link>
+        <Link aria-current={mode === "register" ? "page" : undefined} to={`/register?next=${encodeURIComponent(next)}`} replace className={buttonStyle(mode === "register" ? "tertiary" : "ghost")}>Регистрация</Link>
+      </nav>
       <PageTitle sub={mode === "login" ? "Войдите, чтобы заказы и корзина были под рукой." : "Телефон и пароль — больше ничего не нужно."}>{mode === "login" ? "Вход" : "Регистрация"}</PageTitle>
       <Surface>
         <form noValidate className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setTouched(true); if (isE164(phoneN) && !passwordProblem(password)) run.mutate(); else if (mode === "login" && isE164(phoneN) && password && passwordProblem(password) !== "long") run.mutate(); }}>
@@ -56,7 +56,7 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
           <div>
             <Field label="Пароль" type={show ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} error={pwErr} hint={mode === "register" ? "Не короче 6 символов; не длиннее 72 байт (латиница — 72 знака, кириллица — около 36)" : undefined} />
             <label className="mt-2 inline-flex min-h-[var(--lt-tap)] cursor-pointer items-center gap-2 text-sm font-medium">
-              <input type="checkbox" className="size-5 accent-[var(--lt-tomato)]" checked={show} onChange={(e) => setShow(e.target.checked)} /> Показать пароль
+              <input type="checkbox" className="size-5" checked={show} onChange={(e) => setShow(e.target.checked)} /> Показать пароль
             </label>
           </div>
           {err ? (
@@ -65,7 +65,7 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
               {wait > 0 ? ` Повторите через ${wait} с.` : null}
             </Notice>
           ) : null}
-          <Button type="submit" variant="accent" cta disabled={run.isPending || wait > 0}>{run.isPending ? "Подождите…" : mode === "login" ? "Войти" : "Зарегистрироваться"}</Button>
+          <Button type="submit" variant="primary" cta loading={run.isPending} disabled={wait > 0}>{run.isPending ? "Подождите…" : mode === "login" ? "Войти" : "Зарегистрироваться"}</Button>
         </form>
         <p className="mt-4 text-sm">
           {mode === "login" ? <>Нет аккаунта? <Link to={`/register?next=${encodeURIComponent(next)}`} className="font-semibold underline">Зарегистрироваться</Link></> : <>Уже есть аккаунт? <Link to={`/login?next=${encodeURIComponent(next)}`} className="font-semibold underline">Войти</Link></>}

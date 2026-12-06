@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useInfiniteQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { FulfillmentType, OrderStatus, StaffOrder } from "@fp/api";
-import { Badge, Button, Empty, Field, Notice, PageTitle, Price, Skeleton, StatusPill, Surface, cx, errorText, fmtTime, useApi } from "@fp/ui";
+import { Badge, Button, DataTable, Empty, Field, Icon, Notice, PageTitle, Price, Skeleton, StatusPill, Surface, Tabs, errorText, fmtTime, useApi } from "@fp/ui";
 import { useWorkplace } from "../app/workplace";
 import { ago, ToneBadge, useNow } from "../components/bits";
 import { CHANNEL_LABEL, ORDER_NUMBER, itemsSummary, payBadge } from "../lib/order";
@@ -12,7 +12,7 @@ const TABS: { id: string; label: string; status: OrderStatus[]; sort: "oldest" |
   { id: "new", label: "Входящие", status: ["pending_payment", "accepted"], sort: "oldest", empty: "Новых заказов нет." },
   { id: "cooking", label: "Готовятся", status: ["cooking"], sort: "oldest", empty: "Сейчас ничего не готовится." },
   { id: "ready", label: "Готовы", status: ["ready"], sort: "oldest", empty: "Готовых заказов нет." },
-  { id: "route", label: "В пути", status: ["on_delivery"], sort: "oldest", empty: "Курьеры никого не везут." },
+  { id: "route", label: "В пути", status: ["on_delivery"], sort: "oldest", empty: "Нет заказов в пути." },
   { id: "history", label: "История", status: ["handed_over", "delivered", "closed", "not_received", "cancelled"], sort: "newest", empty: "Завершённых заказов пока нет." },
 ];
 const PAGE = 50;
@@ -75,34 +75,27 @@ export function Queue() {
   });
 
   return (
-    <div className="lt-rise grid gap-5">
-      <PageTitle sub={`${wp.current!.name} · очередь обновляется сама`}>Касса</PageTitle>
+    <div className="grid grid-cols-1 gap-5">
+      <PageTitle sub={wp.current!.name}>Касса</PageTitle>
 
       <Surface>
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3" role="search" aria-label="Поиск заказа по номеру">
-          <Field label="Номер заказа" className="min-w-64 flex-1" value={number} autoComplete="off" autoCapitalize="characters" spellCheck={false}
-            placeholder="R1-261108-0007" onChange={(e) => { setNumber(e.target.value); setSearchErr(null); }} error={searchErr}
-            hint="Назовёт клиент или покажет в приложении. Регистр не важен." />
-          <Button type="submit" variant="accent" disabled={searching || !number.trim()} className="mb-[1.6rem]">{searching ? "Ищем…" : "Найти заказ"}</Button>
+        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[minmax(0,320px)_auto] sm:items-end sm:justify-start" role="search" aria-label="Поиск заказа по номеру">
+          <Field label="Номер заказа" value={number} autoComplete="off" autoCapitalize="characters" spellCheck={false} icon="search"
+            placeholder="R1-261108-0007" onChange={(e) => { setNumber(e.target.value); setSearchErr(null); }} />
+          <Button type="submit" disabled={!number.trim()} loading={searching}>{searching ? "Ищем…" : "Найти заказ"}</Button>
+          {searchErr ? <Notice className="sm:col-span-2">{searchErr}</Notice> : null}
         </form>
       </Surface>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Статус заказов" className="flex flex-wrap gap-1 rounded-full bg-ink/5 p-1">
-          {TABS.map((t, i) => {
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <Tabs label="Статус заказов" panelId="queue-results" selected={tab} onChange={setTab} className="max-w-full"
+          items={TABS.map((t, i) => {
             const n = counts[i]?.data?.total;
-            return (
-              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                className={cx("inline-flex min-h-11 items-center gap-2 rounded-full px-4 font-semibold", tab === t.id ? "bg-ink text-white" : "hover:bg-ink/5")}>
-                {t.label}
-                {n !== undefined && t.id !== "history" ? <span className={cx("min-w-6 rounded-full px-1.5 text-center text-sm", n > 0 ? (tab === t.id ? "bg-lemon text-ink" : "bg-tomato text-white") : "bg-ink/10")} aria-label={`заказов: ${n}`}>{n}</span> : null}
-              </button>
-            );
-          })}
-        </div>
+            return { id: t.id, label: <>{t.label}{n !== undefined && t.id !== "history" ? <span className="min-w-5 rounded-full bg-white px-1 text-center text-xs text-ink" aria-label={`заказов: ${n}`}>{n}</span> : null}</> };
+          })} />
         <label className="flex items-center gap-2 text-sm font-semibold">
           Получение
-          <select value={fulfillment} onChange={(e) => setFulfillment(e.target.value as FulfillmentType | "")} className="min-h-11 rounded-input border-2 border-ink bg-white px-3 text-base font-normal">
+          <select value={fulfillment} onChange={(e) => setFulfillment(e.target.value as FulfillmentType | "")} className="fp-control !w-auto font-normal">
             <option value="">Любое</option>
             <option value="pickup">Самовывоз</option>
             <option value="delivery">Доставка</option>
@@ -110,18 +103,18 @@ export function Queue() {
         </label>
       </div>
 
-      <section role="tabpanel" aria-label={active.label} aria-busy={list.isFetching}>
+      <section id="queue-results" role="tabpanel" aria-labelledby={`queue-results-${tab}`} aria-busy={list.isFetching} className="min-w-0">
         {list.isLoading ? (
-          <div role="status" aria-label="Загружаем очередь" className="grid gap-3"><Skeleton className="h-24 rounded-card" /><Skeleton className="h-24 rounded-card" /></div>
+          <div role="status" aria-label="Загружаем очередь" className="grid gap-2"><Skeleton className="h-12" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
         ) : list.isError ? (
           <Notice>{errorText(list.error, "Не удалось загрузить очередь.")} <button className="font-bold underline" onClick={() => void list.refetch()}>Повторить</button></Notice>
         ) : items.length === 0 ? (
           <Empty title={active.empty} />
         ) : (
           <>
-            <ul className="grid gap-3">
-              {items.map((o) => <li key={o.id}><Row o={o} tz={tz} now={now} /></li>)}
-            </ul>
+            <DataTable label="Заказы ресторана" headings={["Заказ", "Получение и состав", "Статус", "Оплата", <span className="block text-right">Сумма</span>]}>
+              {items.map((o) => <Row key={o.id} o={o} tz={tz} now={now} />)}
+            </DataTable>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
               <span>Показано {items.length} из {total}</span>
               {list.hasNextPage ? <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{list.isFetchingNextPage ? "Загружаем…" : "Показать ещё"}</Button> : null}
@@ -137,24 +130,24 @@ function Row({ o, tz, now }: { o: StaffOrder; tz: string; now: number }) {
   const pay = payBadge(o);
   const who = [o.contact?.name, o.contact?.phone].filter(Boolean).join(" · ");
   return (
-    <Link to={`/o/${encodeURIComponent(o.number)}`} className="block rounded-card bg-white p-4 shadow-[0_1px_0_var(--lt-border),0_10px_28px_-16px_rgba(18,19,26,0.28)] transition-shadow hover:shadow-[0_1px_0_var(--lt-border),0_14px_32px_-14px_rgba(18,19,26,0.4)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="lt-num text-xl font-bold">{o.number}</span>
-            <StatusPill status={o.status} />
-            {o.channel === "staff_fax" ? <Badge tone="neutral">{CHANNEL_LABEL.staff_fax}</Badge> : null}
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            {fmtTime(o.createdAt, tz)} · {ago(o.createdAt, now)} · {o.fulfillment.type === "pickup" ? "самовывоз" : "доставка"}{who ? ` · ${who}` : ""}
-          </p>
-          <p className="mt-2">{itemsSummary(o)}</p>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <Price money={o.total} />
-          <ToneBadge tone={pay.tone}>{pay.text}</ToneBadge>
-        </div>
-      </div>
-    </Link>
+    <tr>
+      <td className="min-w-32 align-top">
+        <Link to={`/o/${encodeURIComponent(o.number)}`} className="lt-num inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-sm font-bold text-ink underline underline-offset-2">
+          {o.number}<Icon name="arrowRight" size={16} />
+        </Link>
+        <p className="whitespace-nowrap text-xs text-muted">{fmtTime(o.createdAt, tz)} · {ago(o.createdAt, now)}</p>
+      </td>
+      <td className="min-w-40 align-top">
+        <p className="font-medium">{o.fulfillment.type === "pickup" ? "Самовывоз" : "Доставка"}</p>
+        <p className="text-muted">{itemsSummary(o)}</p>
+        {who ? <p className="text-xs text-muted">{who}</p> : null}
+      </td>
+      <td className="min-w-28 align-top">
+        <StatusPill status={o.status} />
+        {o.channel === "staff_fax" ? <div className="mt-1"><Badge>{CHANNEL_LABEL.staff_fax}</Badge></div> : null}
+      </td>
+      <td className="min-w-28 align-top"><ToneBadge tone={pay.tone}>{pay.text}</ToneBadge></td>
+      <td className="text-right align-top"><Price money={o.total} /></td>
+    </tr>
   );
 }

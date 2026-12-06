@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isApiError, type ApiError, type CancelReason, type PosTender, type StaffOrder } from "@fp/api";
 import { formatMoney } from "@fp/shared";
-import { Badge, Button, Empty, Modal, Notice, Price, Skeleton, Spinner, StatusPill, Surface, cx, errorText, fmtDateTime, fmtTime, reasonText, stepsFor, STATUS_LABEL, useApi } from "@fp/ui";
+import { Badge, Button, Empty, Modal, Notice, Price, RadioOption, Skeleton, Spinner, StatusPill, Surface, cx, errorText, fmtDateTime, fmtTime, reasonText, stepsFor, STATUS_LABEL, useApi } from "@fp/ui";
 import { useWorkplace } from "../app/workplace";
 import { KV, ToneBadge } from "../components/bits";
 import { CHANNEL_LABEL, PAY_LABEL, TENDER_LABEL, canTakePosPayment, cancelVerdict, isSettled, issueVerdict, payBadge } from "../lib/order";
@@ -57,7 +57,7 @@ export function OrderPage() {
     return (
       <Empty page title={nf ? "Заказ не найден" : "Не удалось загрузить заказ"}>
         <p>{nf ? "Проверьте номер: заказ мог быть оформлен в другом ресторане." : errorText(q.error)}</p>
-        <Link to="/" className="mt-3 inline-block rounded-full bg-lemon px-6 py-3 font-semibold text-ink">К очереди</Link>
+        <Link to="/" className="mt-3 inline-block rounded-full bg-secondary px-6 py-3 font-semibold text-ink">К очереди</Link>
       </Empty>
     );
   }
@@ -74,7 +74,7 @@ export function OrderPage() {
   const slot = o.pickupSlot;
 
   return (
-    <div className="lt-rise grid gap-5 lg:grid-cols-[1fr_360px]">
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="grid content-start gap-5">
         <header>
           <p className="mb-1 text-sm"><Link to="/" className="font-semibold underline">← Очередь</Link></p>
@@ -98,7 +98,7 @@ export function OrderPage() {
             <ol aria-label="Ход заказа" className="flex flex-wrap gap-x-1 gap-y-2">
               {steps.map((s, i) => (
                 <li key={s} aria-current={i === cur ? "step" : undefined}
-                  className={cx("flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold", i < cur ? "bg-mint text-ink" : i === cur ? "bg-ink text-white" : "bg-ink/5 text-faint")}>
+                  className={cx("flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold", i < cur ? "bg-success-soft text-ink" : i === cur ? "bg-ink text-white" : "bg-secondary text-faint")}>
                   <span aria-hidden>{i < cur ? "✓" : i + 1}</span>{STATUS_LABEL[s]}
                 </li>
               ))}
@@ -123,7 +123,7 @@ export function OrderPage() {
               </li>
             ))}
           </ul>
-          <dl className="mt-4 border-t border-dashed border-ink/30 pt-3">
+          <dl className="mt-4 border-t border-dashed border-line pt-3">
             <KV k="Подытог">{formatMoney(o.subtotal.amount, o.subtotal.currency)}</KV>
             {(o.appliedPromotions ?? []).map((p) => <KV key={p.promotionId ?? p.title} k={`Акция: ${p.title ?? ""}`}>{p.discount ? `−${formatMoney(p.discount.amount, p.discount.currency)}` : ""}</KV>)}
             <div className="mt-2 flex items-center justify-between"><dt className="font-semibold">Итого</dt><dd><Price money={o.total} big /></dd></div>
@@ -131,12 +131,12 @@ export function OrderPage() {
         </Surface>
       </div>
 
-      <aside className="grid content-start gap-5 lg:sticky lg:top-24 lg:self-start">
+      <aside className="grid content-start gap-5 xl:sticky xl:top-24 xl:self-start">
         <Surface>
           <h2 className="mb-2 text-[length:var(--lt-fs-price)]">Действия</h2>
           <div className="grid gap-2">
-            {takePay ? <Button variant="accent" cta disabled={waitingPayment} onClick={() => setDialog("pay")}>{waitingPayment ? "Оплата обрабатывается…" : `Принять оплату · ${formatMoney(o.total.amount, o.total.currency)}`}</Button> : null}
-            <Button variant={takePay ? "primary" : "accent"} cta disabled={!issue.ok} onClick={() => setDialog("issue")}>Выдать заказ</Button>
+            {takePay ? <Button variant="primary" cta disabled={waitingPayment} onClick={() => setDialog("pay")}>{waitingPayment ? "Оплата обрабатывается…" : `Принять оплату · ${formatMoney(o.total.amount, o.total.currency)}`}</Button> : null}
+            <Button variant={takePay ? "secondary" : "primary"} cta disabled={!issue.ok} onClick={() => setDialog("issue")}>Выдать заказ</Button>
             {!issue.ok ? <p className="text-center text-sm text-muted" role="status">{issue.reason}</p> : null}
             <Button variant="outline" disabled={!cancel.ok} onClick={() => setDialog("cancel")}>Отменить заказ</Button>
             {!cancel.ok ? <p className="text-center text-sm text-muted">{cancel.reason}</p> : null}
@@ -182,7 +182,7 @@ function GuestRecovery({ orderId }: { orderId: string }) {
   const api = useApi();
   const issue = useMutation({ mutationFn: () => api.orders.issueGuestRecovery(orderId), gcTime: 0 });
   return (
-    <details className="rounded-input border border-ink/20 p-3" onToggle={(event) => {
+    <details className="rounded-input border border-line p-3" onToggle={(event) => {
       if (!event.currentTarget.open) issue.reset();
     }}>
       <summary className="cursor-pointer font-semibold">Восстановить гостевой доступ</summary>
@@ -231,7 +231,7 @@ function PaymentDetails({ orderId, paymentId, tz }: { orderId: string; paymentId
   const d = p.data;
   const fiscal = Object.entries(d.fiscalData ?? {});
   return (
-    <div className="mt-3 rounded-tile bg-ink/5 p-3 text-sm">
+    <div className="mt-3 rounded-tile bg-secondary p-3 text-sm">
       <p className="font-semibold">Платёж{d.tender ? ` · ${TENDER_LABEL[d.tender]}` : ""} · попытка {d.attempt}</p>
       {d.paidAt ? <p className="text-muted">Принят {fmtDateTime(d.paidAt, tz)}</p> : null}
       {d.declineReason ? <p className="text-muted">Причина отказа: {d.declineReason}</p> : null}
@@ -281,7 +281,7 @@ function PayDialog({ o, onClose, onDone }: { o: StaffOrder; onClose: () => void;
   return (
     <Modal title="Принять оплату" onClose={onClose}
       footer={<div className="flex flex-wrap gap-2">
-        <Button variant="accent" cta className="flex-1" disabled={pay.isPending || o.paymentConfirmationPending || o.paymentStatus === "paid"} onClick={() => { if (busy.current) return; busy.current = true; pay.mutate(); }}>
+        <Button variant="primary" cta className="flex-1" disabled={pay.isPending || o.paymentConfirmationPending || o.paymentStatus === "paid"} onClick={() => { if (busy.current) return; busy.current = true; pay.mutate(); }}>
           {pay.isPending ? "Отправляем на терминал…" : `Принять ${formatMoney(o.total.amount, o.total.currency)}`}
         </Button>
         <Button variant="outline" onClick={onClose}>Отмена</Button>
@@ -290,11 +290,8 @@ function PayDialog({ o, onClose, onDone }: { o: StaffOrder; onClose: () => void;
       <p className="mb-4"><Price money={o.total} big /></p>
       <div role="radiogroup" aria-label="Способ оплаты на кассе" className="grid gap-2 sm:grid-cols-2">
         {(["card", "cash"] as const).map((t) => (
-          <label key={t} className={cx("flex min-h-[var(--lt-tap)] cursor-pointer items-center gap-3 rounded-input border-2 px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink", tender === t ? "border-ink bg-lemon/40" : "border-ink/30")}>
-            <input type="radio" className="sr-only" name="tender" value={t} checked={tender === t} onChange={() => setTender(t)} />
-            <span aria-hidden className={cx("grid size-6 shrink-0 place-items-center rounded-full border-2 border-ink", tender === t ? "bg-ink" : "bg-white")}>{tender === t ? <span className="size-2 rounded-full bg-lemon" /> : null}</span>
-            <span><span className="block font-semibold">{TENDER_LABEL[t]}</span><span className="block text-sm text-muted">{t === "card" ? "Терминал считает карту" : "Проводится через терминал с чеком"}</span></span>
-          </label>
+          <RadioOption key={t} name="tender" value={t} checked={tender === t} onChange={() => setTender(t)}
+            label={TENDER_LABEL[t]} description={t === "card" ? "Терминал считает карту" : "Проводится через терминал с чеком"} />
         ))}
       </div>
       {err && !["ALREADY_PAID", "PAYMENT_IN_PROGRESS", "PAYMENT_STATUS_UNKNOWN"].includes(err.code) ? (
@@ -316,7 +313,7 @@ function IssueDialog({ o, onClose, onDone, onPay }: { o: StaffOrder; onClose: ()
   return (
     <Modal title="Выдать заказ?" onClose={onClose}
       footer={<div className="flex flex-wrap gap-2">
-        <Button variant="accent" cta className="flex-1" disabled={run.isPending} onClick={() => { if (busy.current) return; busy.current = true; run.mutate(); }}>{run.isPending ? "Выдаём…" : "Выдать и закрыть"}</Button>
+        <Button variant="primary" cta className="flex-1" disabled={run.isPending} onClick={() => { if (busy.current) return; busy.current = true; run.mutate(); }}>{run.isPending ? "Выдаём…" : "Выдать и закрыть"}</Button>
         <Button variant="outline" onClick={onClose}>Не сейчас</Button>
       </div>}>
       <p className="text-muted">Заказ <span className="lt-num font-semibold text-ink">{o.number}</span> будет отмечен как выданный и закрыт. Сверьте имя или телефон клиента{o.contact?.phone ? `: ${o.contact.phone}` : ""}.</p>
@@ -347,7 +344,7 @@ function CancelDialog({ o, onClose, onDone }: { o: StaffOrder; onClose: () => vo
       {o.paymentStatus === "paid" ? <Notice tone="info" className="mb-3">Заказ оплачен: деньги вернутся клиенту автоматически, ход возврата виден на карточке заказа.</Notice> : null}
       <label className="block">
         <span className="mb-1 block text-sm font-semibold">Причина</span>
-        <select value={reason} onChange={(e) => setReason(e.target.value as CancelReason)} className="min-h-[var(--lt-tap)] w-full rounded-input border-2 border-ink bg-white px-3 text-base">
+        <select value={reason} onChange={(e) => setReason(e.target.value as CancelReason)} className="fp-control">
           {CANCEL_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
       </label>

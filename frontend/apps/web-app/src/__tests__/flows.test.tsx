@@ -64,7 +64,7 @@ describe("сквозной сценарий гостя: меню → корзи�
     const u = userEvent.setup();
     const { router } = renderApp(`/r/${R1}`);
     await addBurger(u);
-    await u.click(screen.getByRole("button", { name: "Корзина" }));
+    await u.click(screen.getByRole("link", { name: "К оформлению" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/cart"));
 
     expect(await screen.findByText("Бургер «Классика»")).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe("оформление: коды ошибок → поведение э�
   async function toCheckout(u: ReturnType<typeof userEvent.setup>, restaurant = R1) {
     renderApp(`/r/${restaurant}`);
     await addBurger(u);
-    await u.click(screen.getByRole("button", { name: "Корзина" }));
+    await u.click(screen.getByRole("link", { name: "К оформлению" }));
     await screen.findByText("Бургер «Классика»");
   }
 
@@ -131,7 +131,7 @@ describe("оформление: коды ошибок → поведение э�
     renderApp(`/r/${R2}`);
     await u.click(await screen.findByRole("button", { name: "Добавить «Сэндвич»" }));
     await screen.findByText(/в корзине/);
-    await u.click(screen.getByRole("button", { name: "Корзина" }));
+    await u.click(screen.getByRole("link", { name: "К оформлению" }));
     const delivery = await screen.findByRole("radio", { name: "Доставка" });
     await waitFor(() => expect(delivery).toBeDisabled());
     expect(screen.getByText(/не доставляет — только самовывоз/)).toBeInTheDocument();
@@ -159,7 +159,7 @@ describe("оформление: коды ошибок → поведение э�
     renderApp(`/r/${R2}`);
     await u.click(await screen.findByRole("button", { name: "Добавить «Сэндвич»" }));
     await screen.findByText(/в корзине/);
-    await u.click(screen.getByRole("button", { name: "Корзина" }));
+    await u.click(screen.getByRole("link", { name: "К оформлению" }));
     await u.click(await screen.findByRole("radio", { name: "Самовывоз" }));
     await screen.findByText(/Выбрано: самовывоз/);
     await u.click(screen.getByRole("radio", { name: "На кассе" }));

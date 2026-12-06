@@ -17,20 +17,19 @@ export function Profile() {
   if (auth.status === "guest") return <Navigate to="/login?next=/profile" replace />;
   const p = auth.principal!;
   return (
-    <div className="lt-rise grid max-w-xl gap-5">
+    <div className="grid max-w-xl gap-5">
       <PageTitle>Профиль</PageTitle>
       <Surface>
         <div className="mb-4 flex items-center gap-4">
-          <span aria-hidden className="grid size-16 place-items-center rounded-full bg-lemon font-display text-2xl font-semibold">{p.phone.slice(-2)}</span>
+          <span aria-hidden className="grid size-16 place-items-center rounded-full bg-highlight text-2xl font-semibold text-success-strong">{p.phone.slice(-2)}</span>
           <div><p className="font-display font-semibold">{p.phone}</p><p className="text-sm text-muted">{p.roles.map((r) => ROLE[r] ?? r).join(", ")}</p></div>
         </div>
-        <dl className="grid gap-2 border-t border-dashed border-ink/20 pt-3">
+        <dl className="grid gap-2 border-t border-dashed border-line pt-3">
           <div className="flex justify-between gap-3"><dt className="text-muted">Статус</dt><dd className="font-semibold">{p.status === "ACTIVE" ? "Активен" : p.status}</dd></div>
         </dl>
-        {auth.isStaff ? <Notice tone="info" className="mt-4">Это рабочий аккаунт. Кассу, оформление по факсу и акции откроет отдельное приложение для сотрудников — оно будет следующим этапом.</Notice> : null}
+        {auth.isStaff ? <Notice tone="info" className="mt-4">Это рабочий аккаунт. Касса и другие рабочие разделы доступны в приложении для сотрудников.</Notice> : null}
         <div className="mt-4"><Button variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>Выйти</Button></div>
         {logout.error ? <Notice className="mt-3">{errorText(logout.error)}</Notice> : null}
-        <p className="mt-3 text-xs text-muted">Смены пароля, имени и сохранённых адресов пока нет.</p>
       </Surface>
       <Devices />
     </div>
@@ -54,7 +53,7 @@ function Devices() {
       {q.data && q.data.length === 0 ? <Empty title="Устройств нет" /> : null}
       <ul className="grid gap-2">
         {(q.data ?? []).map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-tile border-2 border-ink/20 px-4 py-2">
+          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-tile border border-control/20 px-4 py-2">
             <span><strong>{d.platform.toUpperCase()}</strong> · {fmtDateTime(d.registeredAt)} · {d.permissionsGranted ? "уведомления включены" : "выключены"}</span>
             <Button variant="ghost" onClick={() => del.mutate(d.id)} disabled={del.isPending}>Убрать</Button>
           </li>
