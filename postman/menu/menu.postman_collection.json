@@ -125,7 +125,7 @@
                   "pm.test('схема меню', () => {",
                   "  pm.expect(m.restaurantId).to.eql(pm.collectionVariables.get('restaurantId'));",
                   "  pm.expect(Number.isInteger(m.menuVersion)).to.be.true;",
-                  "  pm.expect(m.categories.map(c => c.name)).to.eql(['Бургеры', 'Сэндвичи', 'Напитки', 'Десерты']);",
+                  "  pm.expect(m.categories.map(c => c.name)).to.eql(['Бургеры', 'Сэндвичи', 'Напитки', 'Десерты', 'Картофель и закуски', 'Салаты', 'Завтраки', 'Кофе и чай']);",
                   "});",
                   "const all = m.categories.flatMap(c => c.items);",
                   "pm.test('цены — integer-копейки + currency (ADR-13)', () => {",
