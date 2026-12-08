@@ -29,7 +29,7 @@ DATABASE_URL='postgres://restaurant:restaurant@localhost:5432/restaurant?sslmode
 - `internal/geocode` — мок-справочник «город → центроид» (A1). Бэкенд к картам не обращается (Д2).
 - `internal/store` — pgx; поиск: bounding-box по индексу `(lat, lon)` → гаверсинус в SQL → сортировка по расстоянию (кандидатов ≤ 2000).
 - `internal/service` — фильтры `deliveryOnly`/`openNow`, `deliveryAvailable` = доставка включена **и** центр в радиусе доставки, пагинация, `hint` при пустом результате.
-- `internal/seed` — 6 демо-ресторанов (Москва ×3 + 1 неактивный, Санкт-Петербург 24/7, Казань); upsert идемпотентен, режим работы заменяется целиком.
+- `internal/seed` — 8 демо-ресторанов (Москва ×4 + 1 неактивный, Санкт-Петербург ×2, Казань); upsert идемпотентен, режим работы заменяется целиком. [Учебный каталог](../../docs/fp08-demo-catalog.md)
 - Время работы хранится минутами от полуночи (`smallint`), `time/tzdata` вшит в бинарь (distroless без zoneinfo).
 
 ## Трейд-офф: без PostGIS

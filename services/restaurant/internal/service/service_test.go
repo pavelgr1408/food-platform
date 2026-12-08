@@ -8,6 +8,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/restaurant/internal/seed"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/store"
 )
 
@@ -83,6 +84,49 @@ func TestSearchDeliveryRadiusAndOpenNow(t *testing.T) {
 	res, _ = s.Search(context.Background(), p)
 	if res.Total != 1 || res.Items[0].ID != "near" {
 		t.Fatalf("deliveryOnly+openNow: %+v", res)
+	}
+}
+
+func TestDemoDeliveryZone(t *testing.T) {
+	restaurants, err := seed.Restaurants()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var active []domain.Restaurant
+	for _, r := range restaurants {
+		if r.Active {
+			active = append(active, r)
+		}
+	}
+	svc := newSvc(active...)
+	for _, tc := range []struct {
+		name   string
+		point  domain.Point
+		radius int
+		wantID string
+	}{
+		{"Сокол: внутри зоны", domain.Point{Lat: 55.8054, Lon: 37.5159}, 3000, "a1000000-0000-4000-8000-000000000007"},
+		{"Сокол: радиус поиска шире зоны", domain.Point{Lat: 55.8254, Lon: 37.5159}, 3000, ""},
+		{"Парк Горького: только самовывоз", domain.Point{Lat: 55.7280, Lon: 37.6030}, 300, ""},
+		{"Васильевский: внутри зоны", domain.Point{Lat: 59.9437, Lon: 30.2789}, 2300, "a1000000-0000-4000-8000-000000000008"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := params()
+			p.Center, p.RadiusM, p.DeliveryOnly = &tc.point, tc.radius, true
+			got, err := svc.Search(context.Background(), p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantID == "" {
+				if got.Total != 0 || got.Hint != HintPickup {
+					t.Fatalf("want pickup hint, got %+v", got)
+				}
+				return
+			}
+			if got.Total != 1 || got.Items[0].ID != tc.wantID || !got.Items[0].DeliveryAvailable {
+				t.Fatalf("want delivery from %s, got %+v", tc.wantID, got)
+			}
+		})
 	}
 }
 

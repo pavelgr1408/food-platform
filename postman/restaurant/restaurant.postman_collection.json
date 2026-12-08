@@ -153,17 +153,14 @@
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
                   "const b = pm.response.json();",
-                  "pm.test('5 активных, без расстояний и центра', () => {",
-                  "  pm.expect(b.total).to.eql(5); pm.expect(b).to.not.have.property('center');",
+                  "pm.test('7 активных, без расстояний и центра', () => {",
+                  "  pm.expect(b.total).to.eql(7); pm.expect(b).to.not.have.property('center');",
                   "  b.items.forEach(r => pm.expect(r).to.not.have.property('distanceMeters'));",
                   "  const n = b.items.map(r => r.name); pm.expect(n).to.eql([...n].sort());",
                   "});",
                   "",
-                  "pm.test('imageUrl (S10, №79): у каждого ресторана seed https-ссылка ≤ 2048', function () {",
-                  "    pm.response.json().items.forEach(function (r) {",
-                  "        pm.expect(r.imageUrl, r.name).to.match(/^https:\\/\\/[^\\s]+$/);",
-                  "        pm.expect(r.imageUrl.length).to.be.at.most(2048);",
-                  "    });",
+                  "pm.test('фотографии демоточек поставляются веб-клиентом', () => {",
+                  "  b.items.forEach(r => pm.expect(r).to.not.have.property('imageUrl'));",
                   "});"
                 ]
               }
@@ -502,9 +499,7 @@
                   "});",
                   "pm.test('исключения — массив', () => r.scheduleExceptions.forEach(e => { pm.expect(e.date).to.match(/^\\d{4}-\\d\\d-\\d\\d$/); pm.expect(e.closed).to.be.a('boolean'); }));",
                   "",
-                  "pm.test('imageUrl (S10, №79): карточка отдаёт https-ссылку', function () {",
-                  "    pm.expect(pm.response.json().imageUrl).to.match(/^https:\\/\\/[^\\s]+$/);",
-                  "});"
+                  "pm.test('карточка демоточки без внешнего URL', () => pm.expect(r).to.not.have.property('imageUrl'));"
                 ]
               }
             }

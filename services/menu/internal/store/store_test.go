@@ -182,19 +182,8 @@ func TestImageURLRoundTripETagAndConstraint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withImage := 0
-	for ci, c := range ms[0].Categories {
-		for ii, it := range c.Items {
-			if got := m.Categories[ci].Items[ii].ImageURL; got != it.ImageURL {
-				t.Fatalf("item %q: imageUrl %q, want %q", it.Name, got, it.ImageURL)
-			}
-			if it.ImageURL != "" {
-				withImage++
-			}
-		}
-	}
-	if withImage == 0 {
-		t.Fatal("seed must contain items with imageUrl")
+	if got := m.Categories[0].Items[0].ImageURL; got != "" {
+		t.Fatalf("seed image URL: %q, want empty", got)
 	}
 
 	// смена картинки меняет version (на нём построен ETag) — иначе 304 отдаст старое фото

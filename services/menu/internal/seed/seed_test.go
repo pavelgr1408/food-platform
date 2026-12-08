@@ -1,8 +1,10 @@
 package seed
 
 import (
-	"strings"
+	"reflect"
 	"testing"
+
+	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
 )
 
 func TestEmbeddedSeed(t *testing.T) {
@@ -10,30 +12,82 @@ func TestEmbeddedSeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 5 {
+	if len(ms) != 7 {
 		t.Fatalf("menus: %d", len(ms))
 	}
 	ids := map[string]bool{}
-	sawUnavailable := false
+	byRestaurant := map[string]map[string]domain.Item{}
+	markID := func(id string) {
+		t.Helper()
+		if ids[id] {
+			t.Fatalf("duplicate id %s", id)
+		}
+		ids[id] = true
+	}
 	for _, m := range ms {
+		if len(m.Categories) < 8 || len(m.Categories) > 9 || m.Currency != "RUB" {
+			t.Fatalf("%s: категории=%d, валюта=%s", m.RestaurantID, len(m.Categories), m.Currency)
+		}
+		items := make(map[string]domain.Item)
 		for _, c := range m.Categories {
+			markID(c.ID)
+			if len(c.Items) < 5 || len(c.Items) > 10 {
+				t.Errorf("%s / %s: позиций %d", m.RestaurantID, c.Name, len(c.Items))
+			}
 			for _, it := range c.Items {
-				if ids[it.ID] {
-					t.Fatalf("duplicate id %s", it.ID)
+				markID(it.ID)
+				if it.Name == "" || it.Description == "" || it.Price <= 0 || it.ImageURL != "" {
+					t.Errorf("%s / %s: неполные данные или внешний URL", m.RestaurantID, it.ID)
 				}
-				ids[it.ID] = true
-				sawUnavailable = sawUnavailable || !it.Available
+				items[it.ID] = it
 				for _, md := range it.Modifiers {
-					if ids[md.ID] {
-						t.Fatalf("duplicate modifier id %s", md.ID)
-					}
-					ids[md.ID] = true
+					markID(md.ID)
 				}
 			}
 		}
+		byRestaurant[m.RestaurantID] = items
 	}
-	if !sawUnavailable {
-		t.Error("seed must contain a stop-list item (E1 scenario)")
+
+	const (
+		tverskaya = "a1000000-0000-4000-8000-000000000001"
+		arbat     = "a1000000-0000-4000-8000-000000000002"
+		nevsky    = "a1000000-0000-4000-8000-000000000004"
+		noMenu    = "a1000000-0000-4000-8000-000000000006"
+	)
+	if _, ok := byRestaurant[noMenu]; ok {
+		t.Fatal("фикстура без меню получила меню")
+	}
+	if other, err := Menus(); err != nil || !reflect.DeepEqual(ms, other) {
+		t.Fatal("повторная загрузка seed изменила меню")
+	}
+	burger := ID(tverskaya, "item", "blt-classic")
+	bacon := ID(tverskaya, "modifier", "blt-classic/extra-bacon")
+	good := domain.Validate(byRestaurant[tverskaya], []domain.Line{
+		{MenuItemID: burger, Quantity: 2, ModifierIDs: []string{bacon}},
+	})
+	if !good.Valid || good.Total != 87600 {
+		t.Fatalf("две позиции с беконом: %+v", good)
+	}
+	brownie := ID(tverskaya, "item", "brownie")
+	arbatBrownie := ID(arbat, "item", "brownie")
+	bad := domain.Validate(byRestaurant[tverskaya], []domain.Line{
+		{MenuItemID: brownie, Quantity: 1},
+		{MenuItemID: arbatBrownie, Quantity: 1},
+	})
+	if bad.Valid || bad.Lines[0].ReasonCode != domain.ReasonItemUnavailable || bad.Lines[1].ReasonCode != domain.ReasonItemNotFound {
+		t.Fatalf("стоп-лист и чужая позиция: %+v", bad)
+	}
+	if !byRestaurant[arbat][arbatBrownie].Available {
+		t.Error("стоп-лист Тверской повлиял на Арбат")
+	}
+	for _, point := range []struct{ id, reason string }{{arbat, domain.ReasonModifierUnavailable}, {nevsky, ""}} {
+		cheeseBurger := domain.Validate(byRestaurant[point.id], []domain.Line{{
+			MenuItemID: ID(point.id, "item", "blt-classic"), Quantity: 1,
+			ModifierIDs: []string{ID(point.id, "modifier", "blt-classic/cheddar")},
+		}})
+		if cheeseBurger.Lines[0].ReasonCode != point.reason {
+			t.Errorf("%s: доступность чеддера %+v", point.id, cheeseBurger)
+		}
 	}
 }
 
@@ -55,32 +109,6 @@ func TestParseRejectsBad(t *testing.T) {
 			t.Errorf("case %d: expected error", i)
 		}
 	}
-}
-
-func TestSeedImageURLs(t *testing.T) {
-	ms, err := Menus()
-	if err != nil {
-		t.Fatal(err)
-	}
-	withImage, without := 0, 0
-	for _, m := range ms {
-		for _, c := range m.Categories {
-			for _, it := range c.Items {
-				if it.ImageURL == "" {
-					without++
-					continue
-				}
-				withImage++
-				if !strings.HasPrefix(it.ImageURL, "https://") {
-					t.Errorf("%s: imageUrl %q is not https", it.Name, it.ImageURL)
-				}
-			}
-		}
-	}
-	if withImage == 0 {
-		t.Error("seed must contain imageUrl")
-	}
-	_ = without
 }
 
 func TestParseRejectsBadImageURL(t *testing.T) {

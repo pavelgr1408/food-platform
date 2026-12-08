@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 
 import { Icon } from "@fp/ui";
 
+import catalogImages from "./demo-catalog-images.json";
+
 export type DishKind =
   | "burger" | "roll" | "fries" | "drink" | "sandwich" | "pizza" | "salad" | "dessert" | "coffee" | "soup" | "sushi" | "chicken" | "plate";
 
@@ -176,8 +178,17 @@ export function Thumb({ name, category, imageUrl, className = "" }: {
     : <DishArt name={name} category={category} className={className} />;
 }
 
-export const imageOf = (value: { imageUrl?: string } | null | undefined): string | undefined =>
-  value?.imageUrl && /^https:\/\//.test(value.imageUrl) ? value.imageUrl : undefined;
+const localCatalogImages = new Map(
+  catalogImages.images.flatMap(({ path, ids }) =>
+    ids.map((id) => [id, import.meta.env.BASE_URL + path] as const),
+  ),
+);
+
+export function imageOf(value: { id: string; imageUrl?: string } | null | undefined): string | undefined {
+  if (!value) return undefined;
+  return localCatalogImages.get(value.id) ??
+    (value.imageUrl?.startsWith("https://") ? value.imageUrl : undefined);
+}
 
 export function Cover({ imageUrl, eager, className = "" }: { imageUrl?: string; eager?: boolean; className?: string }) {
   const { src, onError } = useCatalogImage(imageUrl);

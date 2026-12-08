@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { db, R1, R2, R3, renderApp, resetWorld, server } from "./helpers";
+import { imageOf } from "../components/art";
 import { settleMockPayment } from "../mocks/handlers";
 
 // В jsdom координаты вводятся полями, а карта подменена заглушкой.
@@ -41,6 +42,22 @@ describe("каталог (UC-CAT)", () => {
     expect(screen.getAllByText("Нет в наличии").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Выбрать «Веган-бургер»" })).toBeNull();
     expect(screen.getByRole("button", { name: "Выбрать «Бургер «Классика»»" })).toBeInTheDocument();
+  });
+
+  it("фото из сборки приоритетнее HTTPS, при ошибке меню остаётся доступным", async () => {
+    const external = "https://cdn.example.com/burger.webp";
+    expect(imageOf({ id: "i-burger", imageUrl: external })).toBe("/demo-catalog/mock-burger.webp");
+    expect(imageOf({ id: "another-item", imageUrl: external })).toBe(external);
+    expect(imageOf({ id: "another-item", imageUrl: "/demo-catalog/mock-burger.webp" })).toBeUndefined();
+
+    renderApp(`/r/${R1}`);
+    const dish = await screen.findByRole("button", { name: "О блюде «Бургер «Классика»»" });
+    const photo = dish.querySelector("img")!;
+    expect(photo).toHaveAttribute("src", "/demo-catalog/mock-burger.webp");
+    fireEvent.error(photo);
+    expect(dish.querySelector("img")).toBeNull();
+    expect(dish.querySelector('[aria-hidden="true"] > svg')).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Выбрать «Бургер «Классика»»" })).toBeEnabled();
   });
 
   it("MENU_NOT_FOUND → «Меню временно недоступно»", async () => {

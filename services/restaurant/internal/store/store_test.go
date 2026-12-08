@@ -43,9 +43,9 @@ func TestCandidatesSortedAndDistanceMatchesHaversine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Москва: Тверская, Арбат, Парк Горького (неактивный не должен попасть); СПб и Казань далеко
-	if len(got) != 3 {
-		t.Fatalf("want 3 Moscow restaurants, got %d", len(got))
+	// Москва: Тверская, Арбат, Парк Горького и Сокол (неактивный не должен попасть)
+	if len(got) != 4 {
+		t.Fatalf("want 4 Moscow restaurants, got %d", len(got))
 	}
 	prev := -1
 	for _, r := range got {
@@ -91,8 +91,8 @@ func TestCandidatesWithoutCenter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 5 { // 6 в seed, один неактивен
-		t.Fatalf("want 5 active, got %d", len(got))
+	if len(got) != 7 { // 8 в seed, один неактивен
+		t.Fatalf("want 7 active, got %d", len(got))
 	}
 	for _, r := range got {
 		if r.DistanceM != nil {
@@ -186,8 +186,9 @@ func TestAntimeridianCandidates(t *testing.T) {
 func TestImageURLRoundTripAndConstraint(t *testing.T) {
 	s := newStore(t)
 	rs, _ := seed.Restaurants()
-	if rs[0].ImageURL == "" {
-		t.Fatal("seed must contain imageUrl")
+	rs[0].ImageURL = "https://cdn.example.com/original.jpg"
+	if err := s.Upsert(ctx, rs); err != nil {
+		t.Fatal(err)
 	}
 	r, err := s.Get(ctx, rs[0].ID, now)
 	if err != nil {

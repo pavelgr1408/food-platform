@@ -1,0 +1,118 @@
+{
+  "source": "OpenAI ImageGen, встроенный инструмент, синтетические изображения для Food Platform",
+  "rights": "https://openai.com/policies/terms-of-use/#content",
+  "images": [
+    {
+      "path": "demo-catalog/tverskaya.webp",
+      "sha256": "06d7b5a46d9364944e37eed9628dea88983ceb20140868f4df86a508bf30c78b",
+      "ids": [
+        "a1000000-0000-4000-8000-000000000001",
+        "11111111-1111-4111-8111-111111111111"
+      ]
+    },
+    {
+      "path": "demo-catalog/arbat.webp",
+      "sha256": "227911bd5155a5caf8b38fff0903c221a520f5dd07293b4b42de812d58eb916c",
+      "ids": [
+        "a1000000-0000-4000-8000-000000000002"
+      ]
+    },
+    {
+      "path": "demo-catalog/gorky.webp",
+      "sha256": "470b88237ebfbb6db303292c96455c92e64edba6e509bd5ed515cece781eff15",
+      "ids": [
+        "a1000000-0000-4000-8000-000000000003"
+      ]
+    },
+    {
+      "path": "demo-catalog/nevsky.webp",
+      "sha256": "e826faf14703297f57b987402041e757a7cd0176e5a12640e00666adde946db9",
+      "ids": [
+        "a1000000-0000-4000-8000-000000000004",
+        "33333333-3333-4333-8333-333333333333"
+      ]
+    },
+    {
+      "path": "demo-catalog/baumana.webp",
+      "sha256": "230a382be275f2d880f7255b30711680dad35fe0ee3ba9b3aa3e94f6a68be6f8",
+      "ids": [
+        "a1000000-0000-4000-8000-000000000005"
+      ]
+    },
+    {
+      "path": "demo-catalog/sokol.webp",
+      "sha256": "8dd3a9060670d03c837097813ddae1ce3df344237e67970000a2ad655e25a4cf",
+      "ids": [
+        "a1000000-0000-4000-8000-000000000007"
+      ]
+    },
+    {
+      "path": "demo-catalog/vasilievsky.webp",
+      "sha256": "f3ca98b91982bf43c905989bd6aa4a1ed758918095c52dbb9f6d8da3a08cc137",
+      "ids": [
+        "a1000000-0000-4000-8000-000000000008"
+      ]
+    },
+    {
+      "path": "demo-catalog/mock-station.webp",
+      "sha256": "78f2d254ef1db95d9d757a87cb131e3ba0ac764348f50f5c430bfcde1e4f1dc2",
+      "ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ]
+    },
+    {
+      "path": "demo-catalog/blt-classic.webp",
+      "sha256": "6c11cc6fe239ffa855b2fdba4ac474b353e327b65c19d521d9757984dc385c7b",
+      "ids": [
+        "e3b2ee28-b09b-5140-b03e-3fbfba1b8599",
+        "9572b2e1-3cc5-5203-922c-d36949c796d3",
+        "2beb9e31-41ad-5a39-85d6-98e6f0a0b4e1",
+        "b0e98c73-f54b-5202-8d20-f66ecf7b2712",
+        "1a83b1c1-8f44-5a5d-b875-d01bbdae5839",
+        "5627133d-d611-5646-b131-ed79bed0396d",
+        "596fb021-35f5-56e7-9687-bee9f717646c"
+      ]
+    },
+    {
+      "path": "demo-catalog/cola.webp",
+      "sha256": "d156e51c960f91d87a7c97cbf729700e1a64d22a724a24b0077c031d01a3768f",
+      "ids": [
+        "73d85167-aab6-574a-a11e-97b302845f6b",
+        "6df31082-144f-5271-b1b0-6c22380cd633",
+        "056ade0c-297a-57a4-af4c-cdd46180cb8e",
+        "11432ec8-35ef-57f2-9902-48141b815df8",
+        "99516ae8-988b-5d83-9b74-e5e37b2acba1",
+        "0d0db502-aa01-568c-aeaf-d344e76ae61c",
+        "8b88a7ad-1a69-5a91-bb45-90779dde0446"
+      ]
+    },
+    {
+      "path": "demo-catalog/brownie.webp",
+      "sha256": "9df340cc7f897ca5418608a69c2bff1c98469b24184111256772201bd927387e",
+      "ids": [
+        "044d352e-b3ac-5196-9ad2-586c144c47c8",
+        "0722299c-6e07-54fd-986a-4799bfb02c9d",
+        "f726415f-7fe9-5422-9b1c-da2057b37353",
+        "df37ac35-4fc5-5c52-8746-15a11e4294c0",
+        "71fb3f47-5184-5316-a9e0-8f2198d4dcca",
+        "6f9c79bf-bbfd-504a-b0ab-f438030053ba",
+        "d63d55aa-434d-5a5b-a4d6-3658d19e3547",
+        "i-brownie"
+      ]
+    },
+    {
+      "path": "demo-catalog/mock-burger.webp",
+      "sha256": "3423bb3b2606e816d317f3bd77970d85094043870ec0bdcbae03ad9bde4540ec",
+      "ids": [
+        "i-burger"
+      ]
+    },
+    {
+      "path": "demo-catalog/mock-lemonade.webp",
+      "sha256": "8f08ba450420954d34e1ac56796bbd463cc31367fec47867bf205d17328c1ffa",
+      "ids": [
+        "i-cola"
+      ]
+    }
+  ]
+}
