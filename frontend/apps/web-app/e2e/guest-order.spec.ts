@@ -61,15 +61,26 @@ test("гость выбирает самовывоз для неоплаченн
 // Сквозной сценарий гостя на мок-бэкенде: поиск → меню → корзина → самовывоз → онлайн-оплата → мок-шлюз → заказ принят.
 test("гость: от поиска до оплаченного заказа", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Лоток на Тверской/ })).toBeVisible();
-  await page.getByRole("link", { name: /Лоток на Тверской/ }).click();
+  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  const cover = 'img[src="/demo-catalog/tverskaya.webp"]';
+  const burger = 'img[src="/demo-catalog/mock-burger.webp"]';
+  await restaurant.scrollIntoViewIfNeeded();
+  await expect(restaurant.locator(cover)).toHaveJSProperty("naturalWidth", 896);
+  await restaurant.click();
+  await expect(page.locator(cover)).toHaveJSProperty("naturalWidth", 896);
+
+  const dish = page.getByRole("button", { name: "О блюде «Бургер «Классика»»" });
+  await dish.scrollIntoViewIfNeeded();
+  await expect(dish.locator(burger)).toHaveJSProperty("naturalWidth", 480);
 
   await page.getByRole("button", { name: "Выбрать «Бургер «Классика»»" }).click();
+  await expect(page.getByRole("dialog").locator(burger)).toHaveJSProperty("naturalWidth", 480);
   await page.getByRole("dialog").getByLabel(/Двойной сыр/).check();
   await page.getByRole("dialog").getByRole("button", { name: /В корзину · 299/ }).click();
   await page.getByRole("main").getByRole("link", { name: "К оформлению" }).click();
 
   await expect(page.getByRole("heading", { name: "Корзина" })).toBeVisible();
+  await expect(page.locator(burger)).toHaveJSProperty("naturalWidth", 480);
   await page.getByRole("radio", { name: "Самовывоз" }).check({ force: true });
   await expect(page.getByText(/Выбрано: самовывоз/)).toBeVisible();
   await page.getByRole("radio", { name: "Картой онлайн" }).check({ force: true });
@@ -83,6 +94,9 @@ test("гость: от поиска до оплаченного заказа", a
   await expect(page.getByRole("heading", { name: "Мок-шлюз оплаты" })).toBeVisible();
   await page.getByRole("button", { name: "Оплатить успешно" }).click();
   await expect(page.getByText("Оплачено")).toBeVisible({ timeout: 15_000 });
+
+  await page.locator(burger).scrollIntoViewIfNeeded();
+  await expect(page.locator(burger)).toHaveJSProperty("naturalWidth", 480);
 
   // заказ попал в локальную историю
   await page.getByRole("link", { name: /заказы/i }).click();

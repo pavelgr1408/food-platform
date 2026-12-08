@@ -2,38 +2,118 @@
   "templates": {
     "classic": [
       { "category": "Бургеры", "items": [
-        { "key": "blt-classic", "name": "BLT Классик", "description": "Бекон, салат, томат, фирменный соус", "imageUrl": "https://picsum.photos/seed/lotok-blt-classic/640/480", "price": 34900,
-          "modifiers": [
-            { "key": "extra-bacon", "name": "Двойной бекон", "price": 8900 },
-            { "key": "cheddar", "name": "Сыр чеддер", "price": 5000 },
-            { "key": "no-onion", "name": "Без лука", "price": 0 }
-          ] },
-        { "key": "chicken-burger", "name": "Чикен бургер", "description": "Куриная котлета, айсберг, соус сацебели", "imageUrl": "https://picsum.photos/seed/lotok-chicken-burger/640/480", "price": 31900,
-          "modifiers": [ { "key": "spicy-sauce", "name": "Острый соус", "price": 2000 } ] },
-        { "key": "veggie-burger", "name": "Веджи бургер", "description": "Овощная котлета, авокадо, томат", "imageUrl": "https://picsum.photos/seed/lotok-veggie-burger/640/480", "price": 29900 }
+        { "key": "blt-classic", "name": "BLT Классик", "description": "Говяжья котлета, бекон, салат, томат и фирменный соус", "price": 34900, "modifiers": [{ "key": "extra-bacon", "name": "Двойной бекон", "price": 8900 }, { "key": "cheddar", "name": "Сыр чеддер", "price": 5000 }, { "key": "no-onion", "name": "Без лука", "price": 0 }] },
+        { "key": "chicken-burger", "name": "Чикен бургер", "description": "Куриная котлета, айсберг, соус сацебели", "price": 31900, "modifiers": [{ "key": "spicy-sauce", "name": "Острый соус", "price": 2000 }] },
+        { "key": "veggie-burger", "name": "Веджи бургер", "description": "Овощная котлета, авокадо, томат", "price": 29900 },
+        { "key": "smash-cheese", "name": "Смэш чизбургер", "description": "Две тонкие говяжьи котлеты, чеддер, маринованный огурец", "price": 42900, "modifiers": [{ "key": "double-cheddar", "name": "Дополнительный чеддер", "price": 5000 }] },
+        { "key": "bbq-mushroom", "name": "Бургер с грибами BBQ", "description": "Говядина, жареные шампиньоны, красный лук и соус барбекю", "price": 39900 }
       ] },
       { "category": "Сэндвичи", "items": [
-        { "key": "club", "name": "Клаб-сэндвич", "description": "Курица, бекон, яйцо, томат", "imageUrl": "https://picsum.photos/seed/lotok-club/640/480", "price": 27900 }
+        { "key": "club", "name": "Клаб-сэндвич", "description": "Курица, бекон, яйцо, томат", "price": 27900 },
+        { "key": "turkey-toast", "name": "Тост с индейкой", "description": "Индейка, гауда и горчичный соус на пшеничном хлебе", "price": 28900 },
+        { "key": "tuna-melt", "name": "Туна-мелт", "description": "Тунец, маринованный огурец и расплавленный чеддер", "price": 31900 },
+        { "key": "caprese", "name": "Сэндвич капрезе", "description": "Чиабатта с моцареллой, томатами и базиликовым песто", "price": 29900 },
+        { "key": "roastbeef", "name": "Сэндвич с ростбифом", "description": "Ростбиф, руккола и сливочный соус с хреном", "price": 37900, "modifiers": [{ "key": "extra-beef", "name": "Дополнительный ростбиф", "price": 9500 }] }
       ] },
       { "category": "Напитки", "items": [
-        { "key": "cola", "name": "Кола 0,5", "description": "", "imageUrl": "https://picsum.photos/seed/lotok-cola/640/480", "price": 12900 },
-        { "key": "lemonade", "name": "Лимонад домашний", "description": "Лимон, мята", "imageUrl": "https://picsum.photos/seed/lotok-lemonade/640/480", "price": 18900,
-          "modifiers": [ { "key": "large", "name": "Большой 0,7", "price": 6000 } ] },
-        { "key": "americano", "name": "Американо", "description": "", "imageUrl": "https://picsum.photos/seed/lotok-americano/640/480", "price": 14900,
-          "modifiers": [ { "key": "oat-milk", "name": "Овсяное молоко", "price": 5000 } ] }
+        { "key": "cola", "name": "Кола 0,5", "description": "Охлаждённая газированная кола, 500 мл", "price": 12900 },
+        { "key": "lemonade", "name": "Лимонад домашний", "description": "Лимон, мята", "price": 18900, "modifiers": [{ "key": "large", "name": "Большой 0,7", "price": 6000 }] },
+        { "key": "americano", "name": "Американо", "description": "Двойной эспрессо с горячей водой, 250 мл", "price": 14900, "modifiers": [{ "key": "oat-milk", "name": "Овсяное молоко", "price": 5000 }] },
+        { "key": "cranberry-mors", "name": "Морс клюквенный", "description": "Клюквенный морс с лёгкой кислинкой, 330 мл", "price": 14900 },
+        { "key": "iced-tea", "name": "Холодный чай с персиком", "description": "Чёрный чай, персиковое пюре и лёд, 400 мл", "price": 18900 }
       ] },
       { "category": "Десерты", "items": [
-        { "key": "brownie", "name": "Брауни", "description": "Шоколадный брауни с орехами", "imageUrl": "https://picsum.photos/seed/lotok-brownie/640/480", "price": 17900 }
+        { "key": "brownie", "name": "Брауни", "description": "Шоколадный брауни с орехами", "price": 17900 },
+        { "key": "berry-cheesecake", "name": "Чизкейк с черникой", "description": "Сливочный чизкейк на песочном корже с черничным соусом", "price": 23900 },
+        { "key": "carrot-cake", "name": "Морковный торт", "description": "Пряный морковный бисквит, грецкий орех и крем-чиз", "price": 22900 },
+        { "key": "apple-crumble", "name": "Яблочный крамбл", "description": "Печёное яблоко с корицей под овсяной крошкой", "price": 19900, "modifiers": [{ "key": "vanilla-scoop", "name": "Шарик ванильного мороженого", "price": 7000 }] },
+        { "key": "oat-cookie", "name": "Овсяное печенье", "description": "Мягкое печенье с овсяными хлопьями и тёмным шоколадом", "price": 9900 }
+      ] },
+      { "category": "Картофель и закуски", "items": [
+        { "key": "fries", "name": "Картофель фри", "description": "Золотистый картофель с морской солью, 120 г", "price": 13900, "modifiers": [{ "key": "cheese-sauce", "name": "Сырный соус", "price": 3500 }] },
+        { "key": "wedges", "name": "Картофель по-деревенски", "description": "Картофельные дольки с паприкой и чесноком, 150 г", "price": 16900 },
+        { "key": "onion-rings", "name": "Луковые кольца", "description": "Шесть колец в хрустящей панировке со сливочным дипом", "price": 17900 },
+        { "key": "mozzarella-sticks", "name": "Палочки из моцареллы", "description": "Пять сырных палочек с томатным соусом", "price": 22900 },
+        { "key": "wings", "name": "Куриные крылья BBQ", "description": "Шесть запечённых крыльев в дымной глазури", "price": 27900 }
+      ] },
+      { "category": "Салаты", "items": [
+        { "key": "caesar", "name": "Цезарь с курицей", "description": "Романо, куриное филе, сухарики и пармезан", "price": 32900 },
+        { "key": "green-salad", "name": "Зелёный салат", "description": "Микс листьев, огурец, авокадо и лимонная заправка", "price": 26900 },
+        { "key": "greek-salad", "name": "Греческий салат", "description": "Томаты, сладкий перец, маслины и рассольный сыр", "price": 27900 },
+        { "key": "coleslaw", "name": "Коул-слоу", "description": "Два вида капусты, морковь и сливочная заправка", "price": 12900 },
+        { "key": "quinoa-salad", "name": "Салат с киноа и тыквой", "description": "Киноа, запечённая тыква, шпинат и семечки", "price": 30900 }
+      ] },
+      { "category": "Завтраки", "items": [
+        { "key": "egg-muffin", "name": "Маффин с яйцом и сыром", "description": "Английская булочка с яйцом и чеддером", "price": 18900, "modifiers": [{ "key": "breakfast-bacon", "name": "Хрустящий бекон", "price": 7000 }] },
+        { "key": "porridge", "name": "Овсянка с ягодами", "description": "Овсяные хлопья на молоке, черника и мёд", "price": 17900 },
+        { "key": "syrniki", "name": "Сырники со сметаной", "description": "Три творожных сырника со сметаной", "price": 25900, "modifiers": [{ "key": "berry-jam", "name": "Ягодное варенье", "price": 4000 }] },
+        { "key": "granola", "name": "Йогурт с гранолой", "description": "Густой йогурт, ореховая гранола и кусочки груши", "price": 21900 },
+        { "key": "scramble", "name": "Скрэмбл на тосте", "description": "Нежные яйца, тост из ржаного хлеба и зелёный лук", "price": 24900 }
+      ] },
+      { "category": "Кофе и чай", "items": [
+        { "key": "espresso", "name": "Двойной эспрессо", "description": "Двойная порция эспрессо средней обжарки, 60 мл", "price": 13900 },
+        { "key": "cappuccino", "name": "Капучино", "description": "Эспрессо и молочная пена, 250 мл", "price": 19900, "modifiers": [{ "key": "plant-milk", "name": "На овсяном молоке", "price": 5000 }] },
+        { "key": "latte", "name": "Латте", "description": "Эспрессо с горячим молоком, 350 мл", "price": 22900, "modifiers": [{ "key": "vanilla-syrup", "name": "Ванильный сироп", "price": 3500 }] },
+        { "key": "black-tea", "name": "Чёрный чай с чабрецом", "description": "Листовой чёрный чай с ароматным чабрецом, 350 мл", "price": 14900 },
+        { "key": "sea-buckthorn-tea", "name": "Облепиховый чай", "description": "Облепиха, апельсин, мёд и имбирь, 350 мл", "price": 21900 }
       ] }
     ],
     "kiosk": [
       { "category": "Бургеры", "items": [
-        { "key": "blt-classic", "name": "BLT Классик", "description": "Бекон, салат, томат, фирменный соус", "imageUrl": "https://picsum.photos/seed/lotok-blt-classic/640/480", "price": 33900,
-          "modifiers": [ { "key": "cheddar", "name": "Сыр чеддер", "price": 5000 } ] }
+        { "key": "blt-classic", "name": "BLT Классик", "description": "Говяжья котлета, бекон, салат, томат и фирменный соус", "price": 33900, "modifiers": [{ "key": "cheddar", "name": "Сыр чеддер", "price": 5000 }] },
+        { "key": "chicken-burger", "name": "Чикен бургер", "description": "Куриная котлета, айсберг, соус сацебели", "price": 31900, "modifiers": [{ "key": "spicy-sauce", "name": "Острый соус", "price": 2000 }] },
+        { "key": "veggie-burger", "name": "Веджи бургер", "description": "Овощная котлета, авокадо, томат", "price": 29900 },
+        { "key": "smash-cheese", "name": "Смэш чизбургер", "description": "Две тонкие говяжьи котлеты, чеддер, маринованный огурец", "price": 42900, "modifiers": [{ "key": "double-cheddar", "name": "Дополнительный чеддер", "price": 5000 }] },
+        { "key": "bbq-mushroom", "name": "Бургер с грибами BBQ", "description": "Говядина, жареные шампиньоны, красный лук и соус барбекю", "price": 39900 }
       ] },
       { "category": "Напитки", "items": [
-        { "key": "cola", "name": "Кола 0,5", "description": "", "imageUrl": "https://picsum.photos/seed/lotok-cola/640/480", "price": 12900 },
-        { "key": "americano", "name": "Американо", "description": "", "imageUrl": "https://picsum.photos/seed/lotok-americano/640/480", "price": 14900 }
+        { "key": "cola", "name": "Кола 0,5", "description": "Охлаждённая газированная кола, 500 мл", "price": 12900 },
+        { "key": "americano", "name": "Американо", "description": "Двойной эспрессо с горячей водой, 250 мл", "price": 14900 },
+        { "key": "lemonade", "name": "Лимонад домашний", "description": "Лимон, мята", "price": 18900, "modifiers": [{ "key": "large", "name": "Большой 0,7", "price": 6000 }] },
+        { "key": "cranberry-mors", "name": "Морс клюквенный", "description": "Клюквенный морс с лёгкой кислинкой, 330 мл", "price": 14900 },
+        { "key": "iced-tea", "name": "Холодный чай с персиком", "description": "Чёрный чай, персиковое пюре и лёд, 400 мл", "price": 18900 }
+      ] },
+      { "category": "Сэндвичи", "items": [
+        { "key": "club", "name": "Клаб-сэндвич", "description": "Курица, бекон, яйцо, томат", "price": 27900 },
+        { "key": "turkey-toast", "name": "Тост с индейкой", "description": "Индейка, гауда и горчичный соус на пшеничном хлебе", "price": 28900 },
+        { "key": "tuna-melt", "name": "Туна-мелт", "description": "Тунец, маринованный огурец и расплавленный чеддер", "price": 31900 },
+        { "key": "caprese", "name": "Сэндвич капрезе", "description": "Чиабатта с моцареллой, томатами и базиликовым песто", "price": 29900 },
+        { "key": "roastbeef", "name": "Сэндвич с ростбифом", "description": "Ростбиф, руккола и сливочный соус с хреном", "price": 37900, "modifiers": [{ "key": "extra-beef", "name": "Дополнительный ростбиф", "price": 9500 }] }
+      ] },
+      { "category": "Десерты", "items": [
+        { "key": "brownie", "name": "Брауни", "description": "Шоколадный брауни с орехами", "price": 17900 },
+        { "key": "berry-cheesecake", "name": "Чизкейк с черникой", "description": "Сливочный чизкейк на песочном корже с черничным соусом", "price": 23900 },
+        { "key": "carrot-cake", "name": "Морковный торт", "description": "Пряный морковный бисквит, грецкий орех и крем-чиз", "price": 22900 },
+        { "key": "apple-crumble", "name": "Яблочный крамбл", "description": "Печёное яблоко с корицей под овсяной крошкой", "price": 19900, "modifiers": [{ "key": "vanilla-scoop", "name": "Шарик ванильного мороженого", "price": 7000 }] },
+        { "key": "oat-cookie", "name": "Овсяное печенье", "description": "Мягкое печенье с овсяными хлопьями и тёмным шоколадом", "price": 9900 }
+      ] },
+      { "category": "Картофель и закуски", "items": [
+        { "key": "fries", "name": "Картофель фри", "description": "Золотистый картофель с морской солью, 120 г", "price": 13900, "modifiers": [{ "key": "cheese-sauce", "name": "Сырный соус", "price": 3500 }] },
+        { "key": "wedges", "name": "Картофель по-деревенски", "description": "Картофельные дольки с паприкой и чесноком, 150 г", "price": 16900 },
+        { "key": "onion-rings", "name": "Луковые кольца", "description": "Шесть колец в хрустящей панировке со сливочным дипом", "price": 17900 },
+        { "key": "mozzarella-sticks", "name": "Палочки из моцареллы", "description": "Пять сырных палочек с томатным соусом", "price": 22900 },
+        { "key": "wings", "name": "Куриные крылья BBQ", "description": "Шесть запечённых крыльев в дымной глазури", "price": 27900 }
+      ] },
+      { "category": "Салаты", "items": [
+        { "key": "caesar", "name": "Цезарь с курицей", "description": "Романо, куриное филе, сухарики и пармезан", "price": 32900 },
+        { "key": "green-salad", "name": "Зелёный салат", "description": "Микс листьев, огурец, авокадо и лимонная заправка", "price": 26900 },
+        { "key": "greek-salad", "name": "Греческий салат", "description": "Томаты, сладкий перец, маслины и рассольный сыр", "price": 27900 },
+        { "key": "coleslaw", "name": "Коул-слоу", "description": "Два вида капусты, морковь и сливочная заправка", "price": 12900 },
+        { "key": "quinoa-salad", "name": "Салат с киноа и тыквой", "description": "Киноа, запечённая тыква, шпинат и семечки", "price": 30900 }
+      ] },
+      { "category": "Завтраки", "items": [
+        { "key": "egg-muffin", "name": "Маффин с яйцом и сыром", "description": "Английская булочка с яйцом и чеддером", "price": 18900, "modifiers": [{ "key": "breakfast-bacon", "name": "Хрустящий бекон", "price": 7000 }] },
+        { "key": "porridge", "name": "Овсянка с ягодами", "description": "Овсяные хлопья на молоке, черника и мёд", "price": 17900 },
+        { "key": "syrniki", "name": "Сырники со сметаной", "description": "Три творожных сырника со сметаной", "price": 25900, "modifiers": [{ "key": "berry-jam", "name": "Ягодное варенье", "price": 4000 }] },
+        { "key": "granola", "name": "Йогурт с гранолой", "description": "Густой йогурт, ореховая гранола и кусочки груши", "price": 21900 },
+        { "key": "scramble", "name": "Скрэмбл на тосте", "description": "Нежные яйца, тост из ржаного хлеба и зелёный лук", "price": 24900 }
+      ] },
+      { "category": "Кофе и чай", "items": [
+        { "key": "espresso", "name": "Двойной эспрессо", "description": "Двойная порция эспрессо средней обжарки, 60 мл", "price": 13900 },
+        { "key": "cappuccino", "name": "Капучино", "description": "Эспрессо и молочная пена, 250 мл", "price": 19900, "modifiers": [{ "key": "plant-milk", "name": "На овсяном молоке", "price": 5000 }] },
+        { "key": "latte", "name": "Латте", "description": "Эспрессо с горячим молоком, 350 мл", "price": 22900, "modifiers": [{ "key": "vanilla-syrup", "name": "Ванильный сироп", "price": 3500 }] },
+        { "key": "black-tea", "name": "Чёрный чай с чабрецом", "description": "Листовой чёрный чай с ароматным чабрецом, 350 мл", "price": 14900 },
+        { "key": "sea-buckthorn-tea", "name": "Облепиховый чай", "description": "Облепиха, апельсин, мёд и имбирь, 350 мл", "price": 21900 }
       ] }
     ]
   },
@@ -42,6 +122,8 @@
     { "restaurantId": "a1000000-0000-4000-8000-000000000002", "template": "classic", "unavailable": ["chicken-burger", "cheddar"] },
     { "restaurantId": "a1000000-0000-4000-8000-000000000003", "template": "kiosk" },
     { "restaurantId": "a1000000-0000-4000-8000-000000000004", "template": "classic" },
-    { "restaurantId": "a1000000-0000-4000-8000-000000000005", "template": "classic" }
+    { "restaurantId": "a1000000-0000-4000-8000-000000000005", "template": "classic" },
+    { "restaurantId": "a1000000-0000-4000-8000-000000000007", "template": "classic", "unavailable": ["wings"] },
+    { "restaurantId": "a1000000-0000-4000-8000-000000000008", "template": "classic" }
   ]
 }
