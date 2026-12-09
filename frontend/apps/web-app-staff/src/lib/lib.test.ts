@@ -1,6 +1,7 @@
+import { isOrderSettled } from "@fp/ui";
 import { describe, expect, it } from "vitest";
 import { parsePercent, percentInput, phaseOf, rublesInput, utcToZoned, zonedToUtcIso } from "./promo";
-import { canTakePosPayment, cancelVerdict, isSettled, ORDER_NUMBER } from "./order";
+import { canTakePosPayment, cancelVerdict, ORDER_NUMBER } from "./order";
 
 describe("promo", () => {
   it("процент: сотые доли без float", () => {
@@ -45,8 +46,14 @@ describe("order", () => {
   it("отмена и завершённость", () => {
     expect(cancelVerdict({ status: "accepted" }).ok).toBe(true);
     expect(cancelVerdict({ status: "cooking" }).ok).toBe(false);
-    expect(isSettled({ status: "cancelled", paymentStatus: "pending", refundStatus: undefined })).toBe(true);
-    expect(isSettled({ status: "cancelled", paymentStatus: "paid", refundStatus: "pending" })).toBe(false);
-    expect(isSettled({ status: "accepted", paymentStatus: "paid", refundStatus: undefined })).toBe(false);
+    expect(isOrderSettled({ status: "cancelled", paymentStatus: "pending" })).toBe(false);
+    expect(isOrderSettled({ status: "cancelled", paymentStatus: "declined" })).toBe(true);
+    expect(isOrderSettled({ status: "cancelled", paymentStatus: "paid" })).toBe(false);
+    expect(isOrderSettled({ status: "not_received", statusReason: "undelivered", paymentStatus: "paid" })).toBe(false);
+    expect(isOrderSettled({ status: "not_received", statusReason: "pickup_timeout", paymentStatus: "paid" })).toBe(true);
+    expect(isOrderSettled({ status: "cancelled", paymentStatus: "paid", refundStatus: "failed" })).toBe(true);
+    expect(isOrderSettled({ status: "cancelled", paymentStatus: "paid", refundStatus: "refunded" })).toBe(true);
+    expect(isOrderSettled({ status: "cancelled", paymentStatus: "paid", refundStatus: "pending" })).toBe(false);
+    expect(isOrderSettled({ status: "accepted", paymentStatus: "paid", refundStatus: undefined })).toBe(false);
   });
 });

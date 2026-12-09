@@ -1,3 +1,4 @@
+import type { Order } from "@fp/api";
 import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -295,5 +296,54 @@ describe("баг-репорт 2026-11-07: UI", () => {
     await waitFor(() => expect([...db.orders.values()][0]!.attempt).toBeGreaterThan(0));
     server.events.removeListener("request:start", on);
     expect(posts).toBe(1);
+  });
+});
+
+describe("оплата и возврат в карточке покупателя", () => {
+  function showOrder(orderFields: Pick<Order, "status" | "statusReason" | "paymentStatus" | "fulfillment">) {
+    const id = "00000000-0000-4000-8000-0000000000cc";
+    const total = { amount: 24900, currency: "RUB" };
+    const order: Order = {
+      id, number: "R1-261130-0001", restaurantId: R1, createdAt: new Date().toISOString(),
+      paymentMethod: "online_card", items: [], subtotal: total, total, discountTotal: { ...total, amount: 0 },
+      ...orderFields,
+    };
+    db.orders.set(id, { order, owner: null, attempt: 0, polls: 0 });
+    renderApp(`/orders/${id}`);
+    return order;
+  }
+
+  it.each([
+    { status: "cancelled", reason: "customer_request", heading: "Заказ отменён", outcome: "refunded", message: "Деньги возвращены." },
+    { status: "not_received", reason: "undelivered", heading: "Заказ не получен", outcome: "failed", message: /Обратитесь в поддержку ресторана/ },
+  ] as const)("видит позднюю оплату и исход возврата при $reason без перезагрузки", async (scenario) => {
+    const order = showOrder({
+      status: scenario.status, statusReason: scenario.reason, paymentStatus: "pending",
+      fulfillment: { type: scenario.status === "cancelled" ? "pickup" : "delivery" },
+    });
+
+    const waiting = scenario.status === "cancelled" ? "Оплата пока не подтверждена." : "Ожидаем результат сверки оплаты.";
+    expect(await screen.findByText(waiting)).toBeInTheDocument();
+    order.paymentStatus = "paid";
+    expect(await screen.findByText(/Оплата подтверждена. Ожидаем статус возврата/, undefined, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Заказ передан на кухню/)).not.toBeInTheDocument();
+
+    order.refundStatus = "pending";
+    expect(await screen.findByText(/Возврат денег выполняется/, undefined, { timeout: 8000 })).toBeInTheDocument();
+    order.refundStatus = scenario.outcome;
+    expect(await screen.findByText(scenario.message, undefined, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: scenario.heading })).toBeInTheDocument();
+  }, 30_000);
+
+  it.each([
+    { status: "cancelled", reason: "payment_timeout", payment: "pending", heading: "Заказ отменён" },
+    { status: "not_received", reason: "pickup_timeout", payment: "paid", heading: "Заказ не получен" },
+  ] as const)("не обещает возврат при $reason", async (scenario) => {
+    showOrder({
+      status: scenario.status, statusReason: scenario.reason, paymentStatus: scenario.payment,
+      fulfillment: { type: "pickup" },
+    });
+    expect(await screen.findByRole("heading", { name: scenario.heading })).toBeInTheDocument();
+    expect(screen.queryByText(/возврат|заказ передан на кухню/i)).not.toBeInTheDocument();
   });
 });

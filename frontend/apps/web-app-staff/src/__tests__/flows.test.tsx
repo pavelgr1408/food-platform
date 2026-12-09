@@ -284,7 +284,7 @@ describe("отмена (UC-STF-08)", () => {
     await screen.findByText("Оплачен");
     await user.click(screen.getByRole("button", { name: "Отменить заказ" }));
     const dlg = await screen.findByRole("dialog", { name: "Отменить заказ?" });
-    expect(within(dlg).getByText(/деньги вернутся клиенту автоматически/)).toBeInTheDocument();
+    expect(within(dlg).getByText(/После отмены система запустит возврат/)).toBeInTheDocument();
     await user.click(within(dlg).getByRole("button", { name: "Отменить заказ" }));
     expect(await screen.findByText("Возврат денег клиенту выполняется.")).toBeInTheDocument();
     db.orders.get(o.id)!.refund!.requestedAt = new Date(Date.now() - 5000).toISOString();
@@ -469,4 +469,30 @@ describe("очередь: переключение вкладок", () => {
     expect(screen.queryByText("Готовых заказов нет.")).not.toBeInTheDocument();
     expect(await screen.findByText(cooking.number)).toBeInTheDocument();
   });
+});
+
+describe("поздняя оплата в открытой карточке персонала", () => {
+  it.each([
+    { status: "cancelled", reason: "customer_request", outcome: "refunded", message: "Деньги клиенту возвращены." },
+    { status: "not_received", reason: "undelivered", outcome: "failed", message: /Обработайте вручную/ },
+  ] as const)("показывает оплату и исход возврата при $reason", async (scenario) => {
+    const { id, number } = await faxOrder();
+    const order = db.orders.get(id)!.order;
+    order.status = scenario.status;
+    order.statusReason = scenario.reason;
+    if (scenario.status === "not_received") order.fulfillment = { type: "delivery" };
+
+    await renderApp(`/o/${number}`, PHONES.staff);
+    const waiting = scenario.status === "cancelled" ? "Оплата пока не подтверждена" : /Ожидаем результат сверки оплаты/;
+    expect(await screen.findByText(waiting)).toBeInTheDocument();
+    order.paymentStatus = "paid";
+    expect(await screen.findByText("Оплачен", { exact: true }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByText(/Ожидаем статус возврата/)).toBeInTheDocument();
+
+    order.refundStatus = "pending";
+    expect(await screen.findByText("Возврат денег клиенту выполняется.", undefined, { timeout: 8000 })).toBeInTheDocument();
+    order.refundStatus = scenario.outcome;
+    expect(await screen.findByText(scenario.message, undefined, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Выдать заказ" })).toBeDisabled();
+  }, 30_000);
 });

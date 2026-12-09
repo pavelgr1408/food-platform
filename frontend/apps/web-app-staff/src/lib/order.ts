@@ -1,4 +1,5 @@
-import type { Order, PaymentMethodType, StaffOrder } from "@fp/api";
+import type { Order, PaymentMethodType } from "@fp/api";
+import { isRefundEligible } from "@fp/ui";
 
 export const PAY_LABEL: Record<PaymentMethodType, string> = { online_card: "Онлайн-оплата картой", pos: "На кассе", courier_card: "Картой курьеру" };
 export const TENDER_LABEL = { card: "Картой", cash: "Наличными" } as const;
@@ -41,8 +42,8 @@ export function cancelVerdict(o: Pick<Order, "status">): Verdict {
 export type Tone = "neutral" | "ok" | "warn" | "hot";
 
 /** Состояние оплаты одной фразой для кассира. */
-export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "status" | "delivery" | "paymentConfirmationPending">): { text: string; tone: Tone } {
-  if (o.status === "cancelled" && o.paymentStatus !== "paid") return { text: "Не оплачен", tone: "neutral" };
+export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "status" | "statusReason" | "delivery" | "paymentConfirmationPending">): { text: string; tone: Tone } {
+  if (isRefundEligible(o) && o.paymentStatus === "pending") return { text: "Оплата пока не подтверждена", tone: "warn" };
   if (o.paymentConfirmationPending) return { text: "Проверяем платёж", tone: "warn" };
   switch (o.paymentStatus) {
     case "paid": return { text: "Оплачен", tone: "ok" };
@@ -62,13 +63,6 @@ export function payBadge(o: Pick<Order, "paymentMethod" | "paymentStatus" | "sta
 export function itemsSummary(o: Pick<Order, "items">, max = 2): string {
   const parts = o.items.map((i) => (i.quantity > 1 ? `${i.quantity}× ${i.name}` : i.name));
   return parts.length > max ? `${parts.slice(0, max).join(", ")}, ещё ${parts.length - max}` : parts.join(", ");
-}
-
-/** Статус, после которого заказ уже не меняется сам, и деньги не движутся — опрос можно остановить. */
-export function isSettled(o: Pick<StaffOrder, "status" | "paymentStatus" | "refundStatus">): boolean {
-  const final = ["closed", "cancelled", "not_received", "delivered", "handed_over"].includes(o.status);
-  // у отменённого неоплаченного заказа paymentStatus=pending уже ничего не значит; ждём только возврат и неизвестный исход
-  return final && o.refundStatus !== "pending" && o.paymentStatus !== "unknown";
 }
 
 /** Валидный формат номера заказа (UC-STF-01), регистр не важен. */
