@@ -124,7 +124,8 @@ type Callback struct {
 	Fiscal      []byte // фискальные данные кассы (JSON-объект); пусто — нет
 }
 
-// HandleCallback применяет вебхук. source — способ оплаты, чьим каналом он пришёл (online_card — шлюз, pos — касса).
+// HandleCallback применяет вебхук. Канал online_card обслуживает онлайн-оплату и оплату курьеру,
+// канал pos — платежи кассы.
 // Повтор того же eventId — nil без эффекта. Подпись проверяет HTTP-слой.
 func (s *Service) HandleCallback(ctx context.Context, source domain.Method, cb Callback) error {
 	label := string(source)
@@ -145,7 +146,8 @@ func (s *Service) HandleCallback(ctx context.Context, source domain.Method, cb C
 	var changed bool
 	err := pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		p, err := s.st.GetPayment(ctx, tx, cb.PaymentID, true)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && (p.OrderID != cb.OrderID || p.Method != source)) {
+		sameChannel := p.Method == source || (source == domain.MethodOnlineCard && p.Method == domain.MethodCourierCard)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && (p.OrderID != cb.OrderID || !sameChannel)) {
 			s.m.Webhooks.WithLabelValues(label, "not_found").Inc()
 			return errPaymentNotFound
 		}

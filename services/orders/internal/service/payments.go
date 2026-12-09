@@ -35,9 +35,8 @@ type paymentStatusPayload struct {
 //	unknown  → paymentStatus=unknown (автоотмена по таймауту откладывается), pending → paymentStatus=pending.
 //
 // Защиты: событие старше уже применённого (по updatedAt) игнорируется; paid не перезаписывается;
-// paid по отменённому заказу НЕ возвращает его в работу и не публикует orders.state (производство не стартует) —
-// фиксируется paymentStatus=paid при status=cancelled, метрика и ошибка в лог — возврат запускает сам payment
-// (S6) и сообщает ход в refundStatus: он применяется независимо от защиты выше (pending → refunded|failed).
+// Для отмены и недоставки поздний paid меняет только денежный статус. Возврат запускает payment,
+// а refundStatus применяется независимо от защиты выше (pending → refunded|failed).
 func (s *Service) HandlePaymentStatus(ctx context.Context, tx pgx.Tx, ev kafka.Event) error {
 	var p paymentStatusPayload
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
@@ -79,11 +78,13 @@ func (s *Service) HandlePaymentStatus(ctx context.Context, tx pgx.Tx, ev kafka.E
 		return err
 	}
 
-	if o.Status == domain.StatusCancelled {
+	cancelled := o.Status == domain.StatusCancelled
+	undelivered := o.Status == domain.StatusNotReceived && o.StatusReason == ReasonUndelivered
+	if cancelled || undelivered {
 		if _, err := s.st.SetPaymentStatus(ctx, tx, o.ID, ps, at, false); err != nil {
 			return err
 		}
-		if s.m != nil {
+		if cancelled && s.m != nil {
 			s.m.PaidAfterCancel.Inc()
 		}
 		if p.RefundStatus == "" { // payment ещё не сообщил о возврате: он будет, пока считаем pending
@@ -91,7 +92,7 @@ func (s *Service) HandlePaymentStatus(ctx context.Context, tx pgx.Tx, ev kafka.E
 				return err
 			}
 		}
-		s.log.ErrorContext(ctx, "payment received for a cancelled order: refund required",
+		s.log.ErrorContext(ctx, "payment received for an unfulfilled order: refund required",
 			"order_id", o.ID, "payment_id", p.PaymentID, "order_status_reason", o.StatusReason)
 		return nil
 	}

@@ -2,6 +2,7 @@ package mock
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,17 +22,31 @@ type cr struct {
 
 func newCourier(t *testing.T) *cr {
 	t.Helper()
+	return courierWithGateway(t, func(int32) string { return "paid" })
+}
+
+func courierWithGateway(t *testing.T, gatewayStatus func(int32) string) *cr {
+	t.Helper()
 	hook := &received{}
 	hs := httptest.NewServer(hook.handler([]byte("dev-courier-webhook-secret")))
 	t.Cleanup(hs.Close)
 	c := &cr{t: t, hook: hook, pays: &atomic.Int32{}, paid: make(chan string, 4)}
 	gws := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c.pays.Add(1)
-		c.paid <- r.URL.Query().Get("id")
-		w.WriteHeader(200)
+		n := c.pays.Add(1)
+		select {
+		case c.paid <- r.URL.Query().Get("id"):
+		default:
+		}
+		status := gatewayStatus(n)
+		if status == "" {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprintf(w, `{"status":%q}`, status)
 	}))
 	t.Cleanup(gws.Close)
 	t.Setenv("MOCK_COURIER_WEBHOOK_URL", hs.URL)
+	t.Setenv("MOCK_COURIER_PAYMENT_WAIT", "650ms")
 	t.Setenv("MOCK_COURIER_PAY_ADMIN_URL", gws.URL+"/_admin/gateway/pay")
 	m := &courierMock{}
 	env := newEnv() // шаг D = 20 мс
@@ -204,6 +219,52 @@ func TestCourierCollectsPaymentOnDelivery(t *testing.T) {
 	}
 }
 
+func TestCourierPaymentControlsHandoff(t *testing.T) {
+	for _, tc := range []struct {
+		name, outcome, link, want string
+		gateway                   func(int32) string
+		minCalls, maxCalls        int32
+	}{
+		{"customer refuses", "refused_to_pay", "http://psp/pay/refused", "failed", func(int32) string { return "paid" }, 0, 0},
+		{"gateway declines", "delivered", "http://psp/pay/declined", "failed", func(int32) string { return "declined" }, 1, 1},
+		{"gateway unavailable", "delivered", "http://psp/pay/unknown", "failed", func(int32) string { return "" }, 2, 5},
+		{"gateway recovers", "delivered", "http://psp/pay/retry", "delivered", func(n int32) string {
+			if n == 1 {
+				return ""
+			}
+			return "paid"
+		}, 2, 2},
+		{"missing link", "delivered", "", "failed", func(int32) string { return "paid" }, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := courierWithGateway(t, tc.gateway)
+			if code, _ := c.call("POST", "/_admin/courier/next?outcome="+tc.outcome, "", nil); code != 200 {
+				t.Fatalf("choose outcome: %d", code)
+			}
+			code, job := c.create("courier-payment", fmt.Sprintf(`,"payment":{"url":%q,"amount":{"amount":100,"currency":"RUB"}}`, tc.link))
+			if code != 201 {
+				t.Fatalf("create delivery: %d", code)
+			}
+			c.hook.waitFor(t, 4)
+			statuses := c.statuses()
+			for _, status := range statuses[:3] {
+				if status == "delivered" || status == "failed" {
+					t.Fatalf("premature handoff outcome: %v", statuses)
+				}
+			}
+			final := c.hook.list[3]
+			if final["status"] != tc.want || final["paid"] != (tc.want == "delivered") ||
+				(tc.want == "failed" && final["reason"] != "undelivered") {
+				t.Fatalf("unexpected handoff: %v", final)
+			}
+			c.call("POST", "/_admin/courier/advance?id="+job["id"].(string)+"&status=delivered", "", nil)
+			if n := c.pays.Load(); n < tc.minCalls || n > tc.maxCalls {
+				t.Fatalf("collect payment calls = %d, want %d–%d", n, tc.minCalls, tc.maxCalls)
+			}
+		})
+	}
+}
+
 func TestCourierLatePaymentLink(t *testing.T) {
 	c := newCourier(t)
 	c.call("POST", "/_admin/courier/mode?couriers=off", "", nil) // заявка стоит: ссылку успеваем передать
@@ -231,24 +292,23 @@ func TestCourierLatePaymentLink(t *testing.T) {
 
 func TestCourierRedeliverAndFailureModes(t *testing.T) {
 	c := newCourier(t)
+	c.call("POST", "/_admin/courier/mode?couriers=off", "", nil)
 	_, j := c.create("r", "")
-	c.hook.waitFor(t, 1)
 	id := j["id"].(string)
-	first := c.hook.list[0]["eventId"]
+	if code, _ := c.call("POST", "/_admin/courier/advance?id="+id+"&status=assigned", "", nil); code != 200 {
+		t.Fatalf("advance: %d", code)
+	}
+	c.hook.waitFor(t, 1)
+	first := c.hook.list[0]
 	if code, _ := c.call("POST", "/_admin/courier/redeliver?id="+id, "", nil); code != 202 {
 		t.Fatalf("redeliver: %d", code)
 	}
-	c.hook.waitFor(t, 3)
-	dups := 0
-	c.hook.mu.Lock()
-	for _, e := range c.hook.list {
-		if e["eventId"] == first {
-			dups++
+	c.hook.waitFor(t, 2)
+	replay := c.hook.list[1]
+	for _, field := range []string{"eventId", "status", "timestamp"} {
+		if replay[field] != first[field] {
+			t.Fatalf("redelivery changed %s: %v → %v", field, first[field], replay[field])
 		}
-	}
-	c.hook.mu.Unlock()
-	if dups < 2 {
-		t.Fatalf("redelivery must repeat the same eventId (%d)", dups)
 	}
 	c.call("POST", "/_admin/courier/mode?create=error", "", nil)
 	if code, _ := c.create("e", ""); code != 503 {

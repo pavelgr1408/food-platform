@@ -231,22 +231,36 @@ func TestStaleDeliveryEventIgnored(t *testing.T) {
 	}
 }
 
-func TestPayOnDeliveryClosesWhenPaymentConfirmed(t *testing.T) {
-	e := newEnv(t)
-	o := e.deliveryOrder(t, domain.PayCourierCard) // принят сразу, оплата — курьеру
-	if o.Status != domain.StatusAccepted {
-		t.Fatalf("status %s", o.Status)
-	}
-	e.ready(t, o.ID)
-	t0 := e.clock.Now()
-	e.mustDelivery(t, o.ID, "picked_up", "", nil, t0)
-	e.mustDelivery(t, o.ID, "delivered", "", nil, t0.Add(time.Second))
-	if got := e.status(t, o.ID); got.Status != domain.StatusDelivered {
-		t.Fatalf("unpaid delivered order must wait for the payment, got %s", got.Status)
-	}
-	e.mustPay(t, o.ID, "paid", e.clock.Now())
-	if got := e.status(t, o.ID); got.Status != domain.StatusClosed || got.PaymentStatus != domain.PaymentPaid {
-		t.Fatalf("payment confirmation closes the delivered order: %+v", got)
+func TestPayOnDeliveryClosesAfterPaymentAndHandoff(t *testing.T) {
+	for _, first := range []string{"paid", "delivered"} {
+		t.Run(first, func(t *testing.T) {
+			e := newEnv(t)
+			o := e.deliveryOrder(t, domain.PayCourierCard)
+			if o.Status != domain.StatusAccepted {
+				t.Fatalf("status %s", o.Status)
+			}
+			e.ready(t, o.ID)
+			at := e.clock.Now()
+			e.mustDelivery(t, o.ID, "picked_up", "", nil, at)
+			pay := func() { e.mustPay(t, o.ID, "paid", at) }
+			handoff := func() { e.mustDelivery(t, o.ID, "delivered", "", nil, at.Add(time.Second)) }
+			if first == "paid" {
+				pay()
+				if got := e.status(t, o.ID); got.Status != domain.StatusOnDelivery {
+					t.Fatalf("paid order still awaits handoff: %+v", got)
+				}
+				handoff()
+			} else {
+				handoff()
+				if got := e.status(t, o.ID); got.Status != domain.StatusDelivered {
+					t.Fatalf("delivered order still awaits payment: %+v", got)
+				}
+				pay()
+			}
+			if got := e.status(t, o.ID); got.Status != domain.StatusClosed || got.PaymentStatus != domain.PaymentPaid {
+				t.Fatalf("payment and handoff must close the order: %+v", got)
+			}
+		})
 	}
 }
 
@@ -260,6 +274,40 @@ func TestUndeliveredBecomesNotReceived(t *testing.T) {
 	got := e.status(t, o.ID)
 	if got.Status != domain.StatusNotReceived || got.StatusReason != "undelivered" {
 		t.Fatalf("undelivered → not_received: %s/%s", got.Status, got.StatusReason)
+	}
+}
+
+func TestLatePaymentAfterUndeliveredUpdatesMoneyOnly(t *testing.T) {
+	e := newEnv(t)
+	o := e.deliveryOrder(t, domain.PayCourierCard)
+	e.ready(t, o.ID)
+	at := e.clock.Now()
+	e.mustDelivery(t, o.ID, "en_route", "", nil, at)
+	e.mustDelivery(t, o.ID, "failed", "undelivered", nil, at.Add(time.Second))
+	before := e.status(t, o.ID)
+	e.mustPay(t, o.ID, "paid", at)
+	e.mustPay(t, o.ID, "paid", at.Add(2*time.Second))
+	// Поздний снимок с вручением не меняет терминальный исход.
+	e.mustDelivery(t, o.ID, "delivered", "", nil, at)
+	got := e.status(t, o.ID)
+	if got.Status != domain.StatusNotReceived || got.StatusReason != "undelivered" ||
+		got.PaymentStatus != domain.PaymentPaid || got.RefundStatus != domain.RefundPending || got.Revision != before.Revision {
+		t.Fatalf("only the money state can change after failed delivery: %+v", got)
+	}
+	e.payRefund(t, o.ID, "refunded", at.Add(3*time.Second))
+	final := e.status(t, o.ID)
+	if final.Status != domain.StatusNotReceived || final.StatusReason != "undelivered" ||
+		final.PaymentStatus != domain.PaymentPaid || final.RefundStatus != domain.RefundRefunded || final.Revision != before.Revision {
+		t.Fatalf("refund must preserve the outcome: %+v", final)
+	}
+	states := 0
+	for _, event := range e.outbox(t) {
+		if event.Topic == "orders.state" {
+			states++
+		}
+	}
+	if states != 1 {
+		t.Fatalf("orders.state snapshots = %d, want the initial snapshot only", states)
 	}
 }
 

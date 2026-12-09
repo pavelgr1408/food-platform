@@ -101,7 +101,7 @@ export interface webhooks {
         put?: never;
         /**
          * Статус оплаты от платёжного шлюза
-         * @description Асинхронное уведомление о статусе онлайн-оплаты (приёмник — payment-service, путь `POST /webhooks/payments/gateway`, мимо api-gateway). Подпись — `X-Signature` (секрет `GATEWAY_WEBHOOK_SECRET`). Обработка идемпотентна по `eventId`: повтор доставки возвращает `200` без эффекта. Если вебхук потерян, статус подтягивает reconciler (`GET status` шлюза). (UC-PAY-02)
+         * @description Асинхронное уведомление о статусе онлайн-оплаты или оплаты курьеру (приёмник — payment-service, путь `POST /webhooks/payments/gateway`, мимо api-gateway). Подпись — `X-Signature` (секрет `GATEWAY_WEBHOOK_SECRET`). Обработка идемпотентна по `eventId`: повтор доставки возвращает `200` без эффекта. Если вебхук потерян, статус подтягивает reconciler (`GET status` шлюза). (UC-PAY-02)
          */
         post: operations["onPaymentGatewayStatus"];
         delete?: never;

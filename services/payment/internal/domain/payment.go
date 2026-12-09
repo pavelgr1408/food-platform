@@ -132,7 +132,7 @@ type Payment struct {
 	PaymentURL    string
 	ReturnURL     string
 	DeclineReason string
-	RefundNeeded  bool
+	RefundNeeded  bool            // подтверждённое списание требует возврата; при недоставке отмечается до сверки
 	Tender        Tender          // только pos
 	FiscalData    json.RawMessage // фискальный документ кассы; пусто — нет
 	PollAttempts  int
@@ -154,6 +154,7 @@ type Payment struct {
 const (
 	OrderPendingPayment = "pending_payment"
 	OrderCancelled      = "cancelled"
+	OrderNotReceived    = "not_received"
 )
 
 // PosPayable — на каком статусе заказа можно инициировать оплату на кассе ("" — orders.status ещё не дошёл).
