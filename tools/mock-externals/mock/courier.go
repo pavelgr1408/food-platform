@@ -96,6 +96,8 @@ type cJob struct {
 
 	payOnDelivery bool
 	collecting    bool
+	lastHook      cHook
+	lastBody      []byte
 }
 
 type cContact struct {
@@ -202,17 +204,18 @@ func (m *courierMock) Register(mux *http.ServeMux, env *Env) {
 	mux.HandleFunc("POST /_admin/courier/redeliver", func(w http.ResponseWriter, req *http.Request) {
 		m.mu.Lock()
 		j := m.jobs[req.URL.Query().Get("id")]
-		var ev string
+		var event cHook
+		var body []byte
 		if j != nil {
-			ev = j.LastEvent
+			event, body = j.lastHook, j.lastBody
 		}
 		m.mu.Unlock()
-		if j == nil || ev == "" {
+		if event.EventID == "" {
 			http.Error(w, "no webhook was sent for this delivery", http.StatusNotFound)
 			return
 		}
-		go m.deliver(j, ev, "")
-		writeJSON(w, http.StatusAccepted, map[string]string{"eventId": ev})
+		go m.deliver(event, body)
+		writeJSON(w, http.StatusAccepted, map[string]string{"eventId": event.EventID})
 	})
 	mux.HandleFunc("POST /_admin/courier/reset", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
@@ -445,12 +448,13 @@ func (m *courierMock) step(j *cJob, status string) {
 			j.Reason = "no_courier"
 		}
 	}
-	ev := uuid.NewString()
-	j.LastEvent = ev
+	event := cHook{JobID: j.ID, EventID: uuid.NewString(), Status: status}
+	body := m.hookBody(j, event.EventID)
+	j.LastEvent, j.lastHook, j.lastBody = event.EventID, event, body
 	hooks := m.mode.Webhooks == "on"
 	m.mu.Unlock()
 	if hooks {
-		m.deliver(j, ev, status)
+		m.deliver(event, body)
 	}
 }
 
@@ -572,14 +576,10 @@ func (m *courierMock) setPayment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// deliver отправляет подписанный вебхук (до 4 попыток с нарастающей паузой). status == "" — повтор последнего.
-func (m *courierMock) deliver(j *cJob, eventID, status string) {
-	m.mu.Lock()
-	if status == "" {
-		status = j.Status
-	}
+// hookBody сохраняет снимок на момент перехода. Вызывать под m.mu.
+func (m *courierMock) hookBody(j *cJob, eventID string) []byte {
 	v := m.view(j)
-	payload := map[string]any{"eventId": eventID, "orderId": j.OrderID, "deliveryId": j.Key, "status": status,
+	payload := map[string]any{"eventId": eventID, "orderId": j.OrderID, "deliveryId": j.Key, "status": j.Status,
 		"reason": j.Reason, "paid": j.Paid, "timestamp": time.Now().UTC()}
 	if v.Courier != nil {
 		payload["courierId"] = v.Courier.ID
@@ -589,12 +589,14 @@ func (m *courierMock) deliver(j *cJob, eventID, status string) {
 		payload["etaAt"] = j.EtaAt
 	}
 	body, _ := json.Marshal(payload)
-	m.mu.Unlock()
+	return body
+}
 
-	d := cHook{JobID: j.ID, EventID: eventID, Status: status}
+// deliver отправляет подписанный вебхук (до 4 попыток с нарастающей паузой).
+func (m *courierMock) deliver(event cHook, body []byte) {
 	wait := 500 * time.Millisecond
 	for attempt := 1; attempt <= 4; attempt++ {
-		d.Attempts = attempt
+		event.Attempts = attempt
 		req, err := http.NewRequestWithContext(m.ctx, http.MethodPost, m.hook, bytes.NewReader(body))
 		if err != nil {
 			break
@@ -605,13 +607,13 @@ func (m *courierMock) deliver(j *cJob, eventID, status string) {
 		if err == nil {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			resp.Body.Close()
-			d.HTTP = resp.StatusCode
+			event.HTTP = resp.StatusCode
 			if resp.StatusCode/100 == 2 {
 				break
 			}
 		} else {
-			d.HTTP = 0
-			m.env.Log.Warn("courier mock: webhook delivery failed", "delivery", j.ID, "attempt", attempt, "error", err)
+			event.HTTP = 0
+			m.env.Log.Warn("courier mock: webhook delivery failed", "delivery", event.JobID, "attempt", attempt, "error", err)
 		}
 		select {
 		case <-time.After(wait):
@@ -621,6 +623,6 @@ func (m *courierMock) deliver(j *cJob, eventID, status string) {
 		}
 	}
 	m.mu.Lock()
-	m.events = append(m.events, d)
+	m.events = append(m.events, event)
 	m.mu.Unlock()
 }

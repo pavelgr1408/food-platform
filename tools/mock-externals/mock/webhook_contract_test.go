@@ -80,8 +80,10 @@ func TestWebhookContractCourier(t *testing.T) {
 	job := cJob{ID: "external-delivery", Key: uuid.NewString(), OrderID: uuid.NewString(), Status: "en_route",
 		CourierID: "courier-fixture", Name: "Курьер", Paid: true}
 	eventID := uuid.NewString()
-	m.deliver(&job, eventID, "")
-	m.deliver(&job, eventID, "")
+	event := cHook{JobID: job.ID, EventID: eventID, Status: job.Status}
+	body := m.hookBody(&job, eventID)
+	m.deliver(event, body)
+	m.deliver(event, body)
 	if len(bodies) != 2 {
 		t.Fatalf("callbacks = %d, want 2", len(bodies))
 	}

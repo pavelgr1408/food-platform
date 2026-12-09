@@ -292,24 +292,23 @@ func TestCourierLatePaymentLink(t *testing.T) {
 
 func TestCourierRedeliverAndFailureModes(t *testing.T) {
 	c := newCourier(t)
+	c.call("POST", "/_admin/courier/mode?couriers=off", "", nil)
 	_, j := c.create("r", "")
-	c.hook.waitFor(t, 1)
 	id := j["id"].(string)
-	first := c.hook.list[0]["eventId"]
+	if code, _ := c.call("POST", "/_admin/courier/advance?id="+id+"&status=assigned", "", nil); code != 200 {
+		t.Fatalf("advance: %d", code)
+	}
+	c.hook.waitFor(t, 1)
+	first := c.hook.list[0]
 	if code, _ := c.call("POST", "/_admin/courier/redeliver?id="+id, "", nil); code != 202 {
 		t.Fatalf("redeliver: %d", code)
 	}
-	c.hook.waitFor(t, 3)
-	dups := 0
-	c.hook.mu.Lock()
-	for _, e := range c.hook.list {
-		if e["eventId"] == first {
-			dups++
+	c.hook.waitFor(t, 2)
+	replay := c.hook.list[1]
+	for _, field := range []string{"eventId", "status", "timestamp"} {
+		if replay[field] != first[field] {
+			t.Fatalf("redelivery changed %s: %v → %v", field, first[field], replay[field])
 		}
-	}
-	c.hook.mu.Unlock()
-	if dups < 2 {
-		t.Fatalf("redelivery must repeat the same eventId (%d)", dups)
 	}
 	c.call("POST", "/_admin/courier/mode?create=error", "", nil)
 	if code, _ := c.create("e", ""); code != 503 {
