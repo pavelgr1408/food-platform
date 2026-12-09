@@ -36,14 +36,7 @@ make observe-up
 
 Compose-проект `food-platform-observe` хранит свои данные в отдельных томах. Мок кухни сохраняет очередь в `.dev/food-platform-observe/production/state.json`. Для повторного запуска выполните `make observe-stop`, затем `make observe-up` с тем же именем проекта и теми же портами. `make observe-ps` показывает состояние контейнеров. `make observe-check` сохраняет их состояние и HTTP-статусы страниц, readiness gateway и каталога через оба фронтенда в `.dev/<проект>/observe-check.log`.
 
-Для отдельного учебного запуска рядом с действующим стендом выберите свободные порты и используйте одни переменные для всех команд:
-
-```bash
-export OBSERVE_PROJECT=food-platform-fp01
-export OBSERVE_WEB_PORT=3180 OBSERVE_STAFF_PORT=3181
-export OBSERVE_GRAFANA_PORT=3130 OBSERVE_PROMETHEUS_PORT=9290 OBSERVE_PSP_PORT=9291
-make observe-config observe-up observe-check
-```
+Для задач FP используйте два общих Compose-проекта. `food-platform` обслуживает разработку и проверки срезов через `make up SLICE="…"`. `food-platform-observe` обслуживает сквозную приёмку обоих веб-клиентов и проверку мониторинга через `make observe-up`. Сохраняйте эти имена между задачами. Если нужен другой свободный порт, задайте его через `OBSERVE_*_PORT` и используйте то же значение последовательно для запуска и проверок.
 
 | Интерфейс | Адрес |
 |---|---|
