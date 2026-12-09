@@ -1,4 +1,4 @@
-# Последний файл в make observe-up. Изолирует стенд с мониторингом от make up.
+# Последний файл в make observe-up. Добавляет мониторинг и ограничивает хостовые порты единого стенда.
 services:
   postgres:
     ports: !reset []
@@ -38,7 +38,7 @@ services:
       MOCK_PRODUCTION_STATE_FILE: /var/lib/mock-production/state.json
     volumes:
       - type: bind
-        source: ${OBSERVE_PRODUCTION_DIR:-.dev/food-platform-observe/production}
+        source: ${OBSERVE_PRODUCTION_DIR:-.dev/food-platform/production}
         target: /var/lib/mock-production
         bind:
           create_host_path: false
