@@ -1,0 +1,24 @@
+# Явно фиксируем версию браузера по @playwright/test из package-lock.json.
+ARG PLAYWRIGHT_VERSION=1.65.0
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+ARG PLAYWRIGHT_VERSION
+ARG NODE_VERSION=22.23.4
+ARG HOST_UID=1001
+ARG HOST_GID=1001
+
+# Match the frontend engine on arm64 and amd64. Use the same registry as npm ci.
+RUN npm install --prefix /tmp/frontend-node --ignore-scripts --no-audit --no-fund \
+      "node-linux-$(node -p 'process.arch')@${NODE_VERSION}" \
+    && install "/tmp/frontend-node/node_modules/node-linux-$(node -p 'process.arch')/bin/node" /usr/local/bin/node \
+    && rm -rf /tmp/frontend-node \
+    && install -d -o "${HOST_UID}" -g "${HOST_GID}" /work
+WORKDIR /work
+ENV HOME=/work CI=true
+COPY --chown=${HOST_UID}:${HOST_GID} package.json package-lock.json tsconfig.base.json ./
+COPY --chown=${HOST_UID}:${HOST_GID} apps ./apps
+COPY --chown=${HOST_UID}:${HOST_GID} packages ./packages
+USER ${HOST_UID}:${HOST_GID}
+RUN actual="$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" \
+    && { test "$actual" = "$PLAYWRIGHT_VERSION" \
+      || { echo "Playwright image version $PLAYWRIGHT_VERSION does not match package-lock.json ($actual)" >&2; exit 1; }; } \
+    && npm ci --no-audit --no-fund

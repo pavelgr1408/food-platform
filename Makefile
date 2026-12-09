@@ -122,6 +122,25 @@ web-e2e: ## Playwright против сборки в режиме mock (нужн�
 	cd frontend/apps/web-app && npx playwright test
 web-staff-e2e: ## Playwright для web-app-staff (планшет и десктоп, режим mock)
 	cd frontend/apps/web-app-staff && npx playwright test
+# Каждый прогон сохраняет результаты в собственном каталоге.
+.PHONY: web-e2e-docker web-staff-e2e-docker
+web-e2e-docker: PLAYWRIGHT_WORKSPACE := web-app
+web-staff-e2e-docker: PLAYWRIGHT_WORKSPACE := web-app-staff
+web-e2e-docker: ## Playwright для покупателя в Docker (mock)
+web-staff-e2e-docker: ## Playwright для персонала в Docker (mock)
+web-e2e-docker web-staff-e2e-docker:
+	@set -eu; \
+	uid=$$(id -u); gid=$$(id -g); \
+	mkdir -p .dev/playwright/buildx; \
+	image=$$(BUILDX_CONFIG="$(CURDIR)/.dev/playwright/buildx" docker build --quiet \
+	  --build-arg HOST_UID="$$uid" --build-arg HOST_GID="$$gid" \
+	  -f frontend/Dockerfile.playwright frontend); \
+	output=$$(mktemp -d "$(CURDIR)/.dev/playwright/$(PLAYWRIGHT_WORKSPACE).XXXXXXXX"); \
+	printf 'Результаты Playwright: %s\n' "$$output"; \
+	docker run --rm --init --network none --shm-size=1g \
+	  --label food-platform.purpose=playwright \
+	  --mount "type=bind,source=$$output,target=/artifacts" \
+	  "$$image" npm run e2e --workspace "$(PLAYWRIGHT_WORKSPACE)" -- --output=/artifacts/test-results
 web-gen: ## Перегенерировать TS-типы из contracts/openapi
 	cd frontend && npm run gen:api
 

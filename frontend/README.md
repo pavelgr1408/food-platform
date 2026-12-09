@@ -77,11 +77,18 @@ Tiles API возвращает растровую схему. Точки рис�
 
 ## Проверки
 
+Из корня репозитория запустите оба набора Playwright в Docker Desktop.
+
+```bash
+docker context show
+make web-e2e-docker web-staff-e2e-docker
 ```
-make web-check     # типы из OpenAPI не разошлись + typecheck + lint + unit + build
-make web-e2e       # Playwright (mobile + desktop) против сборки в режиме mock
-make web-gen       # перегенерировать src/generated после изменения contracts/openapi
-```
+
+Команды запускают существующие тесты в режиме mock. Покупательские сценарии выполняются для мобильного и настольного браузера, сценарии персонала — для планшета и настольного браузера. Chromium и Vite работают в одноразовом Linux-контейнере. Сервисы бэкенда и свободные порты на хосте для прогона не требуются. При первой сборке Docker может скачать базовый образ, а npm получает зависимости из npm Registry. Если версия `@playwright/test` в lock-файле изменилась, обновите `PLAYWRIGHT_VERSION` в [Dockerfile.playwright](Dockerfile.playwright) в том же PR.
+
+Каждый прогон печатает путь к собственному каталогу в `.dev/playwright/`. Playwright сохраняет туда артефакты, включая trace при падении теста. Для просмотра trace используйте `npx playwright show-trace <путь-к-trace.zip>` из `frontend/`.
+
+Для запуска на хосте выполните `npm ci` и `npx playwright install chromium` из `frontend/`, затем из корня запустите `make web-e2e web-staff-e2e`. Эти команды используют порты 3000 и 3001. Для проверки типов, линтинга, unit-тестов и сборки используйте `make web-check`. После изменения OpenAPI обновите типы через `make web-gen`.
 
 ## Файл go.mod здесь не случайный
 
