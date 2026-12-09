@@ -11,9 +11,9 @@ import { errorText } from "../lib/errors";
 import { fmtDateTime, fmtTime } from "../lib/format";
 import { PAYMENT_MODE } from "../lib/env";
 import { localPayments } from "../lib/local";
-import { isTerminal, reasonText, stepsFor, STATUS_LABEL } from "../lib/status";
+import { isOrderSettled, isRefundEligible, isTerminal, reasonText, stepsFor, STATUS_LABEL } from "../lib/status";
 
-/** Опрос: статус 3–5 с пока не терминальный, курьер 15–30 с (активных обновлений в API нет — пробел №8). */
+/** Опрос карточки до завершения заказа, оплаты и возврата. */
 const POLL_ORDER = 4000;
 
 export function Order() {
@@ -24,10 +24,7 @@ export function Order() {
     queryKey: ["order", orderId],
     queryFn: ({ signal }) => api.orders.get(orderId, signal),
     retry: (n, e) => !(isApiError(e) && e.status === 404) && n < 2,
-    refetchInterval: (query) => {
-      const order = query.state.data;
-      return order && isTerminal(order.status) && order.paymentStatus !== "pending" && order.paymentStatus !== "unknown" ? false : POLL_ORDER;
-    },
+    refetchInterval: (query) => (query.state.data && isOrderSettled(query.state.data) ? false : POLL_ORDER),
   });
   const rest = useQuery({ queryKey: ["restaurant", q.data?.restaurantId], queryFn: () => api.restaurants.get(q.data!.restaurantId), enabled: !!q.data, retry: false, staleTime: 5 * 60_000 });
   const tz = rest.data?.timezone;
@@ -65,8 +62,8 @@ export function Order() {
         {dead ? <DeadNotice o={o} /> : <Stepper steps={steps} current={idx} />}
         {!dead && o.delivery?.status !== "failed" ? <EtaBlock o={o} tz={tz} /> : null}
 
-        {o.paymentMethod === "online_card" ? <OnlinePayment o={o} /> : null}
-        {o.paymentMethod === "pos" ? (
+        {!dead && o.paymentMethod === "online_card" ? <OnlinePayment o={o} /> : null}
+        {!dead && o.paymentMethod === "pos" ? (
           <Surface>
             <h2 className="text-[length:var(--lt-fs-price)]">{o.paymentStatus === "paid" ? "Заказ оплачен" : "Оплата на кассе"}</h2>
             {o.paymentConfirmationPending || o.paymentStatus === "unknown" ? (
@@ -77,7 +74,7 @@ export function Order() {
           </Surface>
         ) : null}
         {!dead && o.fulfillment.type === "pickup" && (o.status === "pending_payment" || o.status === "accepted") ? <PickupSlot o={o} tz={tz} /> : null}
-        {delivery && !pickedUp && o.status !== "cancelled" ? <DeliveryBlock o={o} /> : null}
+        {delivery && !pickedUp && !dead ? <DeliveryBlock o={o} /> : null}
       </div>
 
       <aside className="grid content-start gap-5 lg:sticky lg:top-20 lg:self-start">
@@ -128,7 +125,7 @@ function Stepper({ steps, current }: { steps: string[]; current: number }) {
 }
 
 const HERO: Partial<Record<OrderT["status"], { bg: string; text: string }>> = {
-  pending_payment: { bg: "bg-secondary", text: "Осталось оплатить — иначе заказ отменится через 15 минут." },
+  pending_payment: { bg: "bg-secondary", text: "Обычно на оплату дают 15 минут с момента заказа. Если банк ещё проверяет платёж, ожидание может продлиться." },
   accepted: { bg: "bg-white", text: "Ресторан получил заказ." },
   cooking: { bg: "bg-white", text: "Повара уже готовят." },
   ready: { bg: "bg-success-soft", text: "Можно забирать." },
@@ -162,11 +159,17 @@ function StatusHero({ o, dead }: { o: OrderT; dead: boolean }) {
 }
 
 function DeadNotice({ o }: { o: OrderT }) {
+  const awaitingPayment = isRefundEligible(o) && !o.refundStatus && o.paymentStatus !== "paid" && !isOrderSettled(o);
+  const paymentUnconfirmed = o.status === "cancelled" && o.paymentStatus === "pending" && !o.paymentConfirmationPending;
   return (
     <Surface className="bg-error-soft">
       <h2 className="text-[length:var(--lt-fs-price)]">{o.status === "cancelled" ? "Заказ отменён" : "Заказ не получен"}</h2>
       {reasonText(o.statusReason) ? <p className="mt-1">{reasonText(o.statusReason)}</p> : null}
-      {o.refundStatus === "pending" ? <p className="mt-2 font-medium">Возврат денег выполняется.</p> : null}
+      {isRefundEligible(o) && !o.refundStatus && o.paymentStatus === "paid" ? <p className="mt-2 font-medium">Оплата подтверждена. Ожидаем статус возврата.</p> : null}
+      {awaitingPayment ? (
+        <p className="mt-2">{paymentUnconfirmed ? "Оплата пока не подтверждена." : "Ожидаем результат сверки оплаты."}</p>
+      ) : null}
+      {o.refundStatus === "pending" ? <p className="mt-2 font-medium">Оплата подтверждена. Возврат денег выполняется.</p> : null}
       {o.refundStatus === "refunded" ? <p className="mt-2 font-medium">Деньги возвращены.</p> : null}
       {o.refundStatus === "failed" ? <p className="mt-2 font-semibold">Возврат не прошёл автоматически. Обратитесь в поддержку ресторана.</p> : null}
     </Surface>
@@ -258,7 +261,7 @@ function OnlinePayment({ o }: { o: OrderT }) {
           {start.isPending ? "Переходим к оплате…" : `Оплатить ${formatMoney(o.total.amount, o.total.currency)}`}
         </Button>
         {online && !online.enabled ? <p className="mt-2 text-sm text-muted">Сейчас оплата недоступна.</p> : null}
-        <p className="mt-2 text-xs text-muted">Данные карты вводятся на странице банка, к нам они не попадают. Неоплаченный заказ отменяется автоматически через 15 минут.</p>
+        <p className="mt-2 text-xs text-muted">Данные карты вводятся на странице банка, к нам они не попадают.</p>
       </div>
     </Surface>
   );

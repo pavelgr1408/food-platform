@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@fp/api";
+import type { Order, OrderStatus } from "@fp/api";
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   pending_payment: "Ждёт оплаты",
@@ -28,6 +28,21 @@ export const reasonText = (code?: string | null): string | null => (code ? REASO
 
 export const TERMINAL: OrderStatus[] = ["closed", "cancelled", "not_received", "delivered", "handed_over"];
 export const isTerminal = (s: OrderStatus) => TERMINAL.includes(s);
+
+type OrderPaymentState = Pick<Order, "status" | "statusReason" | "paymentStatus" | "paymentConfirmationPending" | "refundStatus">;
+
+export function isRefundEligible(o: Pick<OrderPaymentState, "status" | "statusReason">): boolean {
+  return o.status === "cancelled" || (o.status === "not_received" && o.statusReason === "undelivered");
+}
+
+export function isOrderSettled(o: OrderPaymentState): boolean {
+  if (!isTerminal(o.status) || o.refundStatus === "pending") return false;
+  if (o.refundStatus === "refunded" || o.refundStatus === "failed") return true;
+  if (o.paymentConfirmationPending || o.paymentStatus === "unknown" || o.paymentStatus === "authorized") return false;
+
+  // API заказа использует pending и до первой попытки, и пока уже созданный платёж ещё может завершиться.
+  return !isRefundEligible(o) || o.paymentStatus === "declined";
+}
 
 /** Степпер: последовательность настоящая (DESIGN-SYSTEM §4). */
 export function stepsFor(fulfillment: "pickup" | "delivery", online: boolean): OrderStatus[] {

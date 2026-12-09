@@ -3,10 +3,10 @@ import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isApiError, type ApiError, type CancelReason, type PosTender, type StaffOrder } from "@fp/api";
 import { formatMoney } from "@fp/shared";
-import { Badge, Button, Empty, Modal, Notice, Price, RadioOption, Skeleton, Spinner, StatusPill, Surface, cx, errorText, fmtDateTime, fmtTime, reasonText, stepsFor, STATUS_LABEL, useApi } from "@fp/ui";
+import { Badge, Button, Empty, Modal, Notice, Price, RadioOption, Skeleton, Spinner, StatusPill, Surface, cx, errorText, fmtDateTime, fmtTime, isOrderSettled, isRefundEligible, isTerminal, reasonText, stepsFor, STATUS_LABEL, useApi } from "@fp/ui";
 import { useWorkplace } from "../app/workplace";
 import { KV, ToneBadge } from "../components/bits";
-import { CHANNEL_LABEL, PAY_LABEL, TENDER_LABEL, canTakePosPayment, cancelVerdict, isSettled, issueVerdict, payBadge } from "../lib/order";
+import { CHANNEL_LABEL, PAY_LABEL, TENDER_LABEL, canTakePosPayment, cancelVerdict, issueVerdict, payBadge } from "../lib/order";
 import { localPayments } from "../lib/local";
 
 const CANCEL_REASONS: { value: CancelReason; label: string }[] = [
@@ -28,7 +28,7 @@ export function OrderPage() {
     queryKey: ["staff-order", n],
     queryFn: ({ signal }) => api.orders.search(n, signal),
     // опрашиваем, пока заказ меняется или деньги в пути; завершённый и сверенный — стоп
-    refetchInterval: (query) => (query.state.data && isSettled(query.state.data) ? false : 3_000),
+    refetchInterval: (query) => (query.state.data && isOrderSettled(query.state.data) ? false : 3_000),
     retry: (c, e) => !(isApiError(e) && e.status >= 400 && e.status < 500) && c < 2,
   });
   const o = q.data;
@@ -37,7 +37,7 @@ export function OrderPage() {
   const eta = useQuery({
     queryKey: ["eta", o?.id],
     queryFn: () => api.orders.eta(o!.id),
-    enabled: !!o && !isSettled(o) && !["closed", "cancelled", "handed_over", "delivered", "not_received"].includes(o.status),
+    enabled: !!o && !isTerminal(o.status),
     refetchInterval: 15_000,
     retry: false,
   });
@@ -69,6 +69,7 @@ export function OrderPage() {
   const takePay = canTakePosPayment(o);
   const paymentId = localPayments.get(o.id);
   const waitingPayment = o.paymentConfirmationPending || o.paymentStatus === "unknown" || o.paymentStatus === "authorized";
+  const expectsRefund = isRefundEligible(o);
   const steps = stepsFor(o.fulfillment.type, o.paymentMethod === "online_card");
   const cur = steps.indexOf(o.status);
   const slot = o.pickupSlot;
@@ -86,10 +87,13 @@ export function OrderPage() {
           <p className="mt-2 text-muted">Оформлен {fmtDateTime(o.createdAt, tz)}{o.createdBy ? " сотрудником" : ""}{reasonText(o.statusReason) ? ` · ${reasonText(o.statusReason)}` : ""}</p>
         </header>
 
-        {flash && !(flash.untilPaid && o.paymentStatus === "paid") ? <Notice tone="success">{flash.text}</Notice> : null}
+        {flash && !(flash.untilPaid && (o.paymentStatus === "paid" || isTerminal(o.status))) ? <Notice tone="success">{flash.text}</Notice> : null}
         {o.refundStatus ? <RefundNotice status={o.refundStatus} /> : null}
-        {o.status === "cancelled" && !o.refundStatus && o.paymentStatus === "paid" ? <Notice tone="info">Заказ оплачен — возврат запускается.</Notice> : null}
-        {waitingPayment && o.paymentMethod === "pos" ? (
+        {expectsRefund && !o.refundStatus && o.paymentStatus === "paid" ? <Notice tone="info">Оплата подтверждена. Ожидаем статус возврата.</Notice> : null}
+        {expectsRefund && !o.refundStatus && (waitingPayment || (o.status === "not_received" && o.paymentStatus === "pending")) ? (
+          <Notice tone="info">Ожидаем результат сверки оплаты. Дождитесь обновления статуса перед расчётом с клиентом.</Notice>
+        ) : null}
+        {!expectsRefund && waitingPayment && o.paymentMethod === "pos" ? (
           <Notice tone="info"><span className="inline-flex items-center gap-2"><Spinner label="Проверяем платёж — не принимайте оплату повторно." /></span></Notice>
         ) : null}
 
@@ -143,7 +147,7 @@ export function OrderPage() {
             {o.guest ? <GuestRecovery key={o.id} orderId={o.id} /> : null}
           </div>
           {o.paymentMethod === "online_card" && o.paymentStatus !== "paid" && o.status === "pending_payment" ? (
-            <p className="mt-3 text-sm text-muted">Клиент оплачивает онлайн: кассой этот заказ не оплатить. Если не оплатит за 15 минут, заказ отменится сам.</p>
+            <p className="mt-3 text-sm text-muted">Клиент оплачивает онлайн. Обычный срок оплаты — 15 минут с момента заказа. При сверке платежа ожидание может продлиться.</p>
           ) : null}
         </Surface>
 
@@ -222,7 +226,7 @@ function DeliveryLine({ d, status, paymentStatus, tz }: {
   );
 }
 
-/** UC-STF-09: чек и ход возврата — только для платежа, чей paymentId известен этому устройству. */
+/** UC-STF-09: чек доступен для платежа, чей paymentId известен этому устройству. */
 function PaymentDetails({ orderId, paymentId, tz }: { orderId: string; paymentId: string; tz?: string }) {
   const api = useApi();
   const p = useQuery({ queryKey: ["payment", orderId, paymentId], queryFn: () => api.payments.get(orderId, paymentId), refetchInterval: (q) => (q.state.data && (q.state.data.status === "pending" || q.state.data.status === "unknown") ? 3_000 : false), retry: false });
@@ -240,7 +244,6 @@ function PaymentDetails({ orderId, paymentId, tz }: { orderId: string; paymentId
           {fiscal.map(([k, v]) => <KV key={k} k={k} className="py-0.5"><span className="lt-num">{String(v)}</span></KV>)}
         </dl>
       ) : null}
-      {d.refund ? <p className="mt-2 font-semibold">Возврат: {{ pending: "выполняется", refunded: "выполнен", failed: "не прошёл — нужна ручная обработка" }[d.refund.status ?? "pending"]}</p> : null}
     </div>
   );
 }
@@ -341,7 +344,7 @@ function CancelDialog({ o, onClose, onDone }: { o: StaffOrder; onClose: () => vo
         <Button variant="outline" onClick={onClose}>Оставить</Button>
       </div>}>
       <p className="mb-3 text-muted">Заказ <span className="lt-num font-semibold text-ink">{o.number}</span> будет отменён. Это нельзя вернуть.</p>
-      {o.paymentStatus === "paid" ? <Notice tone="info" className="mb-3">Заказ оплачен: деньги вернутся клиенту автоматически, ход возврата виден на карточке заказа.</Notice> : null}
+      {o.paymentStatus === "paid" ? <Notice tone="info" className="mb-3">После отмены система запустит возврат. Его статус будет виден на карточке заказа.</Notice> : null}
       <label className="block">
         <span className="mb-1 block text-sm font-semibold">Причина</span>
         <select value={reason} onChange={(e) => setReason(e.target.value as CancelReason)} className="fp-control">
