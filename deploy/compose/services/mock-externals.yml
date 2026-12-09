@@ -19,6 +19,7 @@ services:
       MOCK_PAYMENT_WEBHOOK_URL: http://payment:8085/webhooks/payments/gateway
       MOCK_POS_WEBHOOK_URL: http://payment:8085/webhooks/payments/pos
       MOCK_COURIER_WEBHOOK_URL: http://delivery:8087/webhooks/delivery/status
+      MOCK_COURIER_PAYMENT_WAIT: ${MOCK_COURIER_PAYMENT_WAIT:-10s}
       MOCK_COURIER_PAY_ADMIN_URL: http://localhost:9091/_admin/gateway/pay
       MOCK_PRODUCTION_QUEUE_DELAY: ${MOCK_PRODUCTION_QUEUE_DELAY:-2s}
       MOCK_PRODUCTION_COOK_TIME: ${MOCK_PRODUCTION_COOK_TIME:-3s}

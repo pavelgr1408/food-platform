@@ -183,7 +183,10 @@ func (s *Service) startAttempt(ctx context.Context, orderID string, allowed func
 	tender domain.Tender, returnURL string) (domain.Payment, error) {
 	var p domain.Payment
 	err := pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		o, err := s.st.GetOrder(ctx, tx, orderID, true) // сериализует попытки одного заказа
+		if err := s.st.LockOrderPayments(ctx, tx, orderID); err != nil {
+			return err
+		}
+		o, err := s.st.GetOrder(ctx, tx, orderID, true)
 		if err != nil {
 			return err
 		}

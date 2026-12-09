@@ -74,9 +74,13 @@ func (s *Service) reconcile(ctx context.Context, p domain.Payment) string {
 	case gateway.StateDeclined:
 		return s.settle(ctx, p, domain.StatusDeclined, nonEmpty(st.Reason, "declined"), st.Ref)
 	}
-	// у шлюза всё ещё pending
-	if cancelled, err := s.orderCancelled(ctx, p.OrderID); err == nil && cancelled {
-		return s.expire(ctx, p, "order_cancelled") // заказ отменён: незавершённую операцию отменяем у шлюза
+	// У шлюза всё ещё pending. Сначала проверяем основания для отмены исходной операции.
+	reason, err := s.orderPaymentClosure(ctx, p)
+	if err != nil {
+		return "error"
+	}
+	if reason != "" {
+		return s.expire(ctx, p, reason)
 	}
 	if p.Method == domain.MethodCourierCard {
 		o, err := s.st.GetOrder(ctx, s.pool, p.OrderID, false)
@@ -112,8 +116,15 @@ func (s *Service) reconcileInit(ctx context.Context, p domain.Payment) string {
 			s.log.ErrorContext(ctx, "cannot store gateway operation", "payment_id", p.ID, "error", err)
 			return "error"
 		}
+		p.GatewayRef = res.Ref
+		reason, err := s.orderPaymentClosure(ctx, p)
+		if err != nil {
+			return "error"
+		}
+		if reason != "" {
+			return s.reconcile(ctx, p)
+		}
 		if p.Method == domain.MethodCourierCard && o.Method != p.Method {
-			p.GatewayRef = res.Ref
 			return s.expire(ctx, p, "fulfillment_changed")
 		}
 		if p.Status == domain.StatusUnknown {
@@ -145,12 +156,19 @@ func (s *Service) storeOperation(ctx context.Context, p domain.Payment, res gate
 	err := pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		publishLink := false
 		if p.Method == domain.MethodCourierCard {
-			// Блокировка синхронизирует публикацию ссылки с обновлением способа оплаты.
+			// Публикация ссылки согласована с изменением способа оплаты и завершением заказа.
+			if err := s.st.LockOrderPayments(ctx, tx, p.OrderID); err != nil {
+				return err
+			}
 			o, err := s.st.GetOrder(ctx, tx, p.OrderID, true)
 			if err != nil {
 				return err
 			}
-			publishLink = o.Method == p.Method
+			status, err := s.st.OrderStatus(ctx, tx, p.OrderID)
+			if err != nil {
+				return err
+			}
+			publishLink = o.Method == p.Method && status != domain.OrderCancelled && status != domain.OrderNotReceived
 		}
 		if err := s.st.SetGatewayOperation(ctx, tx, p.ID, res.Ref, res.URL, s.now()); err != nil {
 			return err
@@ -200,10 +218,20 @@ func (s *Service) settleCaptured(ctx context.Context, p domain.Payment, st gatew
 	return s.settleFiscal(ctx, p, domain.StatusPaid, "", st.Ref, st.Fiscal)
 }
 
-// orderCancelled — заказ отменён (по последнему orders.status).
-func (s *Service) orderCancelled(ctx context.Context, orderID string) (bool, error) {
-	st, err := s.st.OrderStatus(ctx, s.pool, orderID)
-	return st == domain.OrderCancelled, err
+func (s *Service) orderPaymentClosure(ctx context.Context, p domain.Payment) (string, error) {
+	st, refundNeeded, err := s.st.PaymentOrderStatus(ctx, s.pool, p.ID)
+	if err != nil {
+		s.log.ErrorContext(ctx, "reconcile: cannot load order status", "order_id", p.OrderID, "error", err)
+		return "", err
+	}
+	switch {
+	case st == domain.OrderCancelled:
+		return "order_cancelled", nil
+	case st == domain.OrderNotReceived && refundNeeded:
+		return "order_undelivered", nil
+	default:
+		return "", nil
+	}
 }
 
 // settle применяет статус и возвращает метку результата.

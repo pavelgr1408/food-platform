@@ -17,9 +17,8 @@ import (
 //
 //	(нет) → pending → refunded | failed
 //
-// Запрос на возврат создаёт «свип» (RequestRefunds): оплаченные платежи отменённых заказов. Свип, а не
-// реакция на одно событие, потому что заказ можно отменить в любой момент относительно оплаты (в том числе
-// пока платёж проводят), а Kafka не упорядочивает топики между собой; повторы безопасны.
+// RequestRefunds находит списания после отмены или недоставки. События заказа и оплаты приходят
+// в любом порядке, в том числе пока платёж проводят. Повторы безопасны.
 // Вызов шлюза идемпотентен (ключ = paymentId): повтор после таймаута не заведёт второй возврат.
 // Временные сбои повторяются с нарастающей паузой; определённый отказ (4xx) → failed (ручная обработка).
 
@@ -44,7 +43,7 @@ func (s *Service) ProcessRefunds(ctx context.Context) (int, error) {
 		s.wake()
 		for _, p := range requested {
 			s.m.Refunds.WithLabelValues("requested").Inc()
-			s.log.WarnContext(ctx, "refund requested: the order is cancelled", "payment_id", p.ID, "order_id", p.OrderID, "amount", p.Amount)
+			s.log.WarnContext(ctx, "refund requested after order cancellation or failed delivery", "payment_id", p.ID, "order_id", p.OrderID, "amount", p.Amount)
 		}
 	}
 	due, err := s.st.ClaimRefunds(ctx, s.pool, s.now(), s.cfg.PollLease, s.cfg.ReconcileBatch)

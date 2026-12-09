@@ -30,28 +30,29 @@ import (
 // Ход заявки (D = Env.Delay()): searching → assigned (D) → picked_up (2D) → en_route (3D) → delivered (5D).
 // Каждый переход — подписанный вебхук на /webhooks/delivery/status (с повторами при ошибке получателя).
 // Пока курьер в пути, координаты «идут» по прямой от ресторана к адресу (pkg/geo), ETA уменьшается.
-// Если заявка с оплатой курьеру доходит до delivered, «курьер принимает оплату»: мок просит платёжный шлюз
-// (модуль payment, /_admin/gateway/pay) завершить операцию по ссылке — итог придёт в payment-service
-// вебхуком шлюза, как и в проде (деньги подтверждает только шлюз).
+// При оплате курьеру вручение ждёт ответа paid от шлюза (/_admin/gateway/pay).
+// Отказ или истечение ожидания приводят к failed/undelivered. Денежный факт
+// по-прежнему поступает в payment-service от PSP.
 //
 // Управление сценарием (для Postman/newman):
 //
 //	POST /_admin/courier/mode?couriers=on|off&create=ok|timeout|error|reject&status=ok|error&webhooks=on|off
 //	     couriers=off — «нет курьеров» (E2): заявки остаются в searching; create=timeout — заявка создаётся, ответ «потерян»
-//	POST /_admin/courier/next?outcome=delivered|undelivered|nocourier   исход следующей заявки
+//	POST /_admin/courier/next?outcome=delivered|undelivered|refused_to_pay|nocourier   исход следующей заявки
 //	POST /_admin/courier/advance?id=<id>&status=assigned|picked_up|en_route|delivered|failed   сделать шаг сейчас
 //	POST /_admin/courier/redeliver?id=<id>                              повторить последний вебхук (тот же eventId)
 //	POST /_admin/courier/reset                                          забыть заявки и режимы
 //	GET  /_inspect/courier                                              режим, заявки, вебхуки
 type courierMock struct {
-	mu     sync.Mutex
-	ctx    context.Context
-	env    *Env
-	hook   string
-	secret []byte
-	apiKey string
-	payURL string // админка шлюза: завершить операцию по ссылке оплаты
-	client *http.Client
+	mu      sync.Mutex
+	ctx     context.Context
+	env     *Env
+	hook    string
+	secret  []byte
+	apiKey  string
+	payURL  string // админка шлюза: завершить операцию по ссылке оплаты
+	payWait time.Duration
+	client  *http.Client
 
 	jobs   map[string]*cJob
 	byKey  map[string]*cJob
@@ -92,6 +93,9 @@ type cJob struct {
 	LastEvent string     `json:"lastEventId,omitempty"`
 	Cancelled bool       `json:"cancelled,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
+
+	payOnDelivery bool
+	collecting    bool
 }
 
 type cContact struct {
@@ -128,6 +132,7 @@ func (m *courierMock) Register(mux *http.ServeMux, env *Env) {
 	m.secret = []byte(r.String("MOCK_COURIER_WEBHOOK_SECRET", "dev-courier-webhook-secret"))
 	m.apiKey = r.String("MOCK_COURIER_API_KEY", "dev-courier-api-key")
 	m.payURL = r.String("MOCK_COURIER_PAY_ADMIN_URL", "http://localhost:9091/_admin/gateway/pay")
+	m.payWait = r.Duration("MOCK_COURIER_PAYMENT_WAIT", 10*time.Second)
 	m.client = &http.Client{Timeout: 5 * time.Second}
 	m.ctx = context.Background()
 	m.resetLocked()
@@ -162,8 +167,10 @@ func (m *courierMock) Register(mux *http.ServeMux, env *Env) {
 	})
 	mux.HandleFunc("POST /_admin/courier/next", func(w http.ResponseWriter, req *http.Request) {
 		o := req.URL.Query().Get("outcome")
-		if o != "delivered" && o != "undelivered" && o != "nocourier" {
-			http.Error(w, "outcome must be delivered|undelivered|nocourier", http.StatusBadRequest)
+		switch o {
+		case "delivered", "undelivered", "refused_to_pay", "nocourier":
+		default:
+			http.Error(w, "outcome must be delivered|undelivered|refused_to_pay|nocourier", http.StatusBadRequest)
 			return
 		}
 		m.mu.Lock()
@@ -346,6 +353,7 @@ func (m *courierMock) create(w http.ResponseWriter, r *http.Request) {
 		j = &cJob{ID: "cr_" + uuid.NewString()[:8], Key: key, OrderID: in.OrderID, Status: "searching", Outcome: outcome, Seq: m.seq,
 			Pickup: *in.Pickup, Dropoff: *in.Dropoff, Contact: in.Contact, CreatedAt: time.Now().UTC()}
 		if in.Payment != nil {
+			j.payOnDelivery = true
 			j.PayURL, j.Amount, j.Currency = in.Payment.URL, in.Payment.Amount.Amount, in.Payment.Amount.Currency
 		}
 		m.jobs[j.ID], m.byKey[key] = j, j
@@ -380,11 +388,7 @@ func (m *courierMock) schedule(j *cJob) {
 		s := st.s
 		m.env.AfterD(m.ctx, time.Duration(st.k)*d, func() { m.step(j, s) })
 	}
-	final := "delivered"
-	if j.Outcome == "undelivered" {
-		final = "failed"
-	}
-	m.env.AfterD(m.ctx, 5*d, func() { m.step(j, final) })
+	m.env.AfterD(m.ctx, 5*d, func() { m.step(j, "delivered") })
 }
 
 var cRank = map[string]int{"searching": 0, "assigned": 1, "picked_up": 2, "en_route": 3, "delivered": 4, "failed": 4}
@@ -392,9 +396,31 @@ var cRank = map[string]int{"searching": 0, "assigned": 1, "picked_up": 2, "en_ro
 // step переводит заявку в статус (только вперёд) и отправляет вебхук.
 func (m *courierMock) step(j *cJob, status string) {
 	m.mu.Lock()
-	if j.Cancelled || cRank[j.Status] >= 4 || cRank[status] <= cRank[j.Status] {
+	if m.jobs[j.ID] != j || cRank[j.Status] >= cRank[status] {
 		m.mu.Unlock()
 		return
+	}
+	if status == "delivered" && (j.Outcome == "undelivered" || j.Outcome == "refused_to_pay") {
+		status = "failed"
+	}
+	if status == "delivered" && j.payOnDelivery {
+		if j.collecting {
+			m.mu.Unlock()
+			return
+		}
+		j.collecting = true
+		m.mu.Unlock()
+		paid := m.awaitPayment(j)
+		m.mu.Lock()
+		j.collecting = false
+		if m.jobs[j.ID] != j || cRank[j.Status] >= cRank[status] {
+			m.mu.Unlock()
+			return
+		}
+		j.Paid = paid
+		if !paid {
+			status = "failed"
+		}
 	}
 	now := time.Now().UTC()
 	j.Status = status
@@ -413,50 +439,78 @@ func (m *courierMock) step(j *cJob, status string) {
 		j.EtaAt = &eta
 	case "delivered":
 		j.EtaAt = nil
-		j.Paid = j.PayURL != ""
 	case "failed":
 		j.EtaAt, j.Reason = nil, "undelivered"
 		if j.PickedAt.IsZero() {
 			j.Reason = "no_courier"
 		}
 	}
-	payURL := ""
-	if status == "delivered" {
-		payURL = j.PayURL
-	}
 	ev := uuid.NewString()
 	j.LastEvent = ev
 	hooks := m.mode.Webhooks == "on"
 	m.mu.Unlock()
-	if payURL != "" {
-		m.collectPayment(payURL)
-	}
 	if hooks {
 		m.deliver(j, ev, status)
 	}
 }
 
-// collectPayment — «курьер принял оплату»: просим шлюз завершить операцию по ссылке (id — последний сегмент пути).
-func (m *courierMock) collectPayment(link string) {
+// awaitPayment даёт время получить ссылку и восстановиться после временного сбоя PSP.
+func (m *courierMock) awaitPayment(j *cJob) bool {
+	ctx, cancel := context.WithTimeout(m.ctx, m.payWait)
+	defer cancel()
+	tick := time.NewTicker(200 * time.Millisecond)
+	defer tick.Stop()
+	for ctx.Err() == nil {
+		m.mu.Lock()
+		link := j.PayURL
+		active := m.jobs[j.ID] == j && cRank[j.Status] < cRank["delivered"]
+		m.mu.Unlock()
+		if !active {
+			return false
+		}
+		if link != "" {
+			switch m.collectPayment(ctx, link) {
+			case "paid":
+				return true
+			case "declined":
+				return false
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+		}
+	}
+	return false
+}
+
+// collectPayment завершает операцию по последнему сегменту ссылки и читает итог PSP.
+func (m *courierMock) collectPayment(ctx context.Context, link string) string {
 	u, err := url.Parse(link)
 	if err != nil {
-		return
+		return ""
 	}
 	id := u.Path[strings.LastIndex(u.Path, "/")+1:]
 	if id == "" {
-		return
+		return ""
 	}
-	req, err := http.NewRequestWithContext(m.ctx, http.MethodPost, m.payURL+"?id="+url.QueryEscape(id), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.payURL+"?id="+url.QueryEscape(id), nil)
 	if err != nil {
-		return
+		return ""
 	}
 	resp, err := m.client.Do(req)
 	if err != nil {
-		m.env.Log.Warn("courier mock: cannot complete the payment at the gateway", "error", err)
-		return
+		return ""
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-	resp.Body.Close()
+	defer resp.Body.Close()
+	var result struct {
+		Status string `json:"status"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result) != nil {
+		return ""
+	}
+	return result.Status
 }
 
 func (m *courierMock) get(w http.ResponseWriter, r *http.Request) {
@@ -513,6 +567,7 @@ func (m *courierMock) setPayment(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, cErr{"not_found", "delivery not found"})
 		return
 	}
+	j.payOnDelivery = true
 	j.PayURL, j.Amount, j.Currency = in.URL, in.Amount.Amount, in.Amount.Currency
 	w.WriteHeader(http.StatusNoContent)
 }

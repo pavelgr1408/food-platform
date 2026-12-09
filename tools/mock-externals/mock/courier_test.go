@@ -2,6 +2,7 @@ package mock
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,17 +22,31 @@ type cr struct {
 
 func newCourier(t *testing.T) *cr {
 	t.Helper()
+	return courierWithGateway(t, func(int32) string { return "paid" })
+}
+
+func courierWithGateway(t *testing.T, gatewayStatus func(int32) string) *cr {
+	t.Helper()
 	hook := &received{}
 	hs := httptest.NewServer(hook.handler([]byte("dev-courier-webhook-secret")))
 	t.Cleanup(hs.Close)
 	c := &cr{t: t, hook: hook, pays: &atomic.Int32{}, paid: make(chan string, 4)}
 	gws := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c.pays.Add(1)
-		c.paid <- r.URL.Query().Get("id")
-		w.WriteHeader(200)
+		n := c.pays.Add(1)
+		select {
+		case c.paid <- r.URL.Query().Get("id"):
+		default:
+		}
+		status := gatewayStatus(n)
+		if status == "" {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprintf(w, `{"status":%q}`, status)
 	}))
 	t.Cleanup(gws.Close)
 	t.Setenv("MOCK_COURIER_WEBHOOK_URL", hs.URL)
+	t.Setenv("MOCK_COURIER_PAYMENT_WAIT", "650ms")
 	t.Setenv("MOCK_COURIER_PAY_ADMIN_URL", gws.URL+"/_admin/gateway/pay")
 	m := &courierMock{}
 	env := newEnv() // шаг D = 20 мс
@@ -201,6 +216,52 @@ func TestCourierCollectsPaymentOnDelivery(t *testing.T) {
 	}
 	if c.hook.list[3]["paid"] != true {
 		t.Fatalf("delivered webhook must report paid: %v", c.hook.list[3])
+	}
+}
+
+func TestCourierPaymentControlsHandoff(t *testing.T) {
+	for _, tc := range []struct {
+		name, outcome, link, want string
+		gateway                   func(int32) string
+		minCalls, maxCalls        int32
+	}{
+		{"customer refuses", "refused_to_pay", "http://psp/pay/refused", "failed", func(int32) string { return "paid" }, 0, 0},
+		{"gateway declines", "delivered", "http://psp/pay/declined", "failed", func(int32) string { return "declined" }, 1, 1},
+		{"gateway unavailable", "delivered", "http://psp/pay/unknown", "failed", func(int32) string { return "" }, 2, 5},
+		{"gateway recovers", "delivered", "http://psp/pay/retry", "delivered", func(n int32) string {
+			if n == 1 {
+				return ""
+			}
+			return "paid"
+		}, 2, 2},
+		{"missing link", "delivered", "", "failed", func(int32) string { return "paid" }, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := courierWithGateway(t, tc.gateway)
+			if code, _ := c.call("POST", "/_admin/courier/next?outcome="+tc.outcome, "", nil); code != 200 {
+				t.Fatalf("choose outcome: %d", code)
+			}
+			code, job := c.create("courier-payment", fmt.Sprintf(`,"payment":{"url":%q,"amount":{"amount":100,"currency":"RUB"}}`, tc.link))
+			if code != 201 {
+				t.Fatalf("create delivery: %d", code)
+			}
+			c.hook.waitFor(t, 4)
+			statuses := c.statuses()
+			for _, status := range statuses[:3] {
+				if status == "delivered" || status == "failed" {
+					t.Fatalf("premature handoff outcome: %v", statuses)
+				}
+			}
+			final := c.hook.list[3]
+			if final["status"] != tc.want || final["paid"] != (tc.want == "delivered") ||
+				(tc.want == "failed" && final["reason"] != "undelivered") {
+				t.Fatalf("unexpected handoff: %v", final)
+			}
+			c.call("POST", "/_admin/courier/advance?id="+job["id"].(string)+"&status=delivered", "", nil)
+			if n := c.pays.Load(); n < tc.minCalls || n > tc.maxCalls {
+				t.Fatalf("collect payment calls = %d, want %d–%d", n, tc.minCalls, tc.maxCalls)
+			}
+		})
 	}
 }
 

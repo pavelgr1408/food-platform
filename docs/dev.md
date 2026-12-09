@@ -155,11 +155,13 @@ make contract-check SCENARIO=delivery
   Координаты курьера пишутся в Redis (`REDIS_ADDR`, TTL `LOCATION_TTL`=60 с); без `REDIS_ADDR` — в память процесса (только dev).
 - `mock-externals` получает модуль `courier` (:9094): `assigned → picked_up → en_route → delivered` вебхуками с HMAC, координаты идут по прямой от ресторана к адресу.
   Сценарии: `POST :9094/_admin/courier/mode?couriers=off|on&create=ok|timeout|error|reject&status=ok|error&webhooks=on|off`,
-  `POST :9094/_admin/courier/next?outcome=delivered|undelivered|nocourier`, `POST :9094/_admin/courier/advance?id=<id>&status=<status>`,
+  `POST :9094/_admin/courier/next?outcome=delivered|undelivered|refused_to_pay|nocourier`, `POST :9094/_admin/courier/advance?id=<id>&status=<status>`,
   `POST :9094/_admin/courier/redeliver?id=<id>`, `POST :9094/_admin/courier/reset`, `GET :9094/_inspect/courier`. Шаги растягиваются `MOCK_DELAY`.
 - Оплата курьеру (`paymentMethod=courier_card`): платёж заводит payment-service по `orders.state`, ссылка уходит событием `orders.payments.link`,
-  delivery передаёт её курьерской системе; на `delivered` мок курьера просит мок шлюза завершить операцию (`POST :9091/_admin/gateway/pay?id=`),
-  итог приходит вебхуком шлюза — деньги подтверждает только шлюз. Срок жизни ссылки — `COURIER_PAYMENT_TTL` (4 ч).
+  delivery передаёт её курьерской системе. Перед вручением мок курьера вызывает `POST :9091/_admin/gateway/pay?id=` и публикует
+  `delivered` только после ответа `paid`. Для ссылки и временного сбоя PSP действует предел ожидания `MOCK_COURIER_PAYMENT_WAIT` (10 с).
+  `refused_to_pay` фиксирует отказ клиента без вызова оплаты. При отказе PSP или истечении ожидания результат также `failed/undelivered`.
+  Денежное событие приходит в payment от PSP. Срок жизни ссылки — `COURIER_PAYMENT_TTL` (4 ч).
 - Зона доставки (долг 10): адрес без координат — `422 ADDRESS_LOCATION_REQUIRED`, вне радиуса ресторана — `422 ADDRESS_OUT_OF_ZONE` (`distanceMeters`, `radiusMeters`, `hint=pickup`).
   Проверка выполняется при `setCartFulfillment` и повторно при `createOrder`; если restaurant-service недоступен, заказ не оформляется (fail-closed).
 - E2 «нет курьера»: за `SEARCH_TIMEOUT` (10 мин) доставка → `failed/no_courier`, `hint=pickup`; заказ остаётся `ready`, сотрудник выдаёт его `POST /orders/{id}/issuance`.

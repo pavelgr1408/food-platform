@@ -70,12 +70,18 @@ func (s *Store) GetOrder(ctx context.Context, db DBTX, id string, lock bool) (do
 	return scanOrder(db.QueryRow(ctx, q, id))
 }
 
-// SetOrderStatus запоминает статус заказа; более старое событие (по status_at) игнорируется.
-func (s *Store) SetOrderStatus(ctx context.Context, db DBTX, orderID, status string, at time.Time) error {
-	_, err := db.Exec(ctx, `INSERT INTO order_statuses (order_id, status, status_at) VALUES ($1,$2,$3)
+// LockOrderPayments упорядочивает смену статуса заказа и создание попыток между топиками и HTTP.
+func (s *Store) LockOrderPayments(ctx context.Context, tx pgx.Tx, orderID string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))`, orderID)
+	return err
+}
+
+// SetOrderStatus возвращает false, если событие старше сохранённого статуса.
+func (s *Store) SetOrderStatus(ctx context.Context, db DBTX, orderID, status string, at time.Time) (bool, error) {
+	tag, err := db.Exec(ctx, `INSERT INTO order_statuses (order_id, status, status_at) VALUES ($1,$2,$3)
 		ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, status_at = EXCLUDED.status_at
 		WHERE order_statuses.status_at <= EXCLUDED.status_at`, orderID, status, at)
-	return err
+	return tag.RowsAffected() > 0, err
 }
 
 // OrderStatus возвращает последний известный статус заказа ("" — событий orders.status ещё не было).
@@ -86,6 +92,14 @@ func (s *Store) OrderStatus(ctx context.Context, db DBTX, orderID string) (strin
 		return "", nil
 	}
 	return st, err
+}
+
+// PaymentOrderStatus читает актуальные статус заказа и признак компенсации одной попытки.
+func (s *Store) PaymentOrderStatus(ctx context.Context, db DBTX, paymentID string) (status string, refundNeeded bool, err error) {
+	err = db.QueryRow(ctx, `SELECT COALESCE(os.status, ''), p.refund_required
+		FROM payments p LEFT JOIN order_statuses os ON os.order_id = p.order_id
+		WHERE p.id = $1`, paymentID).Scan(&status, &refundNeeded)
+	return
 }
 
 const payCols = `id, order_id, attempt, method, status, amount, currency, COALESCE(gateway_ref, ''), payment_url, return_url,
@@ -234,13 +248,14 @@ func (s *Store) UnknownStats(ctx context.Context, db DBTX) (count int64, oldestS
 	return
 }
 
-// RequestRefunds переводит в refund_status=pending оплаченные платежи отменённых заказов, по которым возврат ещё
-// не запрашивался (свип: покрывает и «заказ отменили, пока платёж проводили», и порядок событий). Возвращает
-// затронутые платежи — вызывающий публикует их статус в той же транзакции.
+// RequestRefunds переводит в refund_status=pending оплаченные попытки после отмены или недоставки.
+// Учитывает любой порядок подтверждения платежа и завершения заказа. Вызывающий публикует статусы
+// затронутых платежей в той же транзакции.
 func (s *Store) RequestRefunds(ctx context.Context, db DBTX, now time.Time, limit int) ([]domain.Payment, error) {
 	rows, err := db.Query(ctx, `WITH due AS (
 			SELECT p.id FROM order_statuses os JOIN payments p ON p.order_id = os.order_id
-			WHERE os.status = 'cancelled' AND p.status = 'paid' AND p.refund_status IS NULL
+			WHERE (os.status = 'cancelled' OR (os.status = 'not_received' AND p.refund_required))
+				AND p.status = 'paid' AND p.refund_status IS NULL
 			ORDER BY os.status_at LIMIT $2 FOR UPDATE OF p SKIP LOCKED)
 		UPDATE payments SET refund_status = 'pending', refund_requested_at = $1, refund_next_at = $1, updated_at = $1
 		WHERE id IN (SELECT id FROM due) RETURNING `+payCols, now, limit)
@@ -297,6 +312,15 @@ func (s *Store) RetryRefund(ctx context.Context, db DBTX, id string, next time.T
 func (s *Store) ExpediteLive(ctx context.Context, db DBTX, orderID string, at time.Time, method domain.Method) error {
 	_, err := db.Exec(ctx, `UPDATE payments SET next_poll_at = LEAST(COALESCE(next_poll_at, $2), $2)
 		WHERE order_id = $1 AND ($3 = '' OR method = $3) AND status IN ('pending','authorized','unknown')`, orderID, at, string(method))
+	return err
+}
+
+// MarkUndelivered фиксирует компенсацию на попытке. Пока результат PSP неизвестен,
+// тот же признак ускоряет сверку. Причина никогда не выводится из одного статуса not_received.
+func (s *Store) MarkUndelivered(ctx context.Context, db DBTX, orderID string, at time.Time) error {
+	_, err := db.Exec(ctx, `UPDATE payments SET refund_required = true,
+			next_poll_at = CASE WHEN status <> 'paid' THEN LEAST(next_poll_at, $2) ELSE next_poll_at END
+		WHERE order_id = $1 AND status IN ('pending','authorized','unknown','paid')`, orderID, at)
 	return err
 }
 
