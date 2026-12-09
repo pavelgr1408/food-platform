@@ -380,18 +380,25 @@ func (m *courierMock) create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, code, v)
 }
 
-// schedule планирует шаги заявки (под m.mu).
+// schedule сохраняет порядок шагов даже при задержке таймеров или вебхуков.
 func (m *courierMock) schedule(j *cJob) {
 	d := m.env.Delay()
 	steps := []struct {
-		k int
-		s string
-	}{{1, "assigned"}, {2, "picked_up"}, {3, "en_route"}}
-	for _, st := range steps {
-		s := st.s
-		m.env.AfterD(m.ctx, time.Duration(st.k)*d, func() { m.step(j, s) })
-	}
-	m.env.AfterD(m.ctx, 5*d, func() { m.step(j, "delivered") })
+		at     time.Duration
+		status string
+	}{{d, "assigned"}, {2 * d, "picked_up"}, {3 * d, "en_route"}, {5 * d, "delivered"}}
+	m.env.AfterD(m.ctx, 0, func() {
+		for _, step := range steps {
+			timer := time.NewTimer(time.Until(j.CreatedAt.Add(step.at)))
+			select {
+			case <-m.ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+				m.step(j, step.status)
+			}
+		}
+	})
 }
 
 var cRank = map[string]int{"searching": 0, "assigned": 1, "picked_up": 2, "en_route": 3, "delivered": 4, "failed": 4}

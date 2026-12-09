@@ -69,8 +69,11 @@ func TestUndeliveredRefundsPaymentInEitherEventOrder(t *testing.T) {
 			}
 			e.gw.Finish(p.ID, gateway.StatePaid, "")
 			cb := e.callback(o, p, "paid", p.Amount)
+			if late {
+				wantCode(t, e.svc.HandleCallback(ctx, domain.MethodPOS, cb), "PAYMENT_NOT_FOUND")
+			}
 			for i := 0; i < 2; i++ {
-				if err := e.svc.HandleCallback(ctx, p.Method, cb); err != nil {
+				if err := e.svc.HandleCallback(ctx, domain.MethodOnlineCard, cb); err != nil {
 					t.Fatal(err)
 				}
 			}
