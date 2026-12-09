@@ -1,0 +1,76 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+
+tests:
+  - name: Срабатывание и очистка после восстановления
+    interval: 30s
+    input_series:
+      - series: 'up{job="food-platform",component="gateway",instance="gateway:9100"}'
+        values: '1 0 0 1'
+      - series: 'payment_unknown_oldest_age_seconds{job="food-platform",component="payment",instance="payment:8085"}'
+        values: '120 121 151 0'
+      - series: 'orders_stuck_in_accepted_seconds{job="food-platform",component="orders",instance="orders:8084"}'
+        values: '60 61 91 0'
+      - series: 'outbox_oldest_pending_age_seconds{job="food-platform",component="orders",instance="orders:8084"}'
+        values: '60 61 91 0'
+      - series: 'outbox_pending{job="food-platform",component="orders",instance="orders:8084"}'
+        values: '1 1 1 0'
+    promql_expr_test:
+      - expr: count by (alertname, alertstate) (ALERTS)
+        eval_time: 0s
+        exp_samples: []
+      - expr: count by (alertname, alertstate) (ALERTS)
+        eval_time: 30s
+        exp_samples:
+          - labels: '{alertname="FoodPlatformScrapeUnavailable",alertstate="pending"}'
+            value: 1
+          - labels: '{alertname="FoodPlatformPaymentUnknown",alertstate="pending"}'
+            value: 1
+          - labels: '{alertname="FoodPlatformOrderAcceptedTooLong",alertstate="firing"}'
+            value: 1
+          - labels: '{alertname="FoodPlatformOutboxDelayed",alertstate="pending"}'
+            value: 1
+      - expr: count by (alertname, alertstate) (ALERTS)
+        eval_time: 1m
+        exp_samples:
+          - labels: '{alertname="FoodPlatformScrapeUnavailable",alertstate="firing"}'
+            value: 1
+          - labels: '{alertname="FoodPlatformPaymentUnknown",alertstate="firing"}'
+            value: 1
+          - labels: '{alertname="FoodPlatformOrderAcceptedTooLong",alertstate="firing"}'
+            value: 1
+          - labels: '{alertname="FoodPlatformOutboxDelayed",alertstate="firing"}'
+            value: 1
+      - expr: ALERTS
+        eval_time: 1m30s
+        exp_samples: []
+
+  - name: Одиночный сбой, ошибка чтения БД и метрики разных outbox
+    interval: 30s
+    input_series:
+      - series: 'up{job="food-platform",component="gateway",instance="gateway:9100"}'
+        values: '1 0 1'
+      - series: 'up{job="other",instance="other:8080"}'
+        values: '0 0 0'
+      - series: 'payment_unknown_oldest_age_seconds{job="food-platform",component="payment",instance="payment:8085"}'
+        values: '0 121 -1'
+      - series: 'orders_stuck_in_accepted_seconds{job="food-platform",component="orders",instance="orders:8084"}'
+        values: '-1 -1 -1'
+      - series: 'outbox_oldest_pending_age_seconds{job="food-platform",component="orders",instance="orders:8084"}'
+        values: '61 91 121'
+      - series: 'outbox_pending{job="food-platform",component="orders",instance="orders:8084"}'
+        values: '0 -1 0'
+      - series: 'outbox_pending{job="food-platform",component="payment",instance="payment:8085"}'
+        values: '1 1 1'
+    promql_expr_test:
+      - expr: count by (alertname, alertstate) (ALERTS)
+        eval_time: 30s
+        exp_samples:
+          - labels: '{alertname="FoodPlatformScrapeUnavailable",alertstate="pending"}'
+            value: 1
+          - labels: '{alertname="FoodPlatformPaymentUnknown",alertstate="pending"}'
+            value: 1
+      - expr: ALERTS
+        eval_time: 1m
+        exp_samples: []
