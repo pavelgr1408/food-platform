@@ -1,0 +1,40 @@
+groups:
+  - name: food-platform-observe
+    interval: 30s
+    rules:
+      - alert: FoodPlatformScrapeUnavailable
+        expr: up{job="food-platform"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Prometheus не получает метрики {{ $labels.component }}'
+          description: 'Проверьте цель {{ $labels.instance }} в Prometheus Targets и readiness сервиса.'
+
+      - alert: FoodPlatformPaymentUnknown
+        expr: payment_unknown_oldest_age_seconds{job="food-platform",component="payment"} > 120
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Итог платежа неизвестен более 120 с'
+          description: 'Проверьте попытку, цикл сверки, PSP/POS и отставание outbox по регламенту восстановления.'
+
+      - alert: FoodPlatformOrderAcceptedTooLong
+        expr: orders_stuck_in_accepted_seconds{job="food-platform",component="orders"} > 60
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Заказ остаётся в accepted более 60 с'
+          description: 'Проверьте последний снимок кухни, публикацию orders.state и обработку orders.dish.status.'
+
+      - alert: FoodPlatformOutboxDelayed
+        expr: |
+          outbox_oldest_pending_age_seconds{job="food-platform"} > 60
+          and on (job, instance, component) outbox_pending{job="food-platform"} > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Событие {{ $labels.component }} ожидает отправки из outbox более 60 с'
+          description: 'Проверьте relay сервиса и связь продюсера с Kafka по регламенту восстановления.'
