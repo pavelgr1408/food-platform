@@ -23,7 +23,7 @@ services:
     ports:
       - "8081:8081"
     volumes:
-      - ./services/auth/config/keys:/run/keys:ro
+      - ${FP_AUTH_KEYS_DIR:-./services/auth/config/keys}:/run/keys:ro
     depends_on:
       postgres:
         condition: service_healthy

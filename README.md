@@ -23,6 +23,8 @@ make new-service NAME=restaurant PORT=8082
 make up SLICE="auth"       # + сервис в контейнере (срезы — docs/dev.md)
 ```
 
+Для обоих веб-клиентов и мониторинга используйте `make observe-up` в том же Compose-проекте `food-platform`. [Состав и переключение режимов](docs/dev.md#локальный-стенд-с-grafana-и-prometheus)
+
 Порядок реализации — `IMPLEMENTATION-PLAN` (проект «Микросервисная архитектура»): S0 фундамент → S1 каталог → S2 заказ → S3 деньги → S4 производство → **M1 сквозной MVP** → S5…S11.
 
 ## Принципы

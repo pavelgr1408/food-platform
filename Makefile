@@ -2,22 +2,25 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# Срез сервисов, поднимаемых в контейнерах поверх инфраструктуры: make up SLICE="auth restaurant menu"
+# Каждый локальный запуск использует один Compose-проект, в том числе из worktree.
 SLICE        ?=
 PG_URL_TEST  ?= postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
-COMPOSE      := docker compose --project-directory . -f deploy/compose/infra.yml $(foreach s,$(SLICE),-f deploy/compose/services/$(s).yml)
-OBSERVE_SLICE := auth gateway restaurant menu orders payment loyalty delivery notification mock-externals web-app web-app-staff
-OBSERVE_PROJECT ?= food-platform-observe
+COMPOSE_BASE := docker compose --project-directory . -p food-platform -f deploy/compose/infra.yml
+COMPOSE      := $(COMPOSE_BASE) $(foreach s,$(SLICE),-f deploy/compose/services/$(s).yml)
+PLATFORM_SERVICES := auth gateway restaurant menu orders payment loyalty delivery notification mock-externals web-app web-app-staff
+FP_RUNTIME_DIR ?= .dev/food-platform
+FP_AUTH_KEYS_DIR ?= ./services/auth/config/keys
+FP_AUTH_UID_GID ?= $(shell id -u):$(shell id -g)
+export FP_AUTH_KEYS_DIR FP_AUTH_UID_GID
 export OBSERVE_WEB_PORT ?= 3080
 export OBSERVE_STAFF_PORT ?= 3081
 export OBSERVE_GRAFANA_PORT ?= 3030
 export OBSERVE_PROMETHEUS_PORT ?= 9190
 export OBSERVE_PSP_PORT ?= 9191
-OBSERVE_PRODUCTION_DIR := .dev/$(OBSERVE_PROJECT)/production
-OBSERVE_COMPOSE := AUTH_MODE=jwks REDIS_ADDR=redis:6379 FP_AUTH_UID_GID=$$(id -u):$$(id -g) \
-	OBSERVE_PRODUCTION_DIR="$(OBSERVE_PRODUCTION_DIR)" \
-	docker compose --project-directory . -p "$(OBSERVE_PROJECT)" --profile redis \
-	-f deploy/compose/infra.yml $(foreach s,$(OBSERVE_SLICE),-f deploy/compose/services/$(s).yml) \
+OBSERVE_PRODUCTION_DIR := $(FP_RUNTIME_DIR)/production
+OBSERVE_COMPOSE := AUTH_MODE=jwks REDIS_ADDR=redis:6379 OBSERVE_PRODUCTION_DIR="$(OBSERVE_PRODUCTION_DIR)" \
+	$(COMPOSE_BASE) --profile redis \
+	$(foreach s,$(PLATFORM_SERVICES),-f deploy/compose/services/$(s).yml) \
 	-f deploy/compose/monitoring/compose.yml
 GO_PKGS      := ./...
 NS           ?= food
@@ -36,14 +39,14 @@ help: ## Список команд
 up: ## Postgres + Kafka (+ срез SLICE="svc …"); Redis: COMPOSE_PROFILES=redis
 	$(COMPOSE) up -d --build
 	@echo "Postgres :5432 · Kafka (host) :29092 · топики создаёт kafka-init (docker compose logs kafka-init)"
-down: ## Остановить (данные сохраняются)
-	$(COMPOSE) down
+down: ## Удалить контейнеры общего стенда с сохранением томов
+	$(OBSERVE_COMPOSE) down
 reset: ## Остановить и УДАЛИТЬ тома (чистые БД и топики)
 	$(COMPOSE) down -v
 ps: ## Состояние контейнеров
-	$(COMPOSE) ps
+	$(OBSERVE_COMPOSE) ps
 logs: ## Логи: make logs SERVICE=kafka
-	$(COMPOSE) logs -f --tail=100 $(SERVICE)
+	$(OBSERVE_COMPOSE) logs -f --tail=100 $(SERVICE)
 observe-up: observe-config ## Запустить Food Platform, Prometheus и Grafana на localhost
 	$(MAKE) keys SERVICE=auth
 	@umask 077; mkdir -p "$(OBSERVE_PRODUCTION_DIR)"
@@ -59,7 +62,7 @@ observe-config: ## Проверить конфигурацию стенда с �
 observe-ps: ## Состояние контейнеров стенда с мониторингом
 	$(OBSERVE_COMPOSE) ps -a
 observe-check: ## Сохранить состояние стенда и HTTP-проверки в .dev/<проект>/observe-check.log
-	@umask 077; report_dir=".dev/$(OBSERVE_PROJECT)"; mkdir -p "$$report_dir" || exit 1; \
+	@umask 077; report_dir="$(FP_RUNTIME_DIR)"; mkdir -p "$$report_dir" || exit 1; \
 	report=$$(mktemp "$$report_dir/observe-check.XXXXXX") || exit 1; \
 	status=0; \
 	{ \
@@ -77,7 +80,7 @@ observe-check: ## Сохранить состояние стенда и HTTP-п�
 	  printf 'Код завершения проверки: %s\n' "$$status"; \
 	} > "$$report" 2>&1; \
 	mv -f "$$report" "$$report_dir/observe-check.log" || exit 1; \
-	printf 'Отчёт сохранён в %s/%s/observe-check.log\n' "$(CURDIR)" "$$report_dir"; \
+	printf 'Отчёт сохранён в %s/observe-check.log\n' "$$report_dir"; \
 	exit "$$status"
 topics: pydeps-check ## Перегенерировать deploy/compose/kafka/topics.txt из AsyncAPI
 	$(PYTHON) tools/gen-topics/gen_topics.py
@@ -128,10 +131,10 @@ new-service: ## Новый сервис из шаблона: make new-service NA
 	tools/new-service/new-service.sh "$(NAME)" "$(PORT)"
 keys: ## Dev RSA-ключи JWT: make keys SERVICE=auth (в git не попадают)
 	@test -n "$(SERVICE)" || { echo "SERVICE is required"; exit 2; }
-	@d=services/$(SERVICE)/config/keys; mkdir -p $$d; \
-	if [ ! -f $$d/private.pem ]; then \
-	  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $$d/private.pem 2>/dev/null && \
-	  openssl pkey -in $$d/private.pem -pubout -out $$d/public.pem && chmod 600 $$d/private.pem && echo "generated $$d"; \
+	@d="$(if $(filter auth,$(SERVICE)),$(FP_AUTH_KEYS_DIR),services/$(SERVICE)/config/keys)"; mkdir -p "$$d"; \
+	if [ ! -f "$$d/private.pem" ]; then \
+	  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$$d/private.pem" 2>/dev/null && \
+	  openssl pkey -in "$$d/private.pem" -pubout -out "$$d/public.pem" && chmod 600 "$$d/private.pem" && echo "generated $$d"; \
 	else echo "$$d already has keys"; fi
 SRC          ?= services/$(SERVICE)
 TARGET       ?= ./services/$(SERVICE)/cmd/$(SERVICE)-service
