@@ -185,6 +185,11 @@ type cancelRequest struct {
 	Reason string `json:"reason"`
 }
 
+type cartEtaDTO struct {
+	EstimateMinutes int  `json:"estimateMinutes"`
+	Approximate     bool `json:"approximate"`
+}
+
 type etaDTO struct {
 	ReadyAt         time.Time  `json:"readyAt"`
 	DeliveryAt      *time.Time `json:"deliveryAt,omitempty"`

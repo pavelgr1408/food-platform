@@ -26,6 +26,7 @@ import (
 type Orders interface {
 	CreateCart(ctx context.Context, userID string, in service.CreateCartInput) (service.CartView, error)
 	GetCart(ctx context.Context, userID, id string) (service.CartView, error)
+	GetCartEta(ctx context.Context, userID, id string) (service.CartEta, error)
 	UpdateCartItems(ctx context.Context, userID, id string, items []service.ItemInput) (service.CartView, error)
 	SetFulfillment(ctx context.Context, userID, id string, in service.FulfillmentInput) (service.CartView, error)
 	CreateOrder(ctx context.Context, userID string, in service.CreateOrderInput, commit service.CommitFunc) (domain.Order, error)
@@ -70,6 +71,7 @@ func New(d Deps) http.Handler {
 
 	mux.HandleFunc("POST /carts", h.createCart)
 	mux.HandleFunc("GET /carts/{cartId}", h.getCart)
+	mux.HandleFunc("GET /carts/{cartId}/eta", h.getCartEta)
 	mux.HandleFunc("PUT /carts/{cartId}/items", h.updateItems)
 	mux.HandleFunc("PUT /carts/{cartId}/fulfillment", h.setFulfillment)
 
@@ -198,6 +200,16 @@ func (h *handlers) getCart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toCart(v))
+}
+
+func (h *handlers) getCartEta(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	eta, err := h.svc.GetCartEta(r.Context(), userID(r), r.PathValue("cartId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, cartEtaDTO{EstimateMinutes: eta.EstimateMinutes, Approximate: eta.Approximate})
 }
 
 func (h *handlers) updateItems(w http.ResponseWriter, r *http.Request) {

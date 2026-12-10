@@ -185,13 +185,16 @@ def orders(r, m, o):
     cart = check(S, "POST", o, "/carts", 201, {"restaurantId": R4, "guest": True, "contact": {"phone": "+79990000099"}}, label="createCart")
     cid = cart["id"]
     check(S, "GET", o, f"/carts/{cid}", 200, label="getCart")
+    check(S, "GET", o, f"/carts/{cid}/eta", 422, label="getCartEta: пустая корзина")
     check(S, "GET", o, "/carts/a1000000-0000-4000-8000-0000000000ff", 404, label="getCart: 404")
     check(S, "PUT", o, f"/carts/{cid}/items", 200, {"items": [{"menuItemId": burger["id"], "quantity": 2, "modifierIds": [bacon["id"]]}, {"menuItemId": cola["id"], "quantity": 1}]}, label="updateCartItems")
     check(S, "PUT", o, f"/carts/{cid}/items", 409, {"items": [{"menuItemId": cola["id"], "quantity": 1}, {"menuItemId": "c1000000-0000-4000-8000-0000000000aa", "quantity": 1}]}, label="updateCartItems: E1 → 409 + unavailableItems")
     check(S, "PUT", o, f"/carts/{cid}/items", 400, {"items": [{"menuItemId": cola["id"], "quantity": 0}]}, label="updateCartItems: 400")
     check(S, "PUT", o, f"/carts/{cid}/fulfillment", 422, {"type": "delivery"}, label="setCartFulfillment: ADDRESS_REQUIRED")
     check(S, "PUT", o, f"/carts/{cid}/fulfillment", 200, {"type": "delivery", "address": {"raw": "Невский пр., 28", "location": {"lat": 59.93, "lon": 30.33}}}, label="setCartFulfillment: delivery")
+    check(S, "GET", o, f"/carts/{cid}/eta", 422, label="getCartEta: доставка")
     check(S, "PUT", o, f"/carts/{cid}/fulfillment", 200, {"type": "pickup"}, label="setCartFulfillment: pickup")
+    check(S, "GET", o, f"/carts/{cid}/eta", 200, label="getCartEta: самовывоз гостя")
     body = {"cartId": cid, "paymentMethod": "online_card"}
     check(S, "POST", o, "/orders", 400, body, label="createOrder: без Idempotency-Key → 400")
     check(S, "POST", o, "/orders", 422, {"cartId": cid, "paymentMethod": "courier_card"}, headers={"Idempotency-Key": "cc-" + run + "-a"}, label="createOrder: способ оплаты не подходит → 422")
@@ -199,6 +202,7 @@ def orders(r, m, o):
     check(S, "POST", o, "/orders", 201, body, headers={"Idempotency-Key": "cc-" + run}, label="createOrder: повтор (replay) → 201")
     check(S, "POST", o, "/orders", 422, {"cartId": cid, "paymentMethod": "pos"}, headers={"Idempotency-Key": "cc-" + run}, label="createOrder: тот же ключ, другое тело → 422")
     check(S, "POST", o, "/orders", 409, body, headers={"Idempotency-Key": "cc-" + run + "-b"}, label="createOrder: корзина закрыта → 409")
+    check(S, "GET", o, f"/carts/{cid}/eta", 409, label="getCartEta: оформленная корзина")
     oid = order["id"]
     check(S, "GET", o, f"/orders/{oid}", 200, label="getOrder")
     check(S, "GET", o, "/orders/a1000000-0000-4000-8000-0000000000ff", 404, label="getOrder: 404")
@@ -222,6 +226,8 @@ def orders(r, m, o):
     check(S, "PUT", o, f"/carts/{ac['id']}/items", 200, {"items": [{"menuItemId": cola["id"], "quantity": 1}]}, headers=alice, label="updateCartItems: пользователь")
     check(S, "PUT", o, f"/carts/{ac['id']}/fulfillment", 200, {"type": "pickup"}, headers=alice, label="setCartFulfillment: пользователь")
     check(S, "GET", o, f"/carts/{ac['id']}", 404, label="getCart: чужая корзина → 404")
+    check(S, "GET", o, f"/carts/{ac['id']}/eta", 404, label="getCartEta: чужая корзина")
+    check(S, "GET", o, f"/carts/{ac['id']}/eta", 200, headers=alice, label="getCartEta: корзина покупателя")
     ao = check(S, "POST", o, "/orders", 201, {"cartId": ac["id"], "paymentMethod": "pos"}, headers={**alice, "Idempotency-Key": "ac-" + run}, label="createOrder: пользователь, pos → accepted")
     check(S, "GET", o, f"/orders/{ao['id']}", 404, label="getOrder: чужой заказ → 404")
     check(S, "PUT", o, f"/orders/{ao['id']}/fulfillment", 404, {"type": "pickup"}, label="setOrderFulfillment: чужой заказ → 404")

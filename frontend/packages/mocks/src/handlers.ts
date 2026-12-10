@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
-import type { Cart, CartItem, Order } from "@fp/api";
+import type { Cart, CartEta, CartItem, Order } from "@fp/api";
 import { CITY, RESTAURANTS, haversine, type MockDb, type MockItem, type MockPromotion, type MockRestaurant } from "./db";
 import { API, advanceOrder, canAccessRestaurant, isStaff, money, paymentView, problem, settle } from "./util";
 import { createStaffHandlers } from "./staff";
@@ -175,6 +175,21 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       const r = RESTAURANTS.find((x) => x.id === c.restaurantId)!;
       c.cart = reprice(c.cart, r);
       return HttpResponse.json(c.cart);
+    }),
+    http.get(`${API}/carts/:id/eta`, ({ params, request }) => {
+      const c = db.carts.get(params.id as string);
+      if (!c || (c.owner && c.owner !== ownerOf(request))) return problem(404, "CART_NOT_FOUND", "Корзина не найдена");
+      if (c.cart.status !== "open") return problem(409, "CART_CLOSED", "Корзина уже оформлена");
+      if (c.cart.items.length === 0) return problem(422, "CART_EMPTY", "Корзина пуста");
+      if (c.cart.fulfillment?.type !== "pickup") return problem(422, "PICKUP_REQUIRED", "Выберите самовывоз");
+      const r = RESTAURANTS.find((x) => x.id === c.restaurantId);
+      if (!r) return problem(404, "RESTAURANT_NOT_FOUND", "Ресторан не найден");
+      const eta: CartEta = { estimateMinutes: 20, approximate: true };
+      const from = now();
+      if (!r.open || !pickupSlotIsOpen(r.timezone, restaurantSchedule(r.timezone, from), from, from + eta.estimateMinutes * 60_000 + 1)) {
+        return problem(409, "PICKUP_ETA_UNAVAILABLE", "Ресторан не работает в расчётное время");
+      }
+      return HttpResponse.json(eta, { headers: { "Cache-Control": "no-store" } });
     }),
     http.put(`${API}/carts/:id/items`, async ({ params, request }) => {
       const c = db.carts.get(params.id as string);

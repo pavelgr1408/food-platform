@@ -37,6 +37,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/carts/{cartId}/eta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Предварительная оценка готовности самовывоза
+         * @description Доступна для открытой непустой корзины с самовывозом. Права доступа совпадают с getCart. Возвращает длительность после принятия будущего заказа из свежей реплики production.lead.time или типовое время. Расписание должно покрывать интервал от момента запроса до прогнозируемой готовности включительно. Операция не оформляет заказ и не резервирует время. (FP-20, UC-ORD-05)
+         */
+        get: operations["getCartEta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/carts/{cartId}/fulfillment": {
         parameters: {
             query?: never;
@@ -402,6 +422,12 @@ export interface components {
             guest?: boolean;
             /** Format: uuid */
             restaurantId: string;
+        };
+        CartEta: {
+            /** @description true — типовое время при отсутствующей или устаревшей реплике. */
+            approximate: boolean;
+            /** @description Ориентировочная длительность приготовления после принятия заказа. */
+            estimateMinutes: number;
         };
         CartItem: {
             /** @description В корзине и заказе всегда `true`; недоступные позиции удаляются. */
@@ -788,6 +814,56 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getCartEta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cartId: components["parameters"]["CartId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ориентировочная длительность приготовления */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartEta"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description Корзина оформлена (CART_CLOSED) или прогноз выходит за рабочее время (PICKUP_ETA_UNAVAILABLE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Пустая корзина (CART_EMPTY) или не выбран самовывоз (PICKUP_REQUIRED) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Расписание ресторана недоступно (RESTAURANT_UNAVAILABLE) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     setCartFulfillment: {

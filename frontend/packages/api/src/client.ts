@@ -97,6 +97,7 @@ export function createApi(cfg: ApiConfig) {
     create: (restaurantId: string, opts: { guest: boolean; contact?: T.ContactInfo }) =>
       http.request<T.Cart>("POST", "/carts", { body: { restaurantId, guest: opts.guest || undefined, contact: opts.contact } }).then((r) => r.data),
     get: (id: string) => get<T.Cart>(`/carts/${id}`),
+    eta: (id: string, signal?: AbortSignal) => get<T.CartEta>(`/carts/${id}/eta`, undefined, "optional", signal),
     /** Полный состав (замена, не дельта); [] очищает. */
     putItems: (id: string, items: T.CartItemInput[]) =>
       http.request<T.Cart>("PUT", `/carts/${id}/items`, { body: { items } }).then((r) => r.data),

@@ -339,6 +339,28 @@
           ]
         },
         {
+          "name": "getCartEta: предварительная оценка самовывоза",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/carts/{{cartId}}/eta",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const eta = pm.response.json();",
+                  "pm.test('длительность и признак типовой оценки', () => { pm.expect(Number.isInteger(eta.estimateMinutes)).to.be.true; pm.expect(eta.estimateMinutes).to.be.at.least(0); pm.expect(eta.approximate).to.be.a('boolean'); });",
+                  "pm.test('ответ не кешируется', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "createOrder (Idempotency-Key) → 201, pending_payment",
           "request": {
             "method": "POST",

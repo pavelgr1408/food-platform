@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: orders-service — REST API
-  version: 1.12.0
+  version: 1.13.0
   description: >-
     Корзина, оформление и жизненный цикл заказа: расчёт суммы с учётом акций,
     выбор способа получения, оценка времени готовности (ETA), поиск заказа и
@@ -202,6 +202,43 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Cart' }
         '404': { $ref: '_common.yaml#/components/responses/NotFound' }
+
+  /carts/{cartId}/eta:
+    get:
+      tags: [orders-service]
+      operationId: getCartEta
+      x-status: implemented
+      summary: Предварительная оценка готовности самовывоза
+      description: >-
+        Доступна для открытой непустой корзины с самовывозом. Права доступа
+        совпадают с getCart. Возвращает длительность после принятия будущего заказа
+        из свежей реплики production.lead.time или типовое время. Расписание должно
+        покрывать интервал от момента запроса до прогнозируемой готовности включительно.
+        Операция не оформляет заказ и не резервирует время. (FP-20, UC-ORD-05)
+      parameters:
+        - { $ref: '#/components/parameters/CartId' }
+      responses:
+        '200':
+          description: Ориентировочная длительность приготовления
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CartEta' }
+        '404': { $ref: '_common.yaml#/components/responses/NotFound' }
+        '409':
+          description: Корзина оформлена (CART_CLOSED) или прогноз выходит за рабочее время (PICKUP_ETA_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema: { $ref: '_common.yaml#/components/schemas/Problem' }
+        '422':
+          description: Пустая корзина (CART_EMPTY) или не выбран самовывоз (PICKUP_REQUIRED)
+          content:
+            application/problem+json:
+              schema: { $ref: '_common.yaml#/components/schemas/Problem' }
+        '503':
+          description: Расписание ресторана недоступно (RESTAURANT_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema: { $ref: '_common.yaml#/components/schemas/Problem' }
 
   /carts/{cartId}/items:
     put:
@@ -1171,6 +1208,17 @@ components:
       properties:
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
+    CartEta:
+      type: object
+      required: [estimateMinutes, approximate]
+      properties:
+        estimateMinutes:
+          type: integer
+          minimum: 0
+          description: Ориентировочная длительность приготовления после принятия заказа.
+        approximate:
+          type: boolean
+          description: true — типовое время при отсутствующей или устаревшей реплике.
     Eta:
       type: object
       properties:

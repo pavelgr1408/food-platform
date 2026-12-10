@@ -348,15 +348,12 @@ func (s *Service) estimate(ctx context.Context, db store.DBTX, o domain.Order) (
 		case now.After(base):
 			base = now
 		}
-		prep, approximate := time.Duration(s.cfg.PrepMinutes)*time.Minute, true
-		lt, found, err := s.st.GetLeadTime(ctx, db, o.RestaurantID)
+		prep, err := s.preparationEstimate(ctx, db, o.RestaurantID, now)
 		if err != nil {
 			return Eta{}, err
 		}
-		if found && now.Sub(lt.MeasuredAt) <= s.cfg.LeadTimeTTL {
-			prep, approximate = time.Duration(lt.Minutes)*time.Minute, false
-		}
-		e.ReadyAt, e.Approximate = base.Add(prep), approximate
+		e.ReadyAt = base.Add(time.Duration(prep.EstimateMinutes) * time.Minute)
+		e.Approximate = prep.Approximate
 		if o.PickupFrom != nil && o.PickupFrom.After(e.ReadyAt) {
 			e.ReadyAt = *o.PickupFrom
 		}

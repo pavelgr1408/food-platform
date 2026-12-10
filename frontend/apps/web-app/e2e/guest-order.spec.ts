@@ -60,6 +60,7 @@ test("гость выбирает самовывоз для неоплаченн
 
 // Сквозной сценарий гостя на мок-бэкенде: поиск → меню → корзина → самовывоз → онлайн-оплата → мок-шлюз → заказ принят.
 test("гость: от поиска до оплаченного заказа", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await page.goto("/");
   const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
   const cover = 'img[src="/demo-catalog/tverskaya.webp"]';
@@ -83,6 +84,7 @@ test("гость: от поиска до оплаченного заказа", a
   await expect(page.locator(burger)).toHaveJSProperty("naturalWidth", 480);
   await page.getByRole("radio", { name: "Самовывоз" }).check({ force: true });
   await expect(page.getByText(/Выбрано: самовывоз/)).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Около 20 мин после принятия заказа (типовое время)." })).toBeVisible();
   await page.getByRole("radio", { name: "Картой онлайн" }).check({ force: true });
   await page.getByLabel(/Телефон \(обязательно\)/).fill("8 999 123 45 67");
   await page.getByRole("button", { name: /Оформить заказ/ }).click();
@@ -143,4 +145,19 @@ test("мобильная вёрстка: нет горизонтального �
   await page.getByRole("main").getByRole("link", { name: "К оформлению" }).click();
   await expect(page.getByRole("heading", { name: "Корзина" })).toBeVisible();
   await check("корзина");
+});
+
+test("поздно перед закрытием ETA недоступен, но гость может оформить самовывоз", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-30T18:50:00Z"));
+  await page.goto("/r/11111111-1111-4111-8111-111111111111");
+  await page.getByRole("button", { name: "Добавить «Чикен-ролл»" }).click();
+  await page.getByRole("main").getByRole("link", { name: "К оформлению" }).click();
+  await expect(page.getByText("Оценка времени готовности недоступна.")).toHaveCount(0);
+
+  await page.getByRole("radio", { name: "Самовывоз" }).check({ force: true });
+  await expect(page.getByRole("status").filter({ hasText: "Оценка времени готовности недоступна." })).toBeVisible();
+  await page.getByRole("radio", { name: "На кассе" }).check({ force: true });
+  await page.getByLabel("Телефон (обязательно)").fill("8 999 123 45 67");
+  await page.getByRole("button", { name: /Оформить заказ/ }).click();
+  await expect(page.getByRole("heading", { name: "Оплата на кассе" })).toBeVisible();
 });
