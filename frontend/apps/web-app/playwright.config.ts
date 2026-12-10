@@ -5,6 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 const exe = process.env.PW_CHROMIUM;
 export default defineConfig({
   testDir: "e2e",
+  reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : undefined,
   timeout: 60_000,
   retries: 0,
   use: { baseURL: "http://localhost:3000", trace: "retain-on-failure", ...(exe ? { launchOptions: { executablePath: exe } } : {}) },
