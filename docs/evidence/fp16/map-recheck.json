@@ -1,0 +1,12 @@
+{
+  "origin": "http://127.0.0.1:26080",
+  "chromium": "158.0.8127.18",
+  "csp": true,
+  "statuses": {
+    "200": 10
+  },
+  "errors": {},
+  "decoded": 10,
+  "markers": 7,
+  "geolocation": 200
+}
