@@ -136,7 +136,7 @@ export function Restaurant() {
           <nav ref={tabsRef} aria-label="Категории" className="restaurant-categories">
             {categories.map((c) => (
               <Chip key={c.id} onClick={() => jump(c.id)} aria-current={active === c.id ? "true" : undefined}
-                className="!min-h-11 lg:justify-start lg:rounded-input">{c.name}</Chip>
+                className="!min-h-11 text-left lg:justify-start lg:rounded-input">{c.name}</Chip>
             ))}
           </nav>
         ) : null}

@@ -171,10 +171,15 @@ test("витрина и меню помещаются при ширине от 3
 
   await page.goto(R1);
   const product = page.getByRole("button", { name: /О блюде «Бургер/ }).first();
+  const categories = page.getByRole("navigation", { name: "Категории" });
   await expect(product).toBeVisible();
+  await expect(categories.getByRole("button", { name: "Закуски и напитки" })).toBeVisible();
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await expectViewportFit(width);
+    for (const category of await categories.getByRole("button").all()) {
+      await expect(category).toHaveCSS("text-align", "left");
+    }
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`menu-${width}.png`) });
   }
 
