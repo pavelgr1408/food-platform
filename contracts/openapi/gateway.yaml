@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: api-gateway — единая точка входа
-  version: 1.7.0
+  version: 1.8.0
   description: |-
     Периметр платформы (S5). Gateway **не добавляет собственных бизнес-операций**: публичный API —
     это операции контрактов сервисов (`auth`, `restaurant`, `menu`, `orders`, `payment`, `delivery`, `loyalty`, `notification`), проксируемые
@@ -106,6 +106,7 @@ x-routes:
   - { pattern: 'POST /restaurants/{restaurantId}/menu/validation',     upstream: menu,       access: public }
   - { pattern: 'POST /carts',                                          upstream: orders,     access: optional }
   - { pattern: 'GET /carts/{cartId}',                                  upstream: orders,     access: optional }
+  - { pattern: 'GET /carts/{cartId}/eta',                              upstream: orders,     access: optional }
   - { pattern: 'PUT /carts/{cartId}/items',                            upstream: orders,     access: optional }
   - { pattern: 'PUT /carts/{cartId}/fulfillment',                      upstream: orders,     access: optional }
   - { pattern: 'POST /orders',                                         upstream: orders,     access: optional, sensitive: true }

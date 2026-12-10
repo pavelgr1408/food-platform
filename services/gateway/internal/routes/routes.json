@@ -11,6 +11,7 @@
   {"pattern": "POST /restaurants/{restaurantId}/menu/validation", "upstream": "menu",       "access": "public"},
   {"pattern": "POST /carts",                                      "upstream": "orders",     "access": "optional"},
   {"pattern": "GET /carts/{cartId}",                              "upstream": "orders",     "access": "optional"},
+  {"pattern": "GET /carts/{cartId}/eta",                          "upstream": "orders",     "access": "optional"},
   {"pattern": "PUT /carts/{cartId}/items",                        "upstream": "orders",     "access": "optional"},
   {"pattern": "PUT /carts/{cartId}/fulfillment",                  "upstream": "orders",     "access": "optional"},
   {"pattern": "POST /orders",                                     "upstream": "orders",     "access": "optional", "sensitive": true},

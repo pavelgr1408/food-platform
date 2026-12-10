@@ -236,8 +236,26 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
           </Button>
         </div>
       ) : err ? <Notice>{errorText(err)}</Notice> : null}
+      {type === "pickup" && cur?.type === "pickup" ? <PickupEstimate cartId={cart.id} /> : null}
       {cur ? <p className="mt-3 text-sm font-medium text-muted">Выбрано: {cur.type === "pickup" ? "самовывоз" : `доставка — ${cur.address?.raw ?? "точка на карте"}`}</p> : null}
     </Surface>
+  );
+}
+
+function PickupEstimate({ cartId }: { cartId: string }) {
+  const api = useApi();
+  const eta = useQuery({
+    queryKey: ["cart", cartId, "eta"],
+    queryFn: ({ signal }) => api.carts.eta(cartId, signal),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  return (
+    <p className="mt-2 text-sm text-muted" role="status">
+      {eta.isPending ? "Уточняем время готовности…" : eta.isError ? "Оценка времени готовности недоступна." : (
+        <>Около {eta.data.estimateMinutes} мин после принятия заказа{eta.data.approximate ? " (типовое время)" : ""}.</>
+      )}
+    </p>
   );
 }
 

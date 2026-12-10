@@ -42,6 +42,7 @@ export type PromotionConditions = Loyalty["schemas"]["PromotionConditions"];
 export type ManagedPromotionsParams = { status?: PromotionStatus[]; scope?: PromotionScope; restaurantId?: string; limit?: number; offset?: number };
 
 export type Cart = Orders["schemas"]["Cart"];
+export type CartEta = Orders["schemas"]["CartEta"];
 export type CartItem = Orders["schemas"]["CartItem"];
 export type CartItemInput = Orders["schemas"]["CartItemInput"];
 export type ContactInfo = Orders["schemas"]["ContactInfo"];
