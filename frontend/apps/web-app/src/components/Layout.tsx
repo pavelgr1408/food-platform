@@ -5,7 +5,7 @@ import { Icon, PageContainer, SkipLink, Wordmark, buttonStyle } from "@fp/ui";
 import { useAuth } from "../app/auth";
 import { useCart } from "../lib/cart";
 
-const MQ = "(min-width: 768px)";
+const MQ = "(min-width: 1024px)";
 const subscribeMq = (onChange: () => void) => {
   if (!window.matchMedia) return () => undefined;
   const query = window.matchMedia(MQ);
@@ -67,7 +67,7 @@ export function Layout() {
         </div>
       </header>
 
-      <PageContainer className="pb-[calc(var(--lt-mobile-nav)+2.5rem)] pt-5 md:pb-12 md:pt-8"><Outlet /></PageContainer>
+      <PageContainer className="pb-[calc(var(--lt-mobile-nav)+2.5rem)] pt-5 md:pt-8 lg:pb-12"><Outlet /></PageContainer>
       {!desktop ? <MobileNavigation count={count} profileTo={profileTo} profileLabel={profileLabel} /> : null}
     </div>
   );
