@@ -1,0 +1,4 @@
+services:
+  mock-externals:
+    ports:
+      - "127.0.0.1:19195:9095"
