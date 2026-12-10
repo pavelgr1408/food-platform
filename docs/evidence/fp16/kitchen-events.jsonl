@@ -1,0 +1,9 @@
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:08:27.968+00:00", "event": "alert_initial", "alert": "FoodPlatformOrderAcceptedTooLong", "state": "inactive"}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:08:27.970+00:00", "event": "fault_start", "component": "production", "action": "queue_off"}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:08:28.469+00:00", "event": "order_created_and_replayed", "order_id": "ffdda947-1fd1-4a63-a875-f34d4572546b", "mode": "pickup", "method": "pos"}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:09:31.168+00:00", "event": "threshold_observed", "order_id": "ffdda947-1fd1-4a63-a875-f34d4572546b", "accepted_age_seconds": 60.144311, "database": "accepted|pending|false"}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:09:32.208+00:00", "event": "alert_firing", "alert": "FoodPlatformOrderAcceptedTooLong", "state": "firing"}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:09:32.210+00:00", "event": "dependency_returned", "component": "production", "queue": "on"}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:09:41.515+00:00", "event": "business_restored", "order_id": "ffdda947-1fd1-4a63-a875-f34d4572546b", "kitchen_completed": true, "history": "accepted,cooking,ready"}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:09:41.527+00:00", "event": "queue_drained", "active": 0}
+{"scenario": "paused_kitchen", "utc": "2026-12-10T18:10:02.530+00:00", "event": "alert_cleared", "alert": "FoodPlatformOrderAcceptedTooLong", "state": "inactive"}
