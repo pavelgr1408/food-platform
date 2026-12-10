@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { isApiError, type MenuItem, type PromotionPublic, type RestaurantDetails } from "@fp/api";
-import { formatBasisPoints, formatMoney } from "@fp/shared";
+import { isApiError, type MenuItem, type RestaurantDetails } from "@fp/api";
+import { formatMoney } from "@fp/shared";
 import { fullAddress } from "../lib/format";
 import { useApi } from "../app/api-context";
 import { Badge, Button, Chip, ContentGrid, Empty, Icon, IconButton, Notice, Price, QtyStepper, SearchInput, Skeleton, buttonStyle } from "../components/ui";
 import { Cover, Thumb, imageOf } from "../components/art";
 import { Modal } from "../components/Modal";
+import { PromotionCatalog } from "../components/PromotionCatalog";
 import { lineKey, useCart } from "../lib/cart";
 import { errorText } from "../lib/errors";
 import { scheduleRows, upcomingExceptions } from "../lib/schedule";
@@ -21,7 +22,6 @@ export function Restaurant() {
 
   const rest = useQuery({ queryKey: ["restaurant", restaurantId], queryFn: () => api.restaurants.get(restaurantId), retry: false });
   const menu = useQuery({ queryKey: ["menu", restaurantId], queryFn: () => api.restaurants.menu(restaurantId), retry: false });
-  const promos = useQuery({ queryKey: ["promotions", restaurantId], queryFn: () => api.promotions.list(restaurantId), retry: false });
 
   const [picked, setPicked] = useState<{ item: MenuItem; category: string } | null>(null);
   const [switchTo, setSwitchTo] = useState<Pending | null>(null);
@@ -121,14 +121,7 @@ export function Restaurant() {
         </div>
       </section>
 
-      {promos.isError ? (
-        <Notice className="mb-5">
-          Не удалось загрузить акции.{" "}
-          <button type="button" className="inline-flex min-h-11 items-center font-semibold underline" onClick={() => void promos.refetch()} disabled={promos.isFetching}>
-            {promos.isFetching ? "Загружаем акции…" : "Повторить загрузку акций"}
-          </button>
-        </Notice>
-      ) : promos.data && promos.data.length > 0 ? <Promos list={promos.data} /> : null}
+      <PromotionCatalog restaurantId={restaurantId} />
 
       <div className="restaurant-menu grid min-w-0 gap-x-6" data-categories={categories.length > 1 || undefined} role="region" aria-labelledby="menu-title">
         <div className="restaurant-menu-heading mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
@@ -311,28 +304,6 @@ function Hours({ r }: { r: Pick<RestaurantDetails, "workingHours" | "scheduleExc
         </div>
       ) : null}
     </details>
-  );
-}
-
-function Promos({ list }: { list: PromotionPublic[] }) {
-  const fmt = (d: string) => new Date(d).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
-  return (
-    <section aria-label="Акции" className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {list.map((p) => (
-        <article key={p.id} className="rounded-card border border-line bg-highlight p-4">
-          <p className="fp-financial text-xl font-bold text-success-strong">
-            {p.discount.type === "percent" ? `−${formatBasisPoints(p.discount.value)}` : `−${formatMoney(p.discount.value, p.currency ?? "RUB")}`}
-          </p>
-          <h3 className="mt-1 font-semibold">{p.title}</h3>
-          {p.description ? <p className="mt-1 text-sm text-muted">{p.description}</p> : null}
-          <p className="mt-2 text-sm text-muted">
-            {p.conditions?.minSubtotal ? `от ${formatMoney(p.conditions.minSubtotal, p.currency ?? "RUB")} · ` : ""}
-            {p.conditions?.fulfillment === "pickup" ? "самовывоз · " : p.conditions?.fulfillment === "delivery" ? "доставка · " : ""}
-            {fmt(p.startsAt)} – {fmt(p.endsAt)}
-          </p>
-        </article>
-      ))}
-    </section>
   );
 }
 
