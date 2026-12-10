@@ -37,10 +37,11 @@
 
   @media (min-width: 768px) {
     .product-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-    .restaurant-cart { bottom: var(--space-6); }
   }
 
   @media (min-width: 1024px) {
+    .restaurant-cart { bottom: var(--space-6); }
+
     .restaurant-menu[data-categories] {
       grid-template-areas: "categories heading" "categories products";
       grid-template-columns: 184px minmax(0, 1fr);

@@ -4,6 +4,7 @@ import { isApiError, type Api } from "@fp/api";
 import { ApiProvider } from "./api-context";
 import { Layout } from "../components/Layout";
 import { Home } from "../pages/Home";
+import { Promotions } from "../pages/Promotions";
 import { Restaurant } from "../pages/Restaurant";
 import { Cart } from "../pages/Cart";
 import { Order } from "../pages/Order";
@@ -21,6 +22,7 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { path: "/", element: <Home /> },
+      { path: "/promotions", element: <Promotions /> },
       { path: "/r/:restaurantId", element: <Restaurant /> },
       { path: "/cart", element: <Cart /> },
       { path: "/orders", element: <Orders /> },

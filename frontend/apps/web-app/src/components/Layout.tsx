@@ -5,7 +5,7 @@ import { Icon, PageContainer, SkipLink, Wordmark, buttonStyle } from "@fp/ui";
 import { useAuth } from "../app/auth";
 import { useCart } from "../lib/cart";
 
-const MQ = "(min-width: 768px)";
+const MQ = "(min-width: 1024px)";
 const subscribeMq = (onChange: () => void) => {
   if (!window.matchMedia) return () => undefined;
   const query = window.matchMedia(MQ);
@@ -18,6 +18,7 @@ function MobileNavigation({ count, profileTo, profileLabel }: { count: number; p
   return (
     <nav aria-label="Разделы" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
       <NavLink to="/" end className={tab}><Icon name="store" />Рестораны</NavLink>
+      <NavLink to="/promotions" className={tab}><Icon name="tag" />Акции</NavLink>
       <NavLink to="/orders" className={tab}><Icon name="orders" />Заказы</NavLink>
       <NavLink to="/cart" className={tab}>
         <span className="relative">
@@ -53,6 +54,7 @@ export function Layout() {
           {desktop ? (
             <nav aria-label="Основная" className="flex items-center gap-1">
               <NavLink to="/" end className={navLink}><Icon name="store" />Рестораны</NavLink>
+              <NavLink to="/promotions" className={navLink}><Icon name="tag" />Акции</NavLink>
               <NavLink to="/orders" className={navLink}><Icon name="orders" />Мои заказы</NavLink>
               <NavLink to={profileTo} className={navLink}><Icon name="user" />{profileLabel}</NavLink>
               <NavLink to="/cart" className={buttonStyle(total ? "primary" : "secondary", "md", "ml-2 fp-financial")}>
@@ -65,7 +67,7 @@ export function Layout() {
         </div>
       </header>
 
-      <PageContainer className="pb-[calc(var(--lt-mobile-nav)+2.5rem)] pt-5 md:pb-12 md:pt-8"><Outlet /></PageContainer>
+      <PageContainer className="pb-[calc(var(--lt-mobile-nav)+2.5rem)] pt-5 md:pt-8 lg:pb-12"><Outlet /></PageContainer>
       {!desktop ? <MobileNavigation count={count} profileTo={profileTo} profileLabel={profileLabel} /> : null}
     </div>
   );

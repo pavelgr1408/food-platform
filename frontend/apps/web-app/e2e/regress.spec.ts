@@ -153,14 +153,19 @@ test("навигация: все пункты открываются, 404, на�
 
 test("витрина и меню помещаются при ширине от 360 до 1920 px", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Размер окна меняется в рамках теста.");
-  const widths = [360, 390, 430, 768, 1024, 1280, 1440, 1920];
-  const expectViewportFit = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const widths = [360, 390, 430, 768, 1023, 1024, 1280, 1440, 1920];
+  const expectViewportFit = (width: number) => expect.poll(
+    () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    { message: `Горизонтальный скролл при ширине ${width} px` },
+  ).toBeLessThanOrEqual(0);
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Лоток на Тверской/ })).toBeVisible();
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    await expectViewportFit();
+    await expectViewportFit(width);
+    const nav = page.getByRole("navigation", { name: width < 1024 ? "Разделы" : "Основная", exact: true });
+    await expect(nav.getByRole("link", { name: "Акции", exact: true })).toBeVisible();
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`catalog-${width}.png`) });
   }
 
@@ -169,7 +174,7 @@ test("витрина и меню помещаются при ширине от 3
   await expect(product).toBeVisible();
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    await expectViewportFit();
+    await expectViewportFit(width);
     if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`menu-${width}.png`) });
   }
 
