@@ -62,10 +62,11 @@ flowchart TB
             PaySvc["Service payment · HTTP :80"]
             Gw["pod gateway · API :8080 · метрики :9100"]
             Pay["pod payment · :8085"]
-            App["Service :80 → pod<br/>auth :8081 · restaurant :8082<br/>menu :8083 · orders :8084<br/>loyalty :8086 · notification :8088"]
+            App["Service :80 → pod<br/>auth :8081 · restaurant :8082<br/>menu :8083 · orders :8084<br/>loyalty :8086"]
             Delivery["Service :80 → pod delivery :8087"]
+            Notification["Service :80 → pod notification :8088"]
             Redis[("Service → pod redis :6379<br/>кеш координат")]
-            Mock["Service → pod mock-externals<br/>HTTP :9090 ping · :9091 PSP<br/>:9092 производство · :9093 POS"]
+            Mock["Service → pod mock-externals<br/>HTTP :9090 ping · :9091 PSP<br/>:9092 производство · :9093 POS<br/>:9094 курьер · :9095 push"]
             PG[("Service → pod postgres :5432<br/>8 логических БД · emptyDir")]
             Kafka[("Service → pod kafka :9092<br/>один брокер KRaft · emptyDir")]
 
@@ -74,12 +75,18 @@ flowchart TB
             Gw -->|"HTTP API"| App
             Gw -->|"HTTP API"| PaySvc
             Gw -->|"HTTP API"| Delivery
+            Gw -->|"HTTP API"| Notification
             Delivery -->|"HTTP :80 · restaurant, orders, JWKS"| App
             Delivery -->|"Redis / TCP · координаты"| Redis
             Delivery -->|"PostgreSQL / TCP"| PG
             Delivery <-->|"Kafka / TCP"| Kafka
             Pay -->|"HTTP :9091 и :9093"| Mock
-            Mock -->|"HTTP POST · вебхуки на :80"| PaySvc
+            Mock -->|"HTTP POST · платёжные вебхуки на :80"| PaySvc
+            Delivery -->|"HTTP :9094 · заявки"| Mock
+            Mock -->|"HTTP POST /webhooks/delivery/status на :80"| Delivery
+            Notification -->|"HTTP :9095 · APNs/FCM/HMS"| Mock
+            Notification -->|"PostgreSQL / TCP"| PG
+            Kafka -->|"Kafka / TCP · статусы заказа"| Notification
             App -->|"PostgreSQL / TCP"| PG
             Pay -->|"PostgreSQL / TCP"| PG
             App <-->|"Kafka / TCP · orders"| Kafka
@@ -88,13 +95,14 @@ flowchart TB
         end
         Ingress -->|"HTTP /"| GwSvc
         Ingress -->|"HTTP /webhooks/payments"| PaySvc
+        Ingress -->|"HTTP /webhooks/delivery/status"| Delivery
     end
     Host -->|"HTTP localhost:80"| Ingress
 ```
 
-- Публичные запросы идут через Ingress с `Host: localhost`. Префикс `/webhooks/payments` направляется сразу в Service `payment:80`. Моки PSP и POS используют те же маршруты напрямую через этот Service. Метрики gateway доступны внутри кластера на `gateway:9100/metrics`.
+- Публичные запросы идут через Ingress с `Host: localhost`. Префикс `/webhooks/payments` направляется сразу в Service `payment:80`. Точный путь `/webhooks/delivery/status` направляется в Service `delivery:80`. Моки PSP, POS и курьера отправляют подписанные HTTP POST на те же пути через внутренние Service. Метрики gateway доступны внутри кластера на `gateway:9100/metrics`.
 - PostgreSQL содержит отдельные БД и роли для `auth`, `restaurant`, `menu`, `orders`, `payment`, `loyalty`, `delivery` и `notification`. Данные PostgreSQL и Kafka размещены на `emptyDir` и теряются при удалении соответствующих pod. Job `kafka-topics` загружает тот же список топиков в отдельный локальный брокер.
-- Конфигурация Kubernetes включает девять серверных компонентов платформы и моки PSP, POS и производства. Redis хранит координаты доставки. Веб-клиенты, курьерский и push-моки, Prometheus и Grafana пока запускаются в полном Compose-стенде.
+- Конфигурация Kubernetes включает девять серверных компонентов платформы и моки PSP, POS, производства, курьерской системы и push. Redis хранит координаты доставки. Веб-клиенты, Prometheus и Grafana пока запускаются в полном Compose-стенде.
 - Сверка базового среза до #80 от 11 декабря 2026 года. Kubernetes Observer подтвердил девять Deployment с одной готовой репликой на узле `docker-desktop`, девять Service типа ClusterIP с endpoints и два Ingress на `localhost:80`. По Deployment сверены порты pod, тома `emptyDir` PostgreSQL и Kafka, режим KRaft и URL вебхуков моков. Состав расширенного среза на схеме приведён по манифестам.
 - Через `localhost:80` запросы `GET /restaurants` и `GET /actuator/health` вернули 200, `GET /metrics` и `GET /api/restaurants` вернули 404. Оба маршрута платёжных вебхуков вернули 405 с `Allow: POST` в ответ на GET. Сверка охватывала маршрутизацию и конфигурацию доставки вебхуков.
 

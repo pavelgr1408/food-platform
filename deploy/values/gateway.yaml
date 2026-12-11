@@ -42,6 +42,6 @@ resources:
   requests: { cpu: 50m, memory: 48Mi }
   limits: { memory: 128Mi }
 ingress:
-  # Всё, что не /webhooks/payments (его забирает ingress payment по более длинному префиксу).
+  # Вебхуки payment и delivery идут по отдельным, более специфичным правилам Ingress.
   paths:
     - { path: /, pathType: Prefix }

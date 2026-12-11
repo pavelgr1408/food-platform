@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Проверки периметра через настоящий ingress (долг 37). Только stdlib; kubectl нужен для топологии и запросов из pod.
 
-  A. Топология (kubectl): ровно два Ingress (gateway «/», payment «/webhooks/payments»), все Service — ClusterIP,
+  A. Топология (kubectl): три маршрута Ingress (gateway, payment, delivery), все Service — ClusterIP,
      новые сервисы готовы, delivery видит Redis; TRUSTED_PROXY_CIDRS покрывает IP pod'а ingress-controller.
   B. HTTP через ingress: /metrics наружу не виден; внутренние пути auth закрыты; вебхуки идут МИМО gateway
-     (подпись проверяет сам payment); лимит тела на ingress.
+     (подпись проверяют payment и delivery); заказ с доставкой оплачен, push получен моком.
   C. Лимиты (запускаются последними, «сжигают» бакеты): ingress по IP на вебхуках; gateway по реальному IP клиента,
      устойчивость к подделке X-Forwarded-For; другой реальный клиент лимитом первого не затронут.
 
@@ -13,6 +13,7 @@
 """
 import argparse
 import concurrent.futures as cf
+import datetime as dt
 import hashlib
 import hmac
 import http.client
@@ -21,9 +22,12 @@ import subprocess
 import sys
 import time
 import urllib.parse
+import uuid
 
 GW_SECRET = b"dev-gateway-webhook-secret"
 POS_SECRET = b"dev-pos-webhook-secret"
+COURIER_SECRET = b"dev-courier-webhook-secret"
+DELIVERY_WEBHOOK = "/webhooks/delivery/status"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--ingress-url", default="http://localhost")
@@ -128,6 +132,17 @@ def check_service_deployments(services):
               ports == {(service_port, port_name, None)} and (port_name, container_port) in exposed_ports,
               f"Service: {ports}, pod: {exposed_ports}")
 
+    mock = deployments.get("mock-externals", {}).get("spec", {}).get("template", {}).get("spec", {})
+    mock_container = next((c for c in mock.get("containers", []) if c["name"] == "mock-externals"), {})
+    mock_pod_ports = {p["name"]: p["containerPort"] for p in mock_container.get("ports", [])}
+    mock_service_ports = {p["name"]: (p["port"], p.get("targetPort"))
+                          for p in services.get("mock-externals", {}).get("ports", [])}
+    expected_mock_ports = dict(ping=9090, gateway=9091, production=9092, pos=9093, courier=9094, push=9095)
+    check("mock-externals: внутренние порты Service и pod 9090–9095",
+          mock_pod_ports == expected_mock_ports
+          and mock_service_ports == {name: (port, name) for name, port in expected_mock_ports.items()},
+          f"Service: {mock_service_ports}, pod: {mock_pod_ports}")
+
     r = pod_curl("redis", "--fail", "--silent", "--show-error", "http://delivery/metrics")
     check("delivery подключён к Redis (delivery_redis_up = 1)",
           r.returncode == 0 and 'delivery_redis_up{service="delivery"} 1' in r.stdout.splitlines(),
@@ -141,17 +156,20 @@ def section_a():
     if r.returncode != 0:
         return check("kubectl get ingress", False, r.stderr.strip())
     items = json.loads(r.stdout)["items"]
-    routes = {}
-    for ing in items:
-        for rule in ing["spec"].get("rules", []):
-            for p in rule["http"]["paths"]:
-                routes[p["path"]] = p["backend"]["service"]["name"]
-    check("ровно два Ingress: «/» → gateway, «/webhooks/payments» → payment",
-          routes == {"/": "gateway", "/webhooks/payments": "payment"}, str(routes))
-    pay = next((i for i in items if i["metadata"]["name"] == "payment"), None)
-    ann = (pay or {}).get("metadata", {}).get("annotations", {})
-    check("ingress payment: limit-rps и proxy-body-size на месте",
-          ann.get("nginx.ingress.kubernetes.io/limit-rps") and ann.get("nginx.ingress.kubernetes.io/proxy-body-size"), str(ann))
+    routes = sorted((rule.get("host", ""), p["path"], p["pathType"], p["backend"]["service"]["name"])
+                    for ing in items for rule in ing["spec"].get("rules", []) for p in rule["http"]["paths"])
+    host = args.host or HOST
+    expected_routes = [(host, "/", "Prefix", "gateway"),
+                       (host, DELIVERY_WEBHOOK, "Exact", "delivery"),
+                       (host, "/webhooks/payments", "Prefix", "payment")]
+    check("три маршрута Ingress: / → gateway, платёжный → payment, курьерский → delivery",
+          routes == expected_routes, str(routes))
+    for name in ("payment", "delivery"):
+        ingress = next((i for i in items if i["metadata"]["name"] == name), {})
+        ann = ingress.get("metadata", {}).get("annotations", {})
+        check(f"ingress {name}: limit-rps и proxy-body-size на месте",
+              ann.get("nginx.ingress.kubernetes.io/limit-rps")
+              and ann.get("nginx.ingress.kubernetes.io/proxy-body-size"), str(ann))
 
     svcs = json.loads(kubectl("get", "svc", "-o", "json").stdout)["items"]
     bad = [s["metadata"]["name"] for s in svcs if s["spec"].get("type", "ClusterIP") != "ClusterIP"]
@@ -215,6 +233,111 @@ def section_b():
     check("вебхук 100 КБ → 413 (proxy-body-size 64k на ingress)", s == 413, f"{s} {d[:80]!r}")
     s, _, d = req("GET", "/webhooks/payments/gateway")
     check("GET на вебхук → не 200", s != 200, s)
+
+    for headers in (hj, {**hj, "X-Signature": sign(b"wrong-secret", body)}):
+        s, _, d = req("POST", DELIVERY_WEBHOOK, headers, body)
+        signature = "без подписи" if headers == hj else "с неверной подписью"
+        check(f"{DELIVERY_WEBHOOK} {signature} → 401 INVALID_SIGNATURE от delivery",
+              s == 401 and jcode(d) == "INVALID_SIGNATURE", f"{s} {jcode(d)}")
+    s, _, d = req("POST", DELIVERY_WEBHOOK + "/extra", hj, body)
+    check("курьерский маршрут точный: соседний путь обрабатывает gateway",
+          s == 404 and jcode(d) == "ROUTE_NOT_FOUND", f"{s} {jcode(d)}")
+
+
+def request_json(method, path, expected, headers=None, payload=None):
+    headers = dict(headers or {})
+    body = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(payload).encode()
+    status, _, data = req(method, path, headers, body)
+    if status != expected:
+        raise ValueError(f"{method} {path}: ожидался HTTP {expected}, получен {status} {jcode(data)}")
+    return json.loads(data) if data else None
+
+
+def mock_inspect(name, address):
+    response = pod_curl(name, "--fail", "--silent", "--show-error", f"http://mock-externals:{address}")
+    if response.returncode != 0:
+        raise ValueError(f"GET mock-externals:{address}: curl завершился с кодом {response.returncode}")
+    return json.loads(response.stdout)
+
+
+def verify_callback(path, secret, payload):
+    body = json.dumps(payload).encode()
+    status, _, data = req("POST", path, {"Content-Type": "application/json", "X-Signature": sign(secret, body)}, body)
+    accepted = status == 200 and json.loads(data).get("status") == "accepted"
+    check(f"{path}: подписанный повтор принят через Ingress", accepted, f"HTTP {status} {jcode(data)}")
+
+
+def check_external_mocks():
+    print("== B. заказ с оплатой, курьером и push")
+    device_path = "/notifications/device-tokens"
+    headers, token_id = {}, None
+    try:
+        login = request_json("POST", "/auth/login", 200, payload={"phone": "+79990000000", "password": "123456"})
+        headers["Authorization"] = f"Bearer {login['accessToken']}"
+        device_token = f"k8s-smoke-{uuid.uuid4()}"
+        token_id = request_json("POST", device_path, 201, headers, {"platform": "fcm", "token": device_token})["id"]
+
+        # Тот же круглосуточный демо-ресторан №4 и адрес в зоне доставки, что в Postman.
+        restaurant = "a1000000-0000-4000-8000-000000000004"
+        menu = request_json("GET", f"/restaurants/{restaurant}/menu", 200)
+        item = next(i for c in menu["categories"] for i in c["items"] if i["available"])
+        cart = request_json("POST", "/carts", 201, headers, {"restaurantId": restaurant})["id"]
+        request_json("PUT", f"/carts/{cart}/items", 200, headers,
+                      {"items": [{"menuItemId": item["id"], "quantity": 1}]})
+        request_json("PUT", f"/carts/{cart}/fulfillment", 200, headers,
+                      {"type": "delivery", "address": {"raw": "Санкт-Петербург, Невский пр., 30",
+                                                       "location": {"lat": 59.94, "lon": 30.33}}})
+        order = request_json("POST", "/orders", 201, {**headers, "Idempotency-Key": str(uuid.uuid4())},
+                              {"cartId": cart, "paymentMethod": "online_card"})["id"]
+        order_path = f"/orders/{order}"
+        payment = request_json("POST", f"{order_path}/payments", 201,
+                                {**headers, "Idempotency-Key": str(uuid.uuid4())}, {"method": "online_card"})["id"]
+        deadline = time.monotonic() + 90
+        while True:
+            current = request_json("GET", order_path, 200, headers)
+            if current["status"] == "closed" or time.monotonic() >= deadline:
+                break
+            time.sleep(2)
+        check("оплаченный заказ закрыт после доставки", current["paymentStatus"] == "paid"
+              and current["status"] == "closed" and current.get("statusReason") == "delivered",
+              f"{current['status']} / {current['paymentStatus']} / {current.get('statusReason')}")
+
+        psp = mock_inspect("psp", "9091/_inspect/payments")
+        operations = [op for op in psp["operations"] if op["reference"] == payment and op["orderId"] == order]
+        if check("PSP создал одну оплаченную операцию", len(operations) == 1 and operations[0]["status"] == "paid"):
+            op = operations[0]
+            callbacks = [e for e in psp["deliveries"] or [] if e["opId"] == op["id"] and e["status"] == "paid"]
+            paid = next((e for e in callbacks if e["http"] == 200), None)
+            if check("payment принял реальный callback мока PSP", paid is not None):
+                verify_callback("/webhooks/payments/gateway", GW_SECRET,
+                                {"eventId": paid["eventId"], "orderId": order, "paymentId": payment, "status": "paid",
+                                 "externalRef": op["id"], "amount": {"amount": op["amount"], "currency": op["currency"]},
+                                 "occurredAt": op["finalAt"]})
+
+        courier = mock_inspect("courier", "9094/_inspect/courier")
+        jobs = [job for job in courier["deliveries"] if job["orderId"] == order]
+        if check("курьерский мок получил одну заявку и доставил заказ", len(jobs) == 1 and jobs[0]["status"] == "delivered"):
+            job = jobs[0]
+            delivered = next((e for e in courier["webhooks"] or []
+                              if e["id"] == job["id"] and e["status"] == "delivered" and e["http"] == 200), None)
+            if check("delivery принял реальный callback курьерского мока", delivered is not None):
+                verify_callback(DELIVERY_WEBHOOK, COURIER_SECRET,
+                                {"eventId": delivered["eventId"], "orderId": order, "deliveryId": job["key"],
+                                 "status": "delivered", "timestamp": dt.datetime.now(dt.timezone.utc).isoformat()})
+
+        query = urllib.parse.urlencode({"orderId": order, "token": device_token})
+        pushes = mock_inspect("push", f"9095/_inspect/pushes?{query}")
+        check("FCM-мок получил push по тому же заказу и токену",
+              any(p["provider"] == "fcm" and p["orderId"] == order and p["token"] == device_token for p in pushes))
+    except (ValueError, KeyError, StopIteration, subprocess.TimeoutExpired) as e:
+        check("сквозной сценарий внешних моков", False, str(e))
+    finally:
+        if token_id is not None:
+            status, _, _ = req("DELETE", f"{device_path}/{token_id}", headers)
+            check("тестовый push-токен удалён", status == 204, f"HTTP {status}")
 
 
 # ---------------------------------------------------------------- C. лимиты
@@ -282,22 +405,25 @@ def section_c():
     check(f"другой реальный клиент ({who}) лимитом первого не затронут → 401 INVALID_CREDENTIALS, не 429", s == 401, s)
 
 
-if args.no_kubectl:
-    print("== A. пропущена (--no-kubectl)")
-else:
-    before = pod_state()
-    section_a()
-    if args.fresh:
-        restarted = {name: count for name, count in before.items() if count}
-        check("на чистом стенде не было перезапусков", not restarted, str(restarted))
-section_b()
-if not args.skip_limits:
-    section_c()
-if not args.no_kubectl:
-    after = pod_state()
-    changed = {name: (before.get(name, 0), count) for name, count in after.items() if count > before.get(name, 0)}
-    removed = sorted(before.keys() - after.keys())
-    check("за время проверок pod'ы не перезапускались и не заменялись",
-          not changed and not removed, f"перезапуски: {changed}, исчезли pod: {removed}")
-print(f"\nитого: {sum(results)}/{len(results)} проверок")
-sys.exit(0 if all(results) else 1)
+if __name__ == "__main__":
+    if args.no_kubectl:
+        print("== A. пропущена (--no-kubectl)")
+    else:
+        before = pod_state()
+        section_a()
+        if args.fresh:
+            restarted = {name: count for name, count in before.items() if count}
+            check("на чистом стенде не было перезапусков", not restarted, str(restarted))
+    section_b()
+    if not args.no_kubectl:
+        check_external_mocks()
+    if not args.skip_limits:
+        section_c()
+    if not args.no_kubectl:
+        after = pod_state()
+        changed = {name: (before.get(name, 0), count) for name, count in after.items() if count > before.get(name, 0)}
+        removed = sorted(before.keys() - after.keys())
+        check("за время проверок pod'ы не перезапускались и не заменялись",
+              not changed and not removed, f"перезапуски: {changed}, исчезли pod: {removed}")
+    print(f"\nитого: {sum(results)}/{len(results)} проверок")
+    sys.exit(0 if all(results) else 1)

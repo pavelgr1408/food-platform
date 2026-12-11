@@ -245,7 +245,8 @@ make newman SERVICE=gateway     # через http://localhost:8080
 блокировка пользователя после выдачи токена и отказ auth (fail-closed только на sensitive-маршрутах). `HOLD=1` оставляет стенд поднятым.
 `make check-routes` сверяет таблицу маршрутов gateway с `x-routes` и контрактами сервисов.
 
-В k8s: наружу смотрит только ingress → `gateway` (`/`) и → `payment` (`/webhooks/payments`, мимо gateway; лимиты частоты и размера — аннотациями ingress).
+В Kubernetes Ingress направляет `/` в `gateway`, префикс `/webhooks/payments` в `payment`, точный путь
+`/webhooks/delivery/status` в `delivery`. Оба сервиса проверяют подпись вебхука. Ingress ограничивает частоту запросов и размер тела.
 `/metrics` gateway — на отдельном порту `9100` (в чарте `metrics.port`), через ingress недоступен. `TRUSTED_PROXY_CIDRS` в `deploy/values/gateway.yaml`
 нужно привести к CIDR вашего ingress-контроллера.
 
@@ -267,21 +268,30 @@ make k8s-clean                    # удалить namespace и его данн�
 Данные PostgreSQL и Kafka хранятся на `emptyDir` и живут до замены соответствующего pod. Приложения получают строки подключения из dev Secrets
 через `make k8s-dev-secrets`. PostgreSQL и Redis доступны внутри кластера. Delivery хранит координаты через `redis:6379`.
 
-Курьерский и push-моки и маршрут курьерского вебхука добавляются в [#81](https://github.com/pavelgr1408/food-platform/issues/81).
-До этого smoke проверяет доступность новых сервисов, маршрут акций и соединение delivery с Redis. Сквозную публикацию и использование
-скидок в заказах и обработку событий notification проверяют сценарии [loyalty-e2e](../tools/loyalty-e2e/ci.sh) и
-[notification-e2e](../tools/notification-e2e/ci.sh). Эти сценарии используют выделенный тестовый PostgreSQL и пересоздают свои БД.
+Курьерский и push-моки слушают внутренние Service-порты `mock-externals:9094` и `mock-externals:9095` по HTTP.
+Курьерский мок отправляет подписанный POST на `http://delivery/webhooks/delivery/status`. PSP и POS отправляют подписанные POST
+на `http://payment/webhooks/payments/gateway` и `http://payment/webhooks/payments/pos`. Внешний отправитель использует те же пути
+на `INGRESS_URL` с заголовком `Host: INGRESS_HOST`. Порты и маршруты показаны на [локальной схеме](local-deployment.md#local-kubernetes).
+
+Smoke создаёт онлайн-заказ с доставкой из круглосуточного ресторана №4 под демонстрационной учётной записью. Он проверяет,
+что оба мока получили HTTP 200 на исходящие вебхуки, заказ оплачен и доставлен, а FCM-мок получил уведомление по этому заказу.
+Затем smoke повторяет оба подписанных события через Ingress с теми же идентификаторами и удаляет зарегистрированный для проверки push-токен.
+Более широкие сценарии акций и уведомлений доступны в [loyalty-e2e](../tools/loyalty-e2e/ci.sh)
+и [notification-e2e](../tools/notification-e2e/ci.sh), которые используют отдельные тестовые БД.
 
 Что проверяется (`tools/k8s-smoke/checks.py`):
 
 | Проверка | Как |
 |---|---|
-| ровно два Ingress: `/` → gateway, `/webhooks/payments` → payment; все Service — ClusterIP; ingress смотрит на порт `http` | kubectl |
+| три маршрута: `/` → gateway, `/webhooks/payments` → payment, `/webhooks/delivery/status` → delivery; Service — ClusterIP; Ingress смотрит на порт `http` | kubectl |
 | `loyalty`, `delivery`, `notification` и Redis имеют по одной готовой реплике, обе пробы и внутренние порты; pod не перезапускаются в ходе smoke | kubectl |
+| `mock-externals` сопоставляет порты Service и pod `9090–9095`; курьер и push доступны по внутреннему DNS | kubectl + HTTP |
 | `GET /promotions` доходит до loyalty; `delivery_redis_up` равен 1 | HTTP через ingress и внутренний Service delivery |
 | `/metrics` (и `//metrics`, `/%6detrics`, `/webhooks/payments/metrics`) через ingress не отдаётся; `metrics` — отдельный порт Service | HTTP + kubectl |
 | `/auth/introspect`, `/auth/authorize` через gateway — 404 | HTTP |
 | вебхуки идут мимо gateway: без подписи — 401 `INVALID_SIGNATURE` от payment, с верной подписью и неизвестным платежом — 400, просроченная/чужая — 401 | HMAC-подписанные запросы |
+| курьерский вебхук без подписи и с неверной подписью → 401 `INVALID_SIGNATURE`; соседний путь → 404 `ROUTE_NOT_FOUND` | HTTP |
+| онлайн-оплата и доставка закрыты, PSP и курьер получили HTTP 200, подписанные повторы через Ingress приняты, push дошёл до FCM-мока | HTTP через Ingress + проверка моков по Service DNS |
 | тело вебхука 100 КБ — 413 на ingress (`proxy-body-size: 64k`) | HTTP |
 | `TRUSTED_PROXY_CIDRS` gateway покрывает IP pod'а controller | kubectl |
 | лимит частоты вебхуков на ingress (503) срабатывает, но не отсекает всё | 600 параллельных запросов |
