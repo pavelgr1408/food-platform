@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Проверки периметра через настоящий ingress (долг 37). Только stdlib; kubectl нужен лишь для секции A.
+"""Проверки периметра через настоящий ingress (долг 37). Только stdlib; kubectl нужен для топологии и запросов из pod.
 
   A. Топология (kubectl): ровно два Ingress (gateway «/», payment «/webhooks/payments»), все Service — ClusterIP,
-     pod'ы живы без перезапусков, TRUSTED_PROXY_CIDRS gateway покрывает IP pod'а ingress-controller.
+     новые сервисы готовы, delivery видит Redis; TRUSTED_PROXY_CIDRS покрывает IP pod'а ingress-controller.
   B. HTTP через ingress: /metrics наружу не виден; внутренние пути auth закрыты; вебхуки идут МИМО gateway
      (подпись проверяет сам payment); лимит тела на ingress.
   C. Лимиты (запускаются последними, «сжигают» бакеты): ingress по IP на вебхуках; gateway по реальному IP клиента,
@@ -29,6 +29,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--ingress-url", default="http://localhost")
 ap.add_argument("--host", default="", help="заголовок Host (по умолчанию — хост из --ingress-url)")
 ap.add_argument("--namespace", default="food")
+ap.add_argument("--fresh", action="store_true", help="требовать нулевой счётчик перезапусков с момента создания pod")
 ap.add_argument("--no-kubectl", action="store_true", help="пропустить секцию A и pod-клиента")
 ap.add_argument("--source", default="", help="локальный адрес исходящих соединений (отладка)")
 ap.add_argument("--alt-source", default="", help="второй «реальный клиент» по другому source-IP (отладка); иначе pod через kubectl")
@@ -84,6 +85,55 @@ def kubectl(*a):
     return subprocess.run(["kubectl", "-n", args.namespace, *a], capture_output=True, text=True, timeout=120)
 
 
+def pod_state():
+    r = kubectl("get", "pods", "-o", "json")
+    r.check_returncode()
+    restarts, broken = {}, []
+    for pod in json.loads(r.stdout)["items"]:
+        name = pod["metadata"]["name"]
+        status = pod["status"]
+        phase = status.get("phase")
+        ready = any(c["type"] == "Ready" and c["status"] == "True" for c in status.get("conditions", []))
+        count = sum(c.get("restartCount", 0) for c in status.get("containerStatuses", []))
+        restarts[name] = count
+        if phase != "Succeeded" and (phase != "Running" or not ready):
+            broken.append(f"{name}: {phase}, ready={ready}, restarts={count}")
+    check("pod'ы Ready или Succeeded", not broken, "; ".join(broken))
+    return restarts
+
+
+def check_service_deployments(services):
+    r = kubectl("get", "deployments", "-o", "json")
+    r.check_returncode()
+    deployments = {d["metadata"]["name"]: d for d in json.loads(r.stdout)["items"]}
+    for name, service_port, container_port, port_name in (
+        ("loyalty", 80, 8086, "http"),
+        ("delivery", 80, 8087, "http"),
+        ("notification", 80, 8088, "http"),
+        ("redis", 6379, 6379, "redis"),
+    ):
+        spec = deployments.get(name, {}).get("spec", {})
+        status = deployments.get(name, {}).get("status", {})
+        containers = spec.get("template", {}).get("spec", {}).get("containers", [])
+        container = next((c for c in containers if c["name"] == name), {})
+        exposed_ports = {(p["name"], p["containerPort"]) for p in container.get("ports", [])}
+        limits = container.get("resources", {}).get("limits", {})
+        check(f"{name}: одна готовая реплика, обе пробы и лимит памяти",
+              spec.get("replicas") == status.get("readyReplicas") == status.get("updatedReplicas") == 1
+              and "readinessProbe" in container and "livenessProbe" in container and "memory" in limits,
+              f'готово {status.get("readyReplicas", 0)}, обновлено {status.get("updatedReplicas", 0)}')
+        ports = {(p["port"], p.get("targetPort"), p.get("nodePort"))
+                 for p in services.get(name, {}).get("ports", [])}
+        check(f"{name}: внутренний Service {service_port} → pod {container_port}",
+              ports == {(service_port, port_name, None)} and (port_name, container_port) in exposed_ports,
+              f"Service: {ports}, pod: {exposed_ports}")
+
+    r = pod_curl("redis", "--fail", "--silent", "--show-error", "http://delivery/metrics")
+    check("delivery подключён к Redis (delivery_redis_up = 1)",
+          r.returncode == 0 and 'delivery_redis_up{service="delivery"} 1' in r.stdout.splitlines(),
+          r.stderr.strip() or "метрика отсутствует или Redis недоступен")
+
+
 # ---------------------------------------------------------------- A. топология
 def section_a():
     print("== A. топология кластера (kubectl)")
@@ -112,14 +162,7 @@ def section_a():
     ing_ports = {p["backend"]["service"]["port"].get("name") for ing in items for rule in ing["spec"]["rules"] for p in rule["http"]["paths"]}
     check("ingress смотрит только на порт http", ing_ports == {"http"}, str(ing_ports))
 
-    pods = json.loads(kubectl("get", "pods", "-o", "json").stdout)["items"]
-    broken = []
-    for p in pods:
-        ph = p["status"].get("phase")
-        rc = sum(c.get("restartCount", 0) for c in p["status"].get("containerStatuses", []))
-        if ph not in ("Running", "Succeeded") or rc:
-            broken.append(f'{p["metadata"]["name"]}: {ph}, restarts={rc}')
-    check("pod'ы Running/Succeeded без перезапусков", not broken, "; ".join(broken))
+    check_service_deployments({s["metadata"]["name"]: s["spec"] for s in svcs})
 
     cm = json.loads(kubectl("get", "configmap", "gateway-config", "-o", "json").stdout)["data"]
     cidrs = cm.get("TRUSTED_PROXY_CIDRS", "")
@@ -148,6 +191,9 @@ def section_b():
         check(f"POST {path} через gateway → 404", s == 404, f"{s} {d[:80]!r}")
     s, _, d = req("GET", "/restaurants")
     check("GET /restaurants → 200 (маршрут gateway → restaurant)", s == 200, s)
+
+    s, _, _ = req("GET", "/promotions")
+    check("GET /promotions → 200 (маршрут gateway → loyalty)", s == 200, s)
 
     # Вебхуки: ingress отдаёт /webhooks/payments напрямую payment. Если бы запрос шёл через gateway, был бы 404 ROUTE_NOT_FOUND.
     body = json.dumps({"eventId": "smoke-1", "orderId": "00000000-0000-4000-8000-0000000000aa",
@@ -180,13 +226,16 @@ def burst(n, method, path, headers_fn, body=None, workers=60, source=None):
         return list(ex.map(one, range(n)))
 
 
+def pod_curl(suffix, *curl_args):
+    return kubectl("run", f"smoke-{suffix}-{time.time_ns()}", "--rm", "-i", "--restart=Never", "--quiet",
+                   "--image=curlimages/curl:8.11.1", "--command", "--", "curl", "--max-time", "15", *curl_args)
+
+
 def pod_login():
     """Один неверный логин от настоящего pod'а внутри кластера: другой source-IP, чем у основного клиента."""
-    cmd = ["run", f"alt-{int(time.time())}", "--rm", "-i", "--restart=Never", "--quiet", "--image=curlimages/curl:8.11.1", "--",
-           "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST", f"http://{args.ingress_svc}/auth/login",
-           "-H", f"Host: {HOSTHDR}", "-H", "Content-Type: application/json",
-           "-d", '{"phone":"+79990009998","password":"wrong-password"}']
-    r = kubectl(*cmd)
+    r = pod_curl("alt", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST",
+                 f"http://{args.ingress_svc}/auth/login", "-H", f"Host: {HOSTHDR}", "-H", "Content-Type: application/json",
+                 "-d", '{"phone":"+79990009998","password":"wrong-password"}')
     return r.stdout.strip()[-3:] or r.stderr.strip()[-200:]
 
 
@@ -233,9 +282,22 @@ def section_c():
     check(f"другой реальный клиент ({who}) лимитом первого не затронут → 401 INVALID_CREDENTIALS, не 429", s == 401, s)
 
 
-section_a() if not args.no_kubectl else print("== A. пропущена (--no-kubectl)")
+if args.no_kubectl:
+    print("== A. пропущена (--no-kubectl)")
+else:
+    before = pod_state()
+    section_a()
+    if args.fresh:
+        restarted = {name: count for name, count in before.items() if count}
+        check("на чистом стенде не было перезапусков", not restarted, str(restarted))
 section_b()
 if not args.skip_limits:
     section_c()
+if not args.no_kubectl:
+    after = pod_state()
+    changed = {name: (before.get(name, 0), count) for name, count in after.items() if count > before.get(name, 0)}
+    removed = sorted(before.keys() - after.keys())
+    check("за время проверок pod'ы не перезапускались и не заменялись",
+          not changed and not removed, f"перезапуски: {changed}, исчезли pod: {removed}")
 print(f"\nитого: {sum(results)}/{len(results)} проверок")
 sys.exit(0 if all(results) else 1)

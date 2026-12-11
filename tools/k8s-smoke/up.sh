@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Smoke периметра в локальном k8s (долг 37): ingress-nginx + postgres + kafka + все сервисы S1–S6 + gateway.
+# Smoke периметра в локальном k8s (долг 37): ingress-nginx + postgres + kafka + redis + сервисы платформы.
 #   up.sh           — поднять стенд, прогнать newman (gateway: папки 0,1,2,4) и checks.py
 #   up.sh checks    — только checks.py (стенд уже поднят)
 #   up.sh clean     — удалить стенд (релизы, namespace; ingress-nginx остаётся)
-# Переменные: NS (food), INGRESS_HOST (localhost), INGRESS_URL (http://$INGRESS_HOST), KIND_CLUSTER, FRESH (1: пересоздать namespace),
+# Переменные: NS (food), INGRESS_HOST (localhost), INGRESS_URL (http://$INGRESS_HOST), KIND_CLUSTER, FRESH (по умолчанию 0; 1: пересоздать namespace),
 #   INGRESS_NGINX_VERSION, SMOKE_ANY_CONTEXT=1 (разрешить не-локальный kube-context), SKIP_BUILD=1 (образы уже собраны).
 # Совместим с bash 3.2 (macOS).
 set -euo pipefail
@@ -13,7 +13,9 @@ NS="${NS:-food}"
 INGRESS_HOST="${INGRESS_HOST:-localhost}"
 INGRESS_URL="${INGRESS_URL:-http://$INGRESS_HOST}"
 INGRESS_NGINX_VERSION="${INGRESS_NGINX_VERSION:-controller-v1.15.1}"
-FRESH="${FRESH:-1}"
+FRESH="${FRESH:-0}"
+SERVICES=(auth restaurant menu orders payment loyalty delivery notification gateway)
+DB_SERVICES=(auth restaurant menu orders payment loyalty delivery notification)
 PY="${PYTHON:-python3}"
 CMD="${1:-up}"
 
@@ -44,12 +46,14 @@ wait_deploy() { kubectl -n "$NS" rollout status "deploy/$1" --timeout="${2:-180s
 
 checks() {
   log "checks.py (топология, HTTP через ingress, лимиты)"
-  "$PY" tools/k8s-smoke/checks.py --ingress-url "$INGRESS_URL" --namespace "$NS"
+  local fresh=()
+  if [ "$FRESH" = 1 ]; then fresh=(--fresh); fi
+  "$PY" tools/k8s-smoke/checks.py --ingress-url "$INGRESS_URL" --host "$INGRESS_HOST" --namespace "$NS" ${fresh[@]+"${fresh[@]}"}
 }
 
 clean() {
   log "удаляю стенд"
-  for r in gateway payment orders menu restaurant auth; do helm uninstall "$r" -n "$NS" >/dev/null 2>&1 || true; done
+  for r in "${SERVICES[@]}"; do helm uninstall "$r" -n "$NS" >/dev/null 2>&1 || true; done
   kubectl delete namespace "$NS" --ignore-not-found --wait=true
 }
 
@@ -66,35 +70,42 @@ if [ "$FRESH" = 1 ]; then clean; fi
 
 if [ "${SKIP_BUILD:-}" != 1 ]; then
   log "сборка образов"
-  for s in auth restaurant menu orders payment gateway; do make docker-build SERVICE="$s"; done
+  for s in "${SERVICES[@]}"; do make docker-build SERVICE="$s"; done
   docker build -f deploy/docker/Dockerfile --build-arg SRC=tools/mock-externals --build-arg TARGET=./tools/mock-externals \
     -t food/mock-externals:dev .
 fi
 if [ -n "${KIND_CLUSTER:-}" ]; then
-  for s in auth restaurant menu orders payment gateway mock-externals; do kind load docker-image "food/$s:dev" --name "$KIND_CLUSTER"; done
+  for s in "${SERVICES[@]}" mock-externals; do kind load docker-image "food/$s:dev" --name "$KIND_CLUSTER"; done
 fi
 
 log "namespace, секреты, Postgres"
 make k8s-dev-secrets NS="$NS"
 kubectl -n "$NS" apply -f deploy/k8s-dev/postgres.yaml
 wait_deploy postgres 180s
-# Образ postgres сначала поднимает ВРЕМЕННЫЙ сервер для init-скриптов, затем гасит его и стартует настоящий:
-# pg_isready (а с ним и readiness) проходит уже на временном, поэтому psql повторяем, пока не ответит окончательный сервер.
-pg() {
-  local i
-  for i in $(seq 1 45); do
-    kubectl -n "$NS" exec deploy/postgres -- psql -U postgres -v ON_ERROR_STOP=1 "$@" 2>/dev/null && return 0
-    sleep 2
-  done
-  kubectl -n "$NS" exec deploy/postgres -- psql -U postgres -v ON_ERROR_STOP=1 "$@"
-}
-# init-скрипт образа срабатывает только на пустом каталоге данных: недостающие БД досоздаём идемпотентно
-for svc in auth restaurant menu orders payment; do
-  have="$(pg -qtAc "SELECT 1 FROM pg_roles WHERE rolname='$svc'")"
-  [ "$have" = 1 ] || pg -qc "CREATE ROLE $svc LOGIN PASSWORD '$svc'"
-  have="$(pg -qtAc "SELECT 1 FROM pg_database WHERE datname='$svc'")"
-  [ "$have" = 1 ] || pg -qc "CREATE DATABASE $svc OWNER $svc"
+# Init-скрипт образа работает только на пустом каталоге. При обновлении добавляем
+# недостающие роли и БД без пересоздания Postgres и без изменения существующих владельцев.
+# Временный сервер инициализации слушает только Unix-сокет; ждём основной сервер по TCP.
+for i in $(seq 1 45); do
+  if kubectl -n "$NS" exec deploy/postgres -- pg_isready -q -h 127.0.0.1; then break; fi
+  [ "$i" != 45 ] || die "PostgreSQL не слушает TCP"
+  sleep 2
 done
+kubectl -n "$NS" exec -i deploy/postgres -- psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  -v "services=${DB_SERVICES[*]}" <<'SQL'
+SELECT pg_advisory_lock(43671080);
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', svc, svc)
+  FROM unnest(string_to_array(:'services', ' ')) AS svc
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = svc)
+\gexec
+SELECT format('CREATE DATABASE %I OWNER %I', svc, svc)
+  FROM unnest(string_to_array(:'services', ' ')) AS svc
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = svc)
+\gexec
+SQL
+
+log "Redis"
+kubectl -n "$NS" apply -f deploy/k8s-dev/redis.yaml
+wait_deploy redis 120s
 
 log "Kafka и топики"
 kubectl -n "$NS" delete job kafka-topics --ignore-not-found
@@ -117,18 +128,35 @@ echo "pod ingress-controller: $CTRL_IPS → TRUSTED_PROXY_CIDRS для smoke: $C
 
 log "сервисы (helm, 1 реплика, host=$INGRESS_HOST)"
 COMMON=(-n "$NS" --set replicas=1 --set ingress.host="$INGRESS_HOST" --wait --timeout 4m)
-helm upgrade --install auth deploy/charts/service -f deploy/values/auth.yaml "${COMMON[@]}"
-for s in restaurant menu orders payment; do
+install_service() {
+  local name="$1" image_id
+  local image_version=()
+  shift
+  # :dev остаётся постоянным. Идентификатор меняет шаблон pod только при изменении локального образа.
+  if image_id="$(docker image inspect -f '{{.Id}}' "food/$name:dev" 2>/dev/null)"; then
+    image_version=(--set-string "podAnnotations.food-platform\\.local/image-id=$image_id")
+  fi
+  helm upgrade --install "$name" deploy/charts/service -f "deploy/values/$name.yaml" "${COMMON[@]}" \
+    ${image_version[@]+"${image_version[@]}"} "$@"
+}
+install_service auth
+for s in restaurant menu orders payment loyalty notification; do
   seed=()
   # демо-каталог (ресторан №4 и меню) нужен сценарию заказа в newman; в values его нет — только для smoke
   case "$s" in restaurant|menu) seed=(--set-string env.SEED_ON_START=true) ;; esac
-  helm upgrade --install "$s" deploy/charts/service -f "deploy/values/$s.yaml" "${COMMON[@]}" ${seed[@]+"${seed[@]}"}
+  install_service "$s" ${seed[@]+"${seed[@]}"}
 done
+# В локальном срезе курьерский мок и входящий webhook добавляются в #81.
+install_service delivery -f deploy/k8s-dev/values/delivery.yaml
 kubectl -n "$NS" apply -f deploy/k8s-dev/mock-externals.yaml
+if mock_image="$(docker image inspect -f '{{.Id}}' food/mock-externals:dev 2>/dev/null)"; then
+  kubectl -n "$NS" patch deploy mock-externals --type=merge \
+    -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"food-platform.local/image-id\":\"$mock_image\"}}}}}"
+fi
 wait_deploy mock-externals 120s
 # 30/30: newman логинится с одного IP, лимит по умолчанию (10/10) сработал бы раньше, чем дойдёт до проверок лимита
-helm upgrade --install gateway deploy/charts/service -f deploy/values/gateway.yaml "${COMMON[@]}" \
-  --set-string env.TRUSTED_PROXY_CIDRS="$CTRL_IP/32" --set-string env.AUTH_RATE_PER_MIN=30 --set-string env.AUTH_RATE_BURST=30
+install_service gateway --set-string env.TRUSTED_PROXY_CIDRS="$CTRL_IP/32" \
+  --set-string env.AUTH_RATE_PER_MIN=30 --set-string env.AUTH_RATE_BURST=30
 
 log "жду ответа ingress"
 ok=0

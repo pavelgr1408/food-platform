@@ -251,21 +251,34 @@ make newman SERVICE=gateway     # через http://localhost:8080
 
 ## Smoke периметра в k8s (долг 37)
 ```bash
-make k8s-smoke-perimeter          # собрать образы, поднять стенд, newman + проверки через ingress (~10 мин в первый раз)
+make k8s-smoke-perimeter          # создать или обновить стенд, затем запустить Newman и smoke (~10 мин в первый раз)
 make k8s-smoke-perimeter-checks   # повторить только проверки на поднятом стенде
-make k8s-clean                    # снести (ingress-nginx остаётся)
+make k8s-smoke-perimeter FRESH=1  # пересоздать namespace и удалить его тестовые данные
+make k8s-clean                    # удалить namespace и его данные (ingress-nginx остаётся)
 ```
 Нужны Docker Desktop с включённым Kubernetes (или kind: `KIND_CLUSTER=kind`), `kubectl`, `helm`, `python3`, `curl`, newman/npx. Скрипт отказывается
-работать с нелокальным kube-context (обход: `SMOKE_ANY_CONTEXT=1`). Что поднимается в namespace `food`: Postgres (БД auth/restaurant/menu/orders/payment),
-одноузловой Kafka (KRaft) с топиками из `topics.txt`, auth, restaurant, menu, orders, payment (1 реплика), mock-externals, gateway; в `ingress-nginx` —
+работать с нелокальным kube-context (обход: `SMOKE_ANY_CONTEXT=1`). В namespace `food` поднимаются PostgreSQL с отдельными БД и ролями для
+`auth`, `restaurant`, `menu`, `orders`, `payment`, `loyalty`, `delivery` и `notification`, Kafka (KRaft) с топиками из `topics.txt`, Redis,
+`gateway`, восемь прикладных сервисов и `mock-externals`. У каждого Deployment одна реплика. В `ingress-nginx` работает
 контроллер `INGRESS_NGINX_VERSION` (по умолчанию `controller-v1.15.1`; проект ingress-nginx официально свёрнут, но манифест установим; для прода стоит заранее выбрать
 замену: Gateway API или другой контроллер). Хост ingress — `INGRESS_HOST` (по умолчанию `localhost`, чтобы не править `/etc/hosts`).
+
+По умолчанию namespace сохраняется. Обновление досоздаёт отсутствующие БД и роли в действующем PostgreSQL перед запуском Helm Jobs.
+Данные PostgreSQL и Kafka хранятся на `emptyDir` и живут до замены соответствующего pod. Приложения получают строки подключения из dev Secrets
+через `make k8s-dev-secrets`. PostgreSQL и Redis доступны внутри кластера. Delivery хранит координаты через `redis:6379`.
+
+Курьерский и push-моки и маршрут курьерского вебхука добавляются в [#81](https://github.com/pavelgr1408/food-platform/issues/81).
+До этого smoke проверяет доступность новых сервисов, маршрут акций и соединение delivery с Redis. Сквозную публикацию и использование
+скидок в заказах и обработку событий notification проверяют сценарии [loyalty-e2e](../tools/loyalty-e2e/ci.sh) и
+[notification-e2e](../tools/notification-e2e/ci.sh). Эти сценарии используют выделенный тестовый PostgreSQL и пересоздают свои БД.
 
 Что проверяется (`tools/k8s-smoke/checks.py`):
 
 | Проверка | Как |
 |---|---|
 | ровно два Ingress: `/` → gateway, `/webhooks/payments` → payment; все Service — ClusterIP; ingress смотрит на порт `http` | kubectl |
+| `loyalty`, `delivery`, `notification` и Redis имеют по одной готовой реплике, обе пробы и внутренние порты; pod не перезапускаются в ходе smoke | kubectl |
+| `GET /promotions` доходит до loyalty; `delivery_redis_up` равен 1 | HTTP через ingress и внутренний Service delivery |
 | `/metrics` (и `//metrics`, `/%6detrics`, `/webhooks/payments/metrics`) через ingress не отдаётся; `metrics` — отдельный порт Service | HTTP + kubectl |
 | `/auth/introspect`, `/auth/authorize` через gateway — 404 | HTTP |
 | вебхуки идут мимо gateway: без подписи — 401 `INVALID_SIGNATURE` от payment, с верной подписью и неизвестным платежом — 400, просроченная/чужая — 401 | HMAC-подписанные запросы |
