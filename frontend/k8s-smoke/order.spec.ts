@@ -16,6 +16,7 @@ async function login(page: Page, phone: string, password: string) {
 // Публичные dev-учётки: customer и сотрудник ресторана №4 (services/auth/README.md).
 test("покупатель оформляет самовывоз, сотрудник находит тот же заказ", async ({ browser, page }) => {
   await page.goto(new URL(`/login?next=/r/${restaurant}`, buyerUrl).href);
+  expect(await page.evaluate(() => window.isSecureContext), "Для оформления нужен localhost или HTTPS").toBe(true);
   await login(page, "+79990000000", "123456");
   await expect(page.getByRole("link", { name: "Профиль", exact: true })).toBeVisible();
 

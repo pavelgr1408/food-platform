@@ -177,9 +177,9 @@ install_service deploy/k8s-dev/values/web-app-staff.yaml --set-string "ingress.h
 log "жду ответа ingress"
 ok=0
 for i in $(seq 1 60); do
-  if curl -fsS -H "Host: $INGRESS_HOST" "$INGRESS_URL/actuator/health" >/dev/null 2>&1 &&
-     curl -fsS -H "Host: $BUYER_HOST" "$INGRESS_URL/readyz" >/dev/null 2>&1 &&
-     curl -fsS -H "Host: $STAFF_HOST" "$INGRESS_URL/readyz" >/dev/null 2>&1; then
+  if curl -fsS --max-time 5 -H "Host: $INGRESS_HOST" "$INGRESS_URL/actuator/health" >/dev/null 2>&1 &&
+     curl -fsS --max-time 5 -H "Host: $BUYER_HOST" "$INGRESS_URL/readyz" >/dev/null 2>&1 &&
+     curl -fsS --max-time 5 -H "Host: $STAFF_HOST" "$INGRESS_URL/readyz" >/dev/null 2>&1; then
     ok=1
     break
   fi
