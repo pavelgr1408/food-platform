@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Проверки периметра через настоящий ingress (долг 37). Только stdlib; kubectl нужен для топологии и запросов из pod.
 
-  A. Топология (kubectl): три маршрута Ingress (gateway, payment, delivery), все Service — ClusterIP,
+  A. Топология (kubectl): маршруты API, вебхуков и обоих веб-клиентов, все Service — ClusterIP,
      новые сервисы готовы, delivery видит Redis; TRUSTED_PROXY_CIDRS покрывает IP pod'а ingress-controller.
   B. HTTP через ingress: /metrics наружу не виден; внутренние пути auth закрыты; вебхуки идут МИМО gateway
      (подпись проверяют payment и delivery); заказ с доставкой оплачен, push получен моком.
@@ -32,6 +32,8 @@ DELIVERY_WEBHOOK = "/webhooks/delivery/status"
 ap = argparse.ArgumentParser()
 ap.add_argument("--ingress-url", default="http://localhost")
 ap.add_argument("--host", default="", help="заголовок Host (по умолчанию — хост из --ingress-url)")
+ap.add_argument("--buyer-host", default="food.localhost")
+ap.add_argument("--staff-host", default="staff.food.localhost")
 ap.add_argument("--namespace", default="food")
 ap.add_argument("--fresh", action="store_true", help="требовать нулевой счётчик перезапусков с момента создания pod")
 ap.add_argument("--no-kubectl", action="store_true", help="пропустить секцию A и pod-клиента")
@@ -115,6 +117,8 @@ def check_service_deployments(services):
         ("delivery", 80, 8087, "http"),
         ("notification", 80, 8088, "http"),
         ("redis", 6379, 6379, "redis"),
+        ("web-app", 80, 3000, "http"),
+        ("web-app-staff", 80, 3000, "http"),
     ):
         spec = deployments.get(name, {}).get("spec", {})
         status = deployments.get(name, {}).get("status", {})
@@ -162,8 +166,13 @@ def section_a():
     expected_routes = [(host, "/", "Prefix", "gateway"),
                        (host, DELIVERY_WEBHOOK, "Exact", "delivery"),
                        (host, "/webhooks/payments", "Prefix", "payment")]
-    check("три маршрута Ingress: / → gateway, платёжный → payment, курьерский → delivery",
-          routes == expected_routes, str(routes))
+    for web_host, name in ((args.buyer_host, "web-app"), (args.staff_host, "web-app-staff")):
+        expected_routes += [(web_host, "/", "Prefix", name),
+                            (web_host, "/api(/|$)(.*)", "ImplementationSpecific", "gateway")]
+    check("Ingress: маршруты API, обоих веб-клиентов и вебхуков", routes == sorted(expected_routes), str(routes))
+    web_api = next((i for i in items if i["metadata"]["name"] == "gateway-web-api"), {})
+    check("Ingress веб-клиентов снимает префикс /api",
+          web_api.get("metadata", {}).get("annotations", {}).get("nginx.ingress.kubernetes.io/rewrite-target") == "/$2")
     for name in ("payment", "delivery"):
         ingress = next((i for i in items if i["metadata"]["name"] == name), {})
         ann = ingress.get("metadata", {}).get("annotations", {})
@@ -268,6 +277,25 @@ def verify_callback(path, secret, payload):
     status, _, data = req("POST", path, {"Content-Type": "application/json", "X-Signature": sign(secret, body)}, body)
     accepted = status == 200 and json.loads(data).get("status") == "accepted"
     check(f"{path}: подписанный повтор принят через Ingress", accepted, f"HTTP {status} {jcode(data)}")
+
+
+def check_web_clients():
+    print("== Веб-клиенты через Ingress")
+    for host, deep_link in ((args.buyer_host, "/login"), (args.staff_host, "/o/smoke")):
+        headers = {"Host": host}
+        status, _, index = req("GET", "/", headers)
+        deep_status, _, deep = req("GET", deep_link, headers)
+        check(f"{host}: глубокая ссылка {deep_link} отдаёт SPA",
+              status == deep_status == 200 and b'<div id="root">' in index and deep == index,
+              f"HTTP {status}, HTTP {deep_status}")
+        status, response_headers, _ = req("GET", "/api/restaurants?limit=1", headers)
+        content_type = next((value for name, value in response_headers.items() if name.lower() == "content-type"), "")
+        check(f"{host}: /api/restaurants отдаёт каталог gateway",
+              status == 200 and "json" in content_type.lower(),
+              f"HTTP {status}")
+        status, _, data = req("POST", "/api/auth/introspect", {**headers, "Content-Type": "application/json"}, b"{}")
+        check(f"{host}: внутренний маршрут auth закрыт", status == 404 and jcode(data) == "ROUTE_NOT_FOUND",
+              f"HTTP {status} {jcode(data)}")
 
 
 def check_external_mocks():
@@ -416,6 +444,7 @@ if __name__ == "__main__":
             check("на чистом стенде не было перезапусков", not restarted, str(restarted))
     section_b()
     if not args.no_kubectl:
+        check_web_clients()
         check_external_mocks()
     if not args.skip_limits:
         section_c()

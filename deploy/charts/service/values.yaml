@@ -20,6 +20,8 @@ existingSecret: ""
 extraEnv: []
 # Монтирование секретов файлами, напр. JWT-ключи auth: [{name: jwt, secretName: auth-jwt, mountPath: /run/keys}]
 secretVolumes: []
+# Временные каталоги контейнера на отдельных emptyDir при read-only root filesystem.
+writableDirectories: []
 
 probes:
   liveness:
@@ -51,6 +53,8 @@ ingress:
   annotations: {}
   # [{path: /api/orders, pathType: Prefix}] ; пусто → Ingress не создаётся
   paths: []
+  # Дополнительные origin веб-клиентов. Здесь /api/<path> направляется на этот Service как /<path>.
+  apiHosts: []
 
 autoscaling:
   enabled: false

@@ -28,6 +28,15 @@ server {
     proxy_read_timeout 15s;
   }
 
+  location = /healthz {
+    return 204;
+  }
+
+  location = /readyz {
+    expires -1;
+    try_files /index.html =503;
+  }
+
   # expires, а не add_header: add_header в location сбросил бы заголовки безопасности, заданные на уровне server
   location /assets/ {
     expires 1y;

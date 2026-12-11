@@ -264,6 +264,32 @@ make k8s-clean                    # удалить namespace и его данн�
 контроллер `INGRESS_NGINX_VERSION` (по умолчанию `controller-v1.15.1`; проект ingress-nginx официально свёрнут, но манифест установим; для прода стоит заранее выбрать
 замену: Gateway API или другой контроллер). Хост ingress — `INGRESS_HOST` (по умолчанию `localhost`, чтобы не править `/etc/hosts`).
 
+### Веб-клиенты через Kubernetes
+
+`make k8s-smoke-perimeter` собирает оба фронтенда в режиме `real`, разворачивает их рядом с gateway и ждёт готовности Deployment. Для оплаты через внутренний учебный PSP клиент покупателя остаётся на странице заказа и обновляет её после вебхука.
+
+| Назначение | Kubernetes через ingress-nginx | Compose через `make observe-up` |
+| --- | --- | --- |
+| Клиент покупателя | `http://food.localhost:80` | `http://127.0.0.1:3080` |
+| Клиент персонала | `http://staff.food.localhost:80` | `http://127.0.0.1:3081` |
+| API и вебхуки для внешнего отправителя | `http://localhost:80` | см. [схему Compose](local-deployment.md#local-compose) |
+
+Оба веб-адреса используют один порт Ingress. Запросы к `/api/<путь>` на каждом из них идут в `gateway:80` с удалённым префиксом `/api`. Остальные пути идут в Service соответствующего веб-клиента на порту 80, далее в nginx на 3000. Nginx отдаёт `index.html` при прямом открытии маршрута SPA. Проба `/readyz` проверяет наличие `index.html`, а `/healthz` отвечает при работающем nginx.
+
+Хосты веб-клиентов можно задать через `BUYER_HOST` и `STAFF_HOST`. Они должны отличаться друг от друга и от `INGRESS_HOST`. Для установки и повторной проверки используйте одинаковые значения. Если Ingress доступен на другом порту или с другими именами, задайте полные браузерные адреса через `K8S_BUYER_URL` и `K8S_STAFF_URL` при запуске Playwright. Для браузерных операций с заказом используйте `*.localhost` по HTTP либо HTTPS для других имён. Браузер должен разрешать выбранные адреса.
+
+После развёртывания запустите браузерный сценарий с Chromium. Если проверка периметра только что исчерпала лимит входа, дайте ему восстановиться перед запуском.
+
+```bash
+make web-install
+(cd frontend && npx playwright install chromium)
+make k8s-smoke-web
+```
+
+Сценарий использует публичные учётные записи учебного стенда и создаёт тестовый заказ на самовывоз с оплатой на кассе в ресторане №4. Сотрудник находит этот заказ по номеру и повторно открывает карточку после перезагрузки страницы. Регрессионные mock-наборы покупателя и персонала запускаются отдельно через `make web-e2e-docker web-staff-e2e-docker`.
+
+### Сервисы и проверки периметра
+
 По умолчанию namespace сохраняется. Обновление досоздаёт отсутствующие БД и роли в действующем PostgreSQL перед запуском Helm Jobs.
 Данные PostgreSQL и Kafka хранятся на `emptyDir` и живут до замены соответствующего pod. Приложения получают строки подключения из dev Secrets
 через `make k8s-dev-secrets`. PostgreSQL и Redis доступны внутри кластера. Delivery хранит координаты через `redis:6379`.
@@ -283,8 +309,9 @@ Smoke создаёт онлайн-заказ с доставкой из круг
 
 | Проверка | Как |
 |---|---|
-| три маршрута: `/` → gateway, `/webhooks/payments` → payment, `/webhooks/delivery/status` → delivery; Service — ClusterIP; Ingress смотрит на порт `http` | kubectl |
-| `loyalty`, `delivery`, `notification` и Redis имеют по одной готовой реплике, обе пробы и внутренние порты; pod не перезапускаются в ходе smoke | kubectl |
+| основной API и вебхуки: `/` → gateway, `/webhooks/payments` → payment, `/webhooks/delivery/status` → delivery; Service — ClusterIP; Ingress смотрит на порт `http` | kubectl |
+| оба фронтенда: отдельные hosts и ClusterIP, глубокая ссылка SPA, `/api/restaurants` и закрытый через gateway внутренний маршрут auth | kubectl + HTTP |
+| `loyalty`, `delivery`, `notification`, Redis и веб-клиенты имеют по одной готовой реплике, обе пробы и внутренние порты; pod не перезапускаются в ходе smoke | kubectl |
 | `mock-externals` сопоставляет порты Service и pod `9090–9095`; курьер и push доступны по внутреннему DNS | kubectl + HTTP |
 | `GET /promotions` доходит до loyalty; `delivery_redis_up` равен 1 | HTTP через ingress и внутренний Service delivery |
 | `/metrics` (и `//metrics`, `/%6detrics`, `/webhooks/payments/metrics`) через ingress не отдаётся; `metrics` — отдельный порт Service | HTTP + kubectl |
