@@ -130,7 +130,7 @@ def check_service_deployments(services):
 
     r = pod_curl("redis", "--fail", "--silent", "--show-error", "http://delivery/metrics")
     check("delivery подключён к Redis (delivery_redis_up = 1)",
-          r.returncode == 0 and "delivery_redis_up 1" in r.stdout.splitlines(),
+          r.returncode == 0 and 'delivery_redis_up{service="delivery"} 1' in r.stdout.splitlines(),
           r.stderr.strip() or "метрика отсутствует или Redis недоступен")
 
 
