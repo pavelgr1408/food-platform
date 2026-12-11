@@ -23,6 +23,8 @@ flowchart LR
 
 ## C4. Контейнеры
 
+[Интерактивная карта C4 Container](c4-containers.html) показывает технологии контейнеров, HTTP-маршруты, топики Kafka, внешние интеграции и наблюдаемость. HTML-файл открывается локально в браузере.
+
 ```mermaid
 flowchart TB
   subgraph Platform["Food Platform"]
