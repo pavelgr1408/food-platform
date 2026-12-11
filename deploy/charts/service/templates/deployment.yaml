@@ -98,21 +98,29 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          {{- if .Values.secretVolumes }}
+          {{- if or .Values.secretVolumes .Values.writableDirectories }}
           volumeMounts:
             {{- range .Values.secretVolumes }}
             - name: {{ .name }}
               mountPath: {{ .mountPath }}
               readOnly: true
             {{- end }}
+            {{- range $index, $path := .Values.writableDirectories }}
+            - name: writable-{{ $index }}
+              mountPath: {{ $path | quote }}
+            {{- end }}
           {{- end }}
-      {{- if .Values.secretVolumes }}
+      {{- if or .Values.secretVolumes .Values.writableDirectories }}
       volumes:
         {{- range .Values.secretVolumes }}
         - name: {{ .name }}
           secret:
             secretName: {{ .secretName }}
             defaultMode: 0440
+        {{- end }}
+        {{- range $index, $path := .Values.writableDirectories }}
+        - name: writable-{{ $index }}
+          emptyDir: {}
         {{- end }}
       {{- end }}
       {{- with .Values.nodeSelector }}

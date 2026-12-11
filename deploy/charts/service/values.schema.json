@@ -21,6 +21,7 @@
       "type": "array",
       "items": { "type": "object", "required": ["name", "secretName", "mountPath"] }
     },
+    "writableDirectories": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^/.+" } },
     "metrics": {
       "type": "object",
       "properties": {
@@ -33,6 +34,7 @@
     "ingress": {
       "type": "object",
       "properties": {
+        "apiHosts": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
         "paths": {
           "type": "array",
           "items": { "type": "object", "required": ["path"], "properties": { "pathType": { "enum": ["Prefix", "Exact", "ImplementationSpecific"] } } }

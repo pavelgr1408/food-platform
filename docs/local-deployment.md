@@ -1,6 +1,6 @@
 # Локальное развёртывание Food Platform
 
-Local Compose — полный стенд продукта, Local Kubernetes — срез для проверки HTTP-периметра. Они могут работать одновременно на одном Docker Desktop. У каждого своя сеть, свой экземпляр PostgreSQL и свой брокер Kafka. Схемы используют имена сервисов и порты, поэтому смена IP контейнера или pod не требует правки документа.
+Local Compose — полный стенд продукта, Local Kubernetes включает оба веб-клиента, серверный срез и моки для проверки HTTP-периметра. Они могут работать одновременно на одном Docker Desktop. У каждого своя сеть, свой экземпляр PostgreSQL и свой брокер Kafka. Схемы используют имена сервисов и порты, поэтому смена IP контейнера или pod не требует правки документа.
 
 Целевая схема [ProductionDeployment](https://github.com/pavelgr1408/architecture-homeworks/blob/master/homeworks/dz-1/structurizr/workspace.dsl) описывает активный и резервный ЦОД. Оба локальных стенда используют одну реплику каждого компонента, HTTP на входе без TLS и локальные подключения к хранилищам. Они не воспроизводят межЦОДовую репликацию, переключение на резервный ЦОД и подключения к реальным платёжным, кассовым, производственным, курьерским и push-системам. Карту бизнес-взаимодействий дополняет [C4 Container](c4-containers.html).
 
@@ -55,9 +55,13 @@ flowchart TB
 ```mermaid
 flowchart TB
     Host["HTTP-клиент на хосте"]
+    Buyer["Браузер покупателя"]
+    Staff["Браузер персонала"]
     subgraph Desktop["Docker Desktop · Kubernetes"]
-        Ingress["ingress-nginx · HTTP localhost:80"]
+        Ingress["ingress-nginx · HTTP :80"]
         subgraph Food["namespace food"]
+            Web["Service web-app :80 → pod nginx :3000"]
+            StaffWeb["Service web-app-staff :80 → pod nginx :3000"]
             GwSvc["Service gateway · HTTP :80 · метрики :9100"]
             PaySvc["Service payment · HTTP :80"]
             Gw["pod gateway · API :8080 · метрики :9100"]
@@ -93,16 +97,21 @@ flowchart TB
             Pay <-->|"Kafka / TCP"| Kafka
             Mock <-->|"Kafka / TCP · производство"| Kafka
         end
-        Ingress -->|"HTTP /"| GwSvc
+        Ingress -->|"food.localhost · SPA"| Web
+        Ingress -->|"staff.food.localhost · SPA"| StaffWeb
+        Ingress -->|"оба веб-хоста · /api → /"| GwSvc
+        Ingress -->|"localhost · HTTP /"| GwSvc
         Ingress -->|"HTTP /webhooks/payments"| PaySvc
         Ingress -->|"HTTP /webhooks/delivery/status"| Delivery
     end
     Host -->|"HTTP localhost:80"| Ingress
+    Buyer -->|"HTTP food.localhost:80"| Ingress
+    Staff -->|"HTTP staff.food.localhost:80"| Ingress
 ```
 
-- Публичные запросы идут через Ingress с `Host: localhost`. Префикс `/webhooks/payments` направляется сразу в Service `payment:80`. Точный путь `/webhooks/delivery/status` направляется в Service `delivery:80`. Моки PSP, POS и курьера отправляют подписанные HTTP POST на те же пути через внутренние Service. Метрики gateway доступны внутри кластера на `gateway:9100/metrics`.
+- Публичные API-запросы и вебхуки идут через Ingress с `Host: localhost`. Префикс `/webhooks/payments` направляется сразу в Service `payment:80`. Точный путь `/webhooks/delivery/status` направляется в Service `delivery:80`. Моки PSP, POS и курьера отправляют подписанные HTTP POST на те же пути через внутренние Service. Метрики gateway доступны внутри кластера на `gateway:9100/metrics`.
 - PostgreSQL содержит отдельные БД и роли для `auth`, `restaurant`, `menu`, `orders`, `payment`, `loyalty`, `delivery` и `notification`. Данные PostgreSQL и Kafka размещены на `emptyDir` и теряются при удалении соответствующих pod. Job `kafka-topics` загружает тот же список топиков в отдельный локальный брокер.
-- Конфигурация Kubernetes включает девять серверных компонентов платформы и моки PSP, POS, производства, курьерской системы и push. Redis хранит координаты доставки. Веб-клиенты, Prometheus и Grafana пока запускаются в полном Compose-стенде.
+- На веб-хостах Ingress передаёт `/api/<путь>` в gateway как `/<путь>`. SPA и статические файлы отдаёт nginx соответствующего клиента. Все три Kubernetes-хоста используют порт 80. Compose публикует клиентские порты 3080 и 3081. Prometheus и Grafana запускаются в полном Compose-стенде. [Запуск и проверка обоих клиентов](dev.md#веб-клиенты-через-kubernetes)
 - Сверка базового среза до #80 от 11 декабря 2026 года. Kubernetes Observer подтвердил девять Deployment с одной готовой репликой на узле `docker-desktop`, девять Service типа ClusterIP с endpoints и два Ingress на `localhost:80`. По Deployment сверены порты pod, тома `emptyDir` PostgreSQL и Kafka, режим KRaft и URL вебхуков моков. Состав расширенного среза на схеме приведён по манифестам.
 - Через `localhost:80` запросы `GET /restaurants` и `GET /actuator/health` вернули 200, `GET /metrics` и `GET /api/restaurants` вернули 404. Оба маршрута платёжных вебхуков вернули 405 с `Allow: POST` в ответ на GET. Сверка охватывала маршрутизацию и конфигурацию доставки вебхуков.
 

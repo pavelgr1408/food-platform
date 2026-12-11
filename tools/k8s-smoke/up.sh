@@ -4,6 +4,7 @@
 #   up.sh checks    — только checks.py (стенд уже поднят)
 #   up.sh clean     — удалить стенд (релизы, namespace; ingress-nginx остаётся)
 # Переменные: NS (food), INGRESS_HOST (localhost), INGRESS_URL (http://$INGRESS_HOST), KIND_CLUSTER, FRESH (по умолчанию 0; 1: пересоздать namespace),
+#   BUYER_HOST (food.localhost), STAFF_HOST (staff.food.localhost),
 #   INGRESS_NGINX_VERSION, SMOKE_ANY_CONTEXT=1 (разрешить не-локальный kube-context), SKIP_BUILD=1 (образы уже собраны).
 # Совместим с bash 3.2 (macOS).
 set -euo pipefail
@@ -12,9 +13,12 @@ cd "$(dirname "$0")/../.."
 NS="${NS:-food}"
 INGRESS_HOST="${INGRESS_HOST:-localhost}"
 INGRESS_URL="${INGRESS_URL:-http://$INGRESS_HOST}"
+BUYER_HOST="${BUYER_HOST:-food.localhost}"
+STAFF_HOST="${STAFF_HOST:-staff.food.localhost}"
 INGRESS_NGINX_VERSION="${INGRESS_NGINX_VERSION:-controller-v1.15.1}"
 FRESH="${FRESH:-0}"
 SERVICES=(auth restaurant menu orders payment loyalty delivery notification gateway)
+WEB_APPS=(web-app web-app-staff)
 DB_SERVICES=(auth restaurant menu orders payment loyalty delivery notification)
 PY="${PYTHON:-python3}"
 CMD="${1:-up}"
@@ -22,6 +26,9 @@ CMD="${1:-up}"
 log() { printf '\n== %s\n' "$*"; }
 die() { echo "ОШИБКА: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "нужен $1"; }
+
+[ "$INGRESS_HOST" != "$BUYER_HOST" ] && [ "$INGRESS_HOST" != "$STAFF_HOST" ] && [ "$BUYER_HOST" != "$STAFF_HOST" ] \
+  || die "INGRESS_HOST, BUYER_HOST и STAFF_HOST должны различаться"
 
 for t in kubectl helm docker; do need "$t"; done
 CTX="$(kubectl config current-context)"
@@ -48,12 +55,12 @@ checks() {
   log "checks.py (топология, HTTP через ingress, лимиты)"
   local fresh=()
   if [ "$FRESH" = 1 ]; then fresh=(--fresh); fi
-  "$PY" tools/k8s-smoke/checks.py --ingress-url "$INGRESS_URL" --host "$INGRESS_HOST" --namespace "$NS" ${fresh[@]+"${fresh[@]}"}
+  "$PY" tools/k8s-smoke/checks.py --ingress-url "$INGRESS_URL" --host "$INGRESS_HOST" --buyer-host "$BUYER_HOST" --staff-host "$STAFF_HOST" --namespace "$NS" ${fresh[@]+"${fresh[@]}"}
 }
 
 clean() {
   log "удаляю стенд"
-  for r in "${SERVICES[@]}"; do helm uninstall "$r" -n "$NS" >/dev/null 2>&1 || true; done
+  for r in "${SERVICES[@]}" "${WEB_APPS[@]}"; do helm uninstall "$r" -n "$NS" >/dev/null 2>&1 || true; done
   kubectl delete namespace "$NS" --ignore-not-found --wait=true
 }
 
@@ -71,11 +78,15 @@ if [ "$FRESH" = 1 ]; then clean; fi
 if [ "${SKIP_BUILD:-}" != 1 ]; then
   log "сборка образов"
   for s in "${SERVICES[@]}"; do make docker-build SERVICE="$s"; done
+  for app in "${WEB_APPS[@]}"; do
+    docker build -f frontend/Dockerfile --build-arg APP="$app" --build-arg VITE_API_MODE=real --build-arg VITE_PAYMENT_MODE=poll \
+      -t "food/$app:dev" .
+  done
   docker build -f deploy/docker/Dockerfile --build-arg SRC=tools/mock-externals --build-arg TARGET=./tools/mock-externals \
     -t food/mock-externals:dev .
 fi
 if [ -n "${KIND_CLUSTER:-}" ]; then
-  for s in "${SERVICES[@]}" mock-externals; do kind load docker-image "food/$s:dev" --name "$KIND_CLUSTER"; done
+  for s in "${SERVICES[@]}" "${WEB_APPS[@]}" mock-externals; do kind load docker-image "food/$s:dev" --name "$KIND_CLUSTER"; done
 fi
 
 log "namespace, секреты, Postgres"
@@ -129,24 +140,26 @@ echo "pod ingress-controller: $CTRL_IPS → TRUSTED_PROXY_CIDRS для smoke: $C
 log "сервисы (helm, 1 реплика, host=$INGRESS_HOST)"
 COMMON=(-n "$NS" --set replicas=1 --set ingress.host="$INGRESS_HOST" --wait --timeout 4m)
 install_service() {
-  local name="$1" image_id
+  local values="$1" image_id
+  local name="${values##*/}"
+  name="${name%.yaml}"
   local image_version=()
   shift
   # :dev остаётся постоянным. Идентификатор меняет шаблон pod только при изменении локального образа.
   if image_id="$(docker image inspect -f '{{.Id}}' "food/$name:dev" 2>/dev/null)"; then
     image_version=(--set-string "podAnnotations.food-platform\\.local/image-id=$image_id")
   fi
-  helm upgrade --install "$name" deploy/charts/service -f "deploy/values/$name.yaml" "${COMMON[@]}" \
+  helm upgrade --install "$name" deploy/charts/service -f "$values" "${COMMON[@]}" \
     ${image_version[@]+"${image_version[@]}"} "$@"
 }
-install_service auth
+install_service deploy/values/auth.yaml
 for s in restaurant menu orders payment loyalty notification; do
   seed=()
   # демо-каталог (ресторан №4 и меню) нужен сценарию заказа в newman; в values его нет — только для smoke
   case "$s" in restaurant|menu) seed=(--set-string env.SEED_ON_START=true) ;; esac
-  install_service "$s" ${seed[@]+"${seed[@]}"}
+  install_service "deploy/values/$s.yaml" ${seed[@]+"${seed[@]}"}
 done
-install_service delivery -f deploy/k8s-dev/values/delivery.yaml
+install_service deploy/values/delivery.yaml -f deploy/k8s-dev/values/delivery.yaml
 kubectl -n "$NS" apply -f deploy/k8s-dev/mock-externals.yaml
 if mock_image="$(docker image inspect -f '{{.Id}}' food/mock-externals:dev 2>/dev/null)"; then
   kubectl -n "$NS" patch deploy mock-externals --type=merge \
@@ -154,16 +167,25 @@ if mock_image="$(docker image inspect -f '{{.Id}}' food/mock-externals:dev 2>/de
 fi
 wait_deploy mock-externals 120s
 # 30/30: newman логинится с одного IP, лимит по умолчанию (10/10) сработал бы раньше, чем дойдёт до проверок лимита
-install_service gateway --set-string env.TRUSTED_PROXY_CIDRS="$CTRL_IP/32" \
+install_service deploy/values/gateway.yaml --set-string env.TRUSTED_PROXY_CIDRS="$CTRL_IP/32" \
+  --set-string "ingress.apiHosts[0]=$BUYER_HOST" --set-string "ingress.apiHosts[1]=$STAFF_HOST" \
   --set-string env.AUTH_RATE_PER_MIN=30 --set-string env.AUTH_RATE_BURST=30
+
+install_service deploy/k8s-dev/values/web-app.yaml --set-string "ingress.host=$BUYER_HOST"
+install_service deploy/k8s-dev/values/web-app-staff.yaml --set-string "ingress.host=$STAFF_HOST"
 
 log "жду ответа ingress"
 ok=0
 for i in $(seq 1 60); do
-  if curl -fsS -H "Host: $INGRESS_HOST" "$INGRESS_URL/actuator/health" >/dev/null 2>&1; then ok=1; break; fi
+  if curl -fsS -H "Host: $INGRESS_HOST" "$INGRESS_URL/actuator/health" >/dev/null 2>&1 &&
+     curl -fsS -H "Host: $BUYER_HOST" "$INGRESS_URL/readyz" >/dev/null 2>&1 &&
+     curl -fsS -H "Host: $STAFF_HOST" "$INGRESS_URL/readyz" >/dev/null 2>&1; then
+    ok=1
+    break
+  fi
   sleep 2
 done
-[ "$ok" = 1 ] || die "ingress не отвечает на $INGRESS_URL (Docker Desktop: LoadBalancer ingress-nginx должен слушать localhost:80; kind/minikube — см. docs/dev.md)"
+[ "$ok" = 1 ] || die "не готовы маршруты Ingress на $INGRESS_URL (hosts: $INGRESS_HOST, $BUYER_HOST, $STAFF_HOST)"
 
 log "newman: gateway через ingress (папки 0,1,2,4; 3 и 5 — в checks.py)"
 if command -v newman >/dev/null 2>&1; then NEW=newman; else NEW="npx -y newman@6"; fi

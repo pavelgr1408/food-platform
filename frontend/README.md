@@ -93,3 +93,7 @@ make web-e2e-docker web-staff-e2e-docker
 ## Файл go.mod здесь не случайный
 
 `frontend/go.mod` — заглушка: отделяет каталог от Go-модуля репозитория, иначе `go vet ./...` заходит в `node_modules` (там есть `.go`-файлы сторонних пакетов).
+
+### Локальный Kubernetes
+
+Оба клиента разворачиваются командой `make k8s-smoke-perimeter` из корня репозитория. Клиент покупателя доступен на `http://food.localhost`, клиент персонала — на `http://staff.food.localhost`. Сквозной браузерный тест запускается через `make k8s-smoke-web`. [Адреса, маршрутизация и проверка](../docs/dev.md#веб-клиенты-через-kubernetes)

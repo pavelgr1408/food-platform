@@ -194,12 +194,14 @@ notification-e2e: ## S9 без Docker: заказ → Kafka (kfake) → notifica
 	tools/notification-e2e/ci.sh
 
 ## ---------- Kubernetes / Helm ----------
-.PHONY: validate-values helm-lint k8s-dev-secrets k8s-smoke-auth k8s-smoke-perimeter k8s-smoke-perimeter-checks k8s-clean
+.PHONY: validate-values helm-lint k8s-dev-secrets k8s-smoke-auth k8s-smoke-perimeter k8s-smoke-perimeter-checks k8s-smoke-web k8s-clean
 validate-values: pydeps-check ## deploy/values/*.yaml против values.schema.json
 	$(PYTHON) tools/validate-values/validate_values.py
 helm-lint: validate-values ## helm lint + template для каждого values-файла
-	@for v in deploy/values/*.yaml; do n=$$(basename $$v .yaml); \
+	@for v in deploy/values/*.yaml deploy/k8s-dev/values/web-app*.yaml; do n=$$(basename $$v .yaml); \
 	  helm lint deploy/charts/service -f $$v && helm template $$n deploy/charts/service -f $$v >/dev/null || exit 1; done
+	helm template gateway deploy/charts/service -f deploy/values/gateway.yaml \
+	  --set-string 'ingress.apiHosts={food.localhost,staff.food.localhost}' >/dev/null
 k8s-dev-secrets: ## Secret'ы dev-стенда в NS (БД сервисов + JWT-ключи auth); в git не попадают
 	kubectl create namespace $(NS) --dry-run=client -o yaml | kubectl apply -f -
 	$(MAKE) keys SERVICE=auth
@@ -220,6 +222,8 @@ k8s-smoke-perimeter: ## Smoke периметра в локальном k8s: ingr
 	tools/k8s-smoke/up.sh
 k8s-smoke-perimeter-checks: ## Только проверки периметра через ingress (стенд уже поднят)
 	tools/k8s-smoke/up.sh checks
+k8s-smoke-web: ## Playwright real через Kubernetes, установленный стенд и тестовый каталог
+	cd frontend && npx --no-install playwright test --config k8s-smoke/playwright.config.ts
 k8s-clean: ## Удалить smoke-стенд (релизы и namespace; ingress-nginx остаётся)
 	tools/k8s-smoke/up.sh clean
 
