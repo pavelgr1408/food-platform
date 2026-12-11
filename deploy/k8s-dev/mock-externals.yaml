@@ -1,5 +1,5 @@
-# Моки внешних систем (платёжный шлюз, касса, производство) ДЛЯ SMOKE в локальном k8s. Образ: food/mock-externals:dev
-# (собирает tools/k8s-smoke/up.sh). Адреса вебхуков — внутрь кластера, напрямую в Service payment (минуя ingress).
+# Моки внешних систем для локального Kubernetes. Образ собирает tools/k8s-smoke/up.sh.
+# Моки отправляют вебхуки напрямую во внутренние Service. Внешние маршруты проверяет smoke через Ingress.
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: mock-externals, labels: { app.kubernetes.io/name: mock-externals, app.kubernetes.io/part-of: food-platform } }
@@ -17,11 +17,12 @@ spec:
           image: food/mock-externals:dev
           imagePullPolicy: IfNotPresent
           env:
-            - { name: MOCKS, value: "ping,payment,pos,production" }
+            - { name: MOCKS, value: "ping,payment,pos,production,courier,push" }
             - { name: MOCK_DELAY, value: 2s }
             - { name: KAFKA_BROKERS, value: "kafka:9092" }
             - { name: MOCK_PAYMENT_WEBHOOK_URL, value: "http://payment/webhooks/payments/gateway" }
             - { name: MOCK_POS_WEBHOOK_URL, value: "http://payment/webhooks/payments/pos" }
+            - { name: MOCK_COURIER_WEBHOOK_URL, value: "http://delivery/webhooks/delivery/status" }
             - { name: MOCK_PRODUCTION_QUEUE_DELAY, value: 2s }
             - { name: MOCK_PRODUCTION_COOK_TIME, value: 3s }
           ports:
@@ -29,6 +30,8 @@ spec:
             - { name: gateway, containerPort: 9091 }
             - { name: production, containerPort: 9092 }
             - { name: pos, containerPort: 9093 }
+            - { name: courier, containerPort: 9094 }
+            - { name: push, containerPort: 9095 }
           readinessProbe: { httpGet: { path: /_admin/health, port: 9091 }, periodSeconds: 5 }
           resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 96Mi } }
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
@@ -43,3 +46,5 @@ spec:
     - { name: gateway, port: 9091, targetPort: gateway }
     - { name: production, port: 9092, targetPort: production }
     - { name: pos, port: 9093, targetPort: pos }
+    - { name: courier, port: 9094, targetPort: courier }
+    - { name: push, port: 9095, targetPort: push }

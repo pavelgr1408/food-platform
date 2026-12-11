@@ -146,7 +146,6 @@ for s in restaurant menu orders payment loyalty notification; do
   case "$s" in restaurant|menu) seed=(--set-string env.SEED_ON_START=true) ;; esac
   install_service "$s" ${seed[@]+"${seed[@]}"}
 done
-# В локальном срезе курьерский мок и входящий webhook добавляются в #81.
 install_service delivery -f deploy/k8s-dev/values/delivery.yaml
 kubectl -n "$NS" apply -f deploy/k8s-dev/mock-externals.yaml
 if mock_image="$(docker image inspect -f '{{.Id}}' food/mock-externals:dev 2>/dev/null)"; then
