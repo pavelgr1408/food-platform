@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food Platform — C4 Container</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #17283e;
+    --muted: #4a6078;
+    --line: #cbd9e7;
+    --paper: #fff;
+    --bg: #edf2f7;
+    --app: #e8f1ff;
+    --data: #e1f4ee;
+    --ext: #f0ebfb;
+    --ops: #fff2d6;
+    --accent: #1654a0;
+    --link: #2960a0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+  main, header > div { max-width: 1330px; margin: auto; padding: 28px clamp(16px, 4vw, 52px); }
+  header { background: #10233b; color: white; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.1; letter-spacing: -.045em; }
+  h2 { font-size: clamp(1.45rem, 3.2vw, 2rem); line-height: 1.2; letter-spacing: -.025em; }
+  h3 { font-size: 1.04rem; line-height: 1.35; }
+  header p { margin: 8px 0 15px; color: #d3e2f4; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  header a { color: #d5e7ff; }
+  section { scroll-margin-top: 16px; margin-bottom: 30px; }
+  section > h2 { margin-bottom: 12px; }
+  .scope, .note { color: var(--muted); font-size: .92rem; }
+  .scope { margin-bottom: 16px; }
+  .note { margin-top: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 7px; padding: 0; margin: 0 0 12px; list-style: none; }
+  .legend li { padding: 3px 9px; border-radius: 5px; font-size: .82rem; }
+  .blue { background: var(--app); }
+  .green { background: var(--data); }
+  .violet { background: var(--ext); }
+  .amber { background: var(--ops); }
+  .map, .group, .slice, .panel, .table-box { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+  .map { padding: clamp(12px, 2.4vw, 24px); }
+  .boundary { padding: clamp(10px, 1.8vw, 20px); border: 2px solid #718ca8; border-radius: 12px; }
+  .boundary > h3 { color: #284564; margin-bottom: 8px; }
+  .grid { display: grid; gap: 8px; }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .actors { margin-bottom: 12px; }
+  .actors > div { padding: 6px 12px; color: var(--ink); background: #f1f5f9; border-radius: 7px; text-align: center; }
+  .actors small { display: block; color: var(--muted); }
+  .node { display: block; width: 100%; padding: 9px 10px; text-align: center; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; overflow-wrap: anywhere; }
+  button.node { cursor: pointer; }
+  button.node:hover { border-color: var(--link); }
+  .node strong { display: block; font-size: .98rem; line-height: 1.25; }
+  .node span { display: block; font-size: .8rem; color: #334d69; margin-top: 3px; }
+  .join { min-height: 25px; padding: 1px 5px; color: #325572; font-size: .8rem; font-weight: 650; text-align: center; }
+  .join b { color: var(--link); margin-right: 4px; font-size: 1.15rem; }
+  .gate { max-width: 465px; margin: auto; }
+  .group { padding: 9px; }
+  .infra .join { min-height: 26px; }
+  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .slice { padding: 10px 12px; background: #f8fafc; font-size: .85rem; }
+  .slice h3 { margin-bottom: 4px; }
+  .slice p { color: #334d69; }
+  .slice p + p { margin-top: 4px; }
+  .filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; margin: 0 0 12px; background: #e1ebf8; border-radius: 8px; }
+  .filter label { font-weight: 650; }
+  select, .reset { font: inherit; color: var(--ink); background: white; border: 1px solid #93aac1; border-radius: 5px; padding: 4px 8px; }
+  .reset { cursor: pointer; }
+  .table-box { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  th, td { padding: 9px 11px; vertical-align: top; }
+  thead th { background: #152e4c; color: #fff; font-size: .84rem; }
+  tbody th { min-width: 122px; color: #244267; font-size: .9rem; }
+  tbody tr:nth-child(even) { background: #f4f7fb; }
+  tbody td { border-top: 1px solid #e4ebf3; font-size: .91rem; }
+  tbody th { border-top: 1px solid #e4ebf3; }
+  .flow { font-weight: 650; }
+  code { color: #254c7c; font-size: .88em; overflow-wrap: anywhere; }
+  .kafka code { color: #136454; }
+  .path { display: block; margin-top: 2px; color: var(--muted); }
+  .panel { padding: 14px; }
+  .panel + .panel { margin-top: 8px; }
+  .panel ul, .sources { padding-left: 20px; margin: 5px 0 0; }
+  .panel li + li, .sources li + li { margin-top: 5px; }
+  .panel .tag { color: var(--muted); font-size: .82rem; font-weight: 600; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 3px solid #a34a00; outline-offset: 3px; }
+  @media (max-width: 800px) {
+    .four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .three, .side { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 440px) {
+    .node { padding-inline: 5px; }
+    .node span { font-size: .76rem; }
+    th, td { padding: 7px; }
+    tbody th { min-width: 96px; }
+  }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    body { background: white; font-size: 12px; }
+    header > div, main { padding: 12px 0; }
+    header { background: white; color: var(--ink); }
+    header p { color: var(--muted); margin: 4px 0; }
+    h1 { font-size: 24px; }
+    h2 { font-size: 18px; }
+    nav, .filter { display: none; }
+    .scope, .legend { margin-bottom: 6px; }
+    .map, .boundary { padding: 8px; }
+    .grid, .side { gap: 5px; }
+    .actors { margin-bottom: 6px; }
+    .node { padding: 5px; }
+    .node strong, .node span, .slice p { font-size: 11px; }
+    .join { min-height: 18px; }
+    .map, .panel, tr { break-inside: avoid; }
+    thead { display: table-header-group; }
+    .table-box { overflow: visible; }
+    tbody tr[hidden] { display: table-row !important; }
+    .panel[hidden] { display: block !important; }
+    .empty { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Food Platform</h1>
+    <p>C4 Container · уровень 2 · фактическая архитектура</p>
+    <nav aria-label="Разделы архитектуры">
+      <a href="#overview">Обзор</a>
+      <a href="#http">HTTP</a>
+      <a href="#kafka">Kafka</a>
+      <a href="#external">Внешние системы</a>
+      <a href="#data">Данные и мониторинг</a>
+      <a href="#evidence">Источники и охват</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section id="overview">
+  <h2>Карта контейнеров</h2>
+  <p class="scope">Архитектура <code>master</code> на 11 декабря 2026 года (<code>b471abb</code>). Состав развёртывания сверён со стендом Docker Compose <code>food-platform-fp16</code> 10 декабря.</p>
+  <ul class="legend" aria-label="Условные обозначения">
+    <li class="blue">Приложения и сервисы</li>
+    <li class="green">Данные и события</li>
+    <li class="violet">Внешние зависимости</li>
+    <li class="amber">Наблюдаемость</li>
+  </ul>
+
+  <div class="map" aria-label="Контейнерная схема Food Platform">
+    <div class="grid two actors">
+      <div>Гость и покупатель<small>↓ Каталог, заказ, оплата и отслеживание</small></div>
+      <div>Кассир, франчайзи и штаб<small>↓ Очередь, оплата на кассе, выдача и акции</small></div>
+    </div>
+
+    <div class="boundary">
+      <h3>Граница Food Platform</h3>
+      <div class="grid two">
+        <button class="node blue" data-select="web-app"><strong>web-app</strong><span>React 19 · TypeScript · Nginx · Leaflet</span></button>
+        <button class="node blue" data-select="web-app-staff"><strong>web-app-staff</strong><span>React 19 · TypeScript · Nginx</span></button>
+      </div>
+      <div class="join"><b>↓</b> API клиентов · HTTP <code>/api/* → /*</code> через Nginx обоих приложений</div>
+      <button class="node blue gate" data-select="gateway"><strong>gateway</strong><span>Go · HTTP :8080 · маршруты, JWT, CORS и лимиты</span></button>
+      <div class="join"><b>↓</b> REST · проксирует запросы к восьми API</div>
+      <div class="group grid four" aria-label="Сервисы API, Go 1.24">
+        <button class="node blue" data-select="auth"><strong>auth</strong><span>Go :8081 · аккаунты, сессии, роли</span></button>
+        <button class="node blue" data-select="restaurant"><strong>restaurant</strong><span>Go :8082 · каталог, зоны и график</span></button>
+        <button class="node blue" data-select="menu"><strong>menu</strong><span>Go :8083 · меню, цены и стоп-лист</span></button>
+        <button class="node blue" data-select="orders"><strong>orders</strong><span>Go :8084 · корзина, заказ и ETA</span></button>
+        <button class="node blue" data-select="payment"><strong>payment</strong><span>Go :8085 · оплата, сверка и возвраты</span></button>
+        <button class="node blue" data-select="loyalty"><strong>loyalty</strong><span>Go :8086 · правила и жизненный цикл акций</span></button>
+        <button class="node blue" data-select="delivery"><strong>delivery</strong><span>Go :8087 · заявка, доставка и курьер</span></button>
+        <button class="node blue" data-select="notification"><strong>notification</strong><span>Go :8088 · устройства и push</span></button>
+      </div>
+
+      <div class="grid three infra">
+        <div>
+          <div class="join"><b>↓</b> 8 API · SQL через pgx</div>
+          <button class="node green" data-select="PostgreSQL"><strong>PostgreSQL 17</strong><span>Один сервер · восемь баз и ролей</span></button>
+        </div>
+        <div>
+          <div class="join"><b>↕</b> 5 сервисов · события через franz-go</div>
+          <button class="node green" data-select="Kafka"><strong>Apache Kafka 3.9 · KRaft</strong><span>8 бизнес-топиков и 8 DLQ</span></button>
+        </div>
+        <div>
+          <div class="join"><b>↕</b> delivery · координаты и TTL</div>
+          <button class="node green" data-select="Redis"><strong>Redis 7</strong><span>Последняя позиция курьера</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="side" aria-label="Связи за границей приложения">
+      <div class="slice violet">
+        <h3>Внешние системы через <code>mock-externals</code></h3>
+        <p><code>payment</code> ↔ PSP и POS · операции оплаты и вебхуки</p>
+        <p><code>delivery</code> ↔ курьерская система · заявка и статусы</p>
+        <p><code>Kafka</code> ↔ производство · допуск, блюда и ETA</p>
+        <p><code>notification</code> → APNs, FCM и HMS · push</p>
+      </div>
+      <div class="slice violet">
+        <h3>Браузерные зависимости</h3>
+        <p><code>web-app</code> → Яндекс Карты · подложка и маршрут</p>
+        <p>Оба веб-клиента → Google Fonts · Inter</p>
+        <p><code>web-app</code> → Picsum Photos · резервный источник фото каталога</p>
+      </div>
+      <div class="slice amber">
+        <h3>Наблюдаемость</h3>
+        <p>Оператор → Grafana → Prometheus → <code>/metrics</code> на 9 Go-сервисах</p>
+      </div>
+      <div class="slice green">
+        <h3>Подготовка Kafka</h3>
+        <p><code>kafka-init</code> → Kafka · одноразовое создание топиков из <code>topics.txt</code></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="filter" hidden>
+  <label for="component">Потоки контейнера</label>
+  <select id="component">
+    <option value="">Все контейнеры</option>
+    <optgroup label="Приложения и сервисы">
+      <option>web-app</option><option>web-app-staff</option><option>gateway</option><option>auth</option>
+      <option>restaurant</option><option>menu</option><option>orders</option><option>payment</option>
+      <option>loyalty</option><option>delivery</option><option>notification</option>
+    </optgroup>
+    <optgroup label="Данные, внешние системы и мониторинг">
+      <option>PostgreSQL</option><option>Kafka</option><option>Redis</option><option>kafka-init</option>
+      <option>mock-externals</option><option>Prometheus</option><option>Grafana</option>
+    </optgroup>
+  </select>
+  <button type="button" class="reset">Сбросить</button>
+  <a id="first-flow" href="#http">Перейти к потокам</a>
+  <span id="filter-status" class="scope" role="status"></span>
+</div>
+
+<section id="http" data-flow-section>
+  <h2>Синхронные потоки внутри платформы</h2>
+  <div class="table-box">
+    <table aria-label="HTTP-потоки внутри платформы">
+      <thead><tr><th scope="col">Откуда</th><th scope="col">Куда</th><th scope="col">Поток · HTTP REST/JSON</th></tr></thead>
+      <tbody>
+        <tr data-components="web-app web-app-staff gateway"><td>web-app, web-app-staff</td><td>gateway</td><td><span class="flow">Запросы клиента к API</span><code class="path">/api/* → /*</code></td></tr>
+        <tr data-components="gateway auth"><td>gateway</td><td>auth</td><td><span class="flow">Регистрация, вход, обновление и закрытие сессии, профиль</span><code class="path">/auth/{register,login,refresh,logout,me}</code></td></tr>
+        <tr data-components="gateway restaurant"><td>gateway</td><td>restaurant</td><td><span class="flow">Список, поиск и карточка ресторана</span><code class="path">GET /restaurants · GET /restaurants/{restaurantId}</code></td></tr>
+        <tr data-components="gateway menu"><td>gateway</td><td>menu</td><td><span class="flow">Чтение меню и проверка состава</span><code class="path">GET /restaurants/{restaurantId}/menu · POST …/menu/validation</code></td></tr>
+        <tr data-components="gateway orders"><td>gateway</td><td>orders</td><td><span class="flow">Корзина, оформление, ETA, выдача, отмена и гостевой доступ</span><code class="path">/carts · GET /carts/{cartId}/eta · /orders · /orders/queue · /orders/search</code></td></tr>
+        <tr data-components="gateway payment"><td>gateway</td><td>payment</td><td><span class="flow">Способы, создание и проверка оплаты, оплата на кассе</span><code class="path">/orders/{orderId}/payment-methods · /orders/{orderId}/payments</code></td></tr>
+        <tr data-components="gateway loyalty"><td>gateway</td><td>loyalty</td><td><span class="flow">Публичные акции и управление акциями</span><code class="path">/promotions · /promotions/manage</code></td></tr>
+        <tr data-components="gateway delivery"><td>gateway</td><td>delivery</td><td><span class="flow">Статус доставки и местоположение курьера</span><code class="path">GET /orders/{orderId}/delivery · GET …/delivery/courier-location</code></td></tr>
+        <tr data-components="gateway notification"><td>gateway</td><td>notification</td><td><span class="flow">Регистрация, список и удаление push-токенов</span><code class="path">/notifications/device-tokens</code></td></tr>
+        <tr data-components="gateway auth restaurant menu orders payment loyalty delivery notification"><td>gateway и 7 API в режиме <code>jwks</code></td><td>auth</td><td><span class="flow">Получение открытых ключей для локальной проверки JWT RS256</span><code class="path">GET /auth/.well-known/jwks.json</code></td></tr>
+        <tr data-components="gateway auth"><td>gateway</td><td>auth</td><td><span class="flow">Онлайн-проверка токена на чувствительных маршрутах</span><code class="path">POST /auth/introspect</code></td></tr>
+        <tr data-components="loyalty auth"><td>loyalty</td><td>auth</td><td><span class="flow">Проверка полномочий на управление акциями в режиме JWKS</span><code class="path">POST /auth/authorize</code></td></tr>
+        <tr data-components="orders menu"><td>orders</td><td>menu</td><td><span class="flow">Валидация корзины по ценам, позициям и стоп-листу</span><code class="path">POST /restaurants/{restaurantId}/menu/validation</code></td></tr>
+        <tr data-components="orders restaurant"><td>orders</td><td>restaurant</td><td><span class="flow">Проверка расписания, зоны и условий выдачи</span><code class="path">GET /restaurants/{restaurantId}</code></td></tr>
+        <tr data-components="delivery restaurant"><td>delivery</td><td>restaurant</td><td><span class="flow">Получение координат ресторана для забора заказа</span><code class="path">GET /restaurants/{restaurantId}</code></td></tr>
+        <tr data-components="payment delivery orders"><td>payment, delivery</td><td>orders</td><td><span class="flow">Проверка гостевого ключа заказа</span><code class="path">GET /internal/orders/{orderId}/guest-access</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="empty note" hidden>Для выбранного контейнера здесь нет потока.</p>
+  <p class="note">В локальной разработке Vite может выполнять тот же прокси <code>/api</code>. Режим MSW эмулирует API в браузере. Полный список публичных операций и правил доступа задан в таблице маршрутов. <a href="../services/gateway/internal/routes/routes.json">Маршруты gateway</a></p>
+</section>
+
+<section id="kafka" data-flow-section>
+  <h2>Событийные потоки Kafka</h2>
+  <div class="table-box">
+    <table class="kafka" aria-label="Потоки Kafka по топикам">
+      <thead><tr><th scope="col">Публикует</th><th scope="col">Топик · название потока</th><th scope="col">Читает</th></tr></thead>
+      <tbody>
+        <tr data-components="Kafka orders payment delivery mock-externals"><td>orders</td><th scope="row"><code>orders.state</code><span class="path">Снимок заказа, допуска к производству, оплаты и исполнения</span></th><td>payment, delivery, производство</td></tr>
+        <tr data-components="Kafka orders payment delivery notification mock-externals"><td>orders</td><th scope="row"><code>orders.status</code><span class="path">Переход статуса заказа</span></th><td>payment (включая сверку и возврат при отмене или недоставке), delivery, notification, мок производства (отмена)</td></tr>
+        <tr data-components="Kafka payment orders"><td>payment</td><th scope="row"><code>orders.payments.status</code><span class="path">Статус оплаты или возврата</span></th><td>orders</td></tr>
+        <tr data-components="Kafka payment delivery"><td>payment</td><th scope="row"><code>orders.payments.link</code><span class="path">Ссылка для оплаты картой у курьера</span></th><td>delivery</td></tr>
+        <tr data-components="Kafka delivery orders"><td>delivery</td><th scope="row"><code>orders.delivery.status</code><span class="path">Снимок статуса доставки</span></th><td>orders</td></tr>
+        <tr data-components="Kafka loyalty orders"><td>loyalty</td><th scope="row"><code>promotions.discount</code><span class="path">Версия правил скидки и состояние акции</span></th><td>orders</td></tr>
+        <tr data-components="Kafka mock-externals orders"><td>Производство</td><th scope="row"><code>orders.dish.status</code><span class="path">Снимок статусов блюд заказа</span></th><td>orders</td></tr>
+        <tr data-components="Kafka mock-externals orders"><td>Производство</td><th scope="row"><code>production.lead.time</code><span class="path">Оценка времени приготовления по ресторану</span></th><td>orders</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="empty note" hidden>Для выбранного контейнера здесь нет потока.</p>
+  <p class="note">Каждая строка читается слева направо через Kafka. В Compose производство выполняет <code>mock-externals</code>. Сервисы платформы публикуют бизнес-события через transactional outbox, а обработчики используют inbox для дедупликации. Ошибки обработки могут попасть в <code>&lt;topic&gt;.dlq</code>. Топик <code>promotions.discount</code> использует компакцию. <a href="../contracts/asyncapi/kafka-events.yaml">AsyncAPI</a> · <a href="../deploy/compose/kafka/topics.txt">Топики и DLQ</a></p>
+</section>
+
+<section id="external" data-flow-section>
+  <h2>Внешние интеграции</h2>
+  <p class="scope">На стенде PSP, POS, курьерская система, производство и push представлены модулями одного Go-контейнера <code>mock-externals</code>. Таблица показывает направление вызова и интерфейс каждого модуля.</p>
+  <div class="table-box">
+    <table aria-label="Интеграции с внешними системами">
+      <thead><tr><th scope="col">Откуда</th><th scope="col">Куда</th><th scope="col">Название и интерфейс потока</th></tr></thead>
+      <tbody>
+        <tr data-components="payment mock-externals"><td>payment</td><td>Платёжный шлюз · :9091</td><td><span class="flow">Создание, сверка, отмена и возврат платежа</span><code class="path">HTTP /v1/payments · /v1/payments/{id}/{cancel,refund}</code></td></tr>
+        <tr data-components="payment mock-externals"><td>payment</td><td>POS · :9093</td><td><span class="flow">Создание и сверка кассовой оплаты, отмена и возврат через тот же адаптер</span><code class="path">HTTP /v1/payments · /v1/payments/{id}/{cancel,refund}</code></td></tr>
+        <tr data-components="payment mock-externals"><td>Платёжный шлюз</td><td>payment</td><td><span class="flow">Уведомление о статусе онлайн-платежа</span><code class="path">POST /webhooks/payments/gateway · HMAC</code></td></tr>
+        <tr data-components="payment mock-externals"><td>POS</td><td>payment</td><td><span class="flow">Уведомление о кассовой оплате и фискальных данных</span><code class="path">POST /webhooks/payments/pos · HMAC</code></td></tr>
+        <tr data-components="delivery mock-externals"><td>delivery</td><td>Курьерская система · :9094</td><td><span class="flow">Создание, сверка и отмена заявки, передача ссылки на оплату</span><code class="path">POST /v1/deliveries · GET /v1/deliveries/{id} · POST …/cancel · PUT …/payment</code></td></tr>
+        <tr data-components="delivery mock-externals"><td>Курьерская система</td><td>delivery</td><td><span class="flow">Уведомление о статусе доставки и координатах</span><code class="path">POST /webhooks/delivery/status · HMAC</code></td></tr>
+        <tr data-components="mock-externals delivery payment"><td>Мок курьерской системы</td><td>Мок платёжного шлюза</td><td><span class="flow">Имитация оплаты покупателем по ссылке у курьера</span><code class="path">POST /_admin/gateway/pay · HTTP внутри mock-externals</code></td></tr>
+        <tr data-components="mock-externals Kafka orders"><td>Производство ↔ Kafka</td><td>orders ↔ Kafka</td><td><span class="flow">Допуск в очередь, отмена в моке, статусы блюд и время приготовления</span><code class="path">orders.state · orders.status · orders.dish.status · production.lead.time</code></td></tr>
+        <tr data-components="notification mock-externals"><td>notification</td><td>APNs, FCM, HMS · :9095</td><td><span class="flow">Push по переходу статуса заказа</span><code class="path">POST /3/device/{token} · POST /v1/projects/{projectId}/messages:send · POST /v1/{appId}/messages:send</code></td></tr>
+        <tr data-components="web-app payment"><td>web-app</td><td>Страница платёжного шлюза</td><td><span class="flow">Переход на страницу оплаты и возврат в приложение</span><span class="path">Режим <code>redirect</code> использует <code>paymentUrl</code> и <code>returnUrl</code>. В Compose <code>poll</code> оставляет покупателя на странице заказа и опрашивает API.</span></td></tr>
+        <tr data-components="web-app"><td>web-app</td><td>Яндекс Карты</td><td><span class="flow">Загрузка тайлов и логотипа, открытие внешнего маршрута</span><span class="path">HTTPS. Тайлы доступны при настроенном ключе сборки <code>VITE_YANDEX_TILES_API_KEY</code>.</span></td></tr>
+        <tr data-components="web-app"><td>web-app</td><td>Picsum Photos</td><td><span class="flow">Загрузка фото ресторанов и меню по внешнему <code>imageUrl</code></span><span class="path">HTTPS · возможен редирект на CDN Fastly. У известных позиций учебного каталога приоритет у локальных фото из <code>/demo-catalog</code>.</span></td></tr>
+        <tr data-components="web-app web-app-staff"><td>web-app, web-app-staff</td><td>Google Fonts</td><td><span class="flow">Загрузка стилей и файлов шрифта Inter</span><span class="path">HTTPS · <code>fonts.googleapis.com</code> и <code>fonts.gstatic.com</code></span></td></tr>
+        <tr data-components="mock-externals"><td>Локальные проверки</td><td>Модуль ping · :9090</td><td><span class="flow">Проверка работы мока и отложенного выполнения</span><code class="path">POST /ping</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="empty note" hidden>Для выбранного контейнера здесь нет потока.</p>
+  <p class="note">В Compose подписанные вебхуки идут напрямую к <code>payment</code> и <code>delivery</code>. Push-адаптеры реализуют HTTP-запросы с упрощённой авторизацией Bearer. Живые провайдеры потребуют соответствующих механизмов авторизации и транспорта. <a href="../deploy/compose/services/mock-externals.yml">Модуль мока</a> · <a href="../services/notification/internal/push/push.go">Push-адаптеры</a> · <a href="../frontend/packages/ui/src/MapPicker.tsx">Компонент карты</a></p>
+</section>
+
+<section id="data" data-flow-section>
+  <h2>Данные и эксплуатационные потоки</h2>
+  <div class="panel" data-components="PostgreSQL auth restaurant menu orders payment loyalty delivery notification">
+    <h3>8 сервисов → PostgreSQL 17 <span class="tag">· SQL / pgx · :5432</span></h3>
+    <p>Один сервер Compose, базы и роли <code>auth</code>, <code>restaurant</code>, <code>menu</code>, <code>orders</code>, <code>payment</code>, <code>loyalty</code>, <code>delivery</code>, <code>notification</code>. Каждый сервис читает и записывает свою базу. SQL-миграции принадлежат сервисам. <a href="../deploy/compose/postgres/init/01-databases.sh">Создание баз и ролей</a></p>
+  </div>
+  <div class="panel" data-components="Redis delivery">
+    <h3>delivery ↔ Redis 7 <span class="tag">· Redis protocol · :6379</span></h3>
+    <p>Запись и чтение последних координат курьера с TTL. На стенде адрес <code>redis:6379</code> подтверждён в конфигурации процесса. Без <code>REDIS_ADDR</code> Compose-срезы могут использовать память процесса. <a href="../services/delivery/cmd/delivery-service/main.go">Выбор хранилища</a></p>
+  </div>
+  <div class="panel" data-components="gateway">
+    <h3>gateway → лимитер процесса <span class="tag">· Go · token bucket</span></h3>
+    <p>Локальные счётчики ограничения запросов по IP. Для <code>gateway</code> PostgreSQL и Redis в этой реализации не требуются. <a href="../services/gateway/internal/gateway/gateway.go">Подключение лимитера</a></p>
+  </div>
+  <div class="panel" data-components="kafka-init Kafka">
+    <h3>kafka-init → Kafka <span class="tag">· Kafka Admin CLI</span></h3>
+    <p>Одноразовый запуск создаёт бизнес-топики и DLQ по <code>topics.txt</code>. На <code>food-platform-fp16</code> контейнер завершился с кодом 0. Kafka в Compose объединяет роли брокера и KRaft-контроллера. <a href="../deploy/compose/infra.yml">Состав инфраструктуры</a></p>
+  </div>
+  <div class="panel" data-components="mock-externals Kafka">
+    <h3>Мок производства → локальный файл <span class="tag">· JSON · при включённом хранении</span></h3>
+    <p>На <code>food-platform-fp16</code> задан <code>MOCK_PRODUCTION_STATE_FILE</code>. Мок сохраняет очередь производства в JSON-файле и может восстановить её при старте. Overlay мониторинга монтирует для этого каталог в <code>mock-externals</code>. <a href="../deploy/compose/monitoring/compose.yml">Compose overlay</a></p>
+  </div>
+  <div class="panel" data-components="Prometheus Grafana gateway auth restaurant menu orders payment loyalty delivery notification">
+    <h3>Оператор → Grafana → Prometheus → Go-сервисы <span class="tag">· HTTP / PromQL</span></h3>
+    <p>Prometheus собирает <code>/metrics</code> с восьми сервисных API на портах :8081–:8088 и с отдельного порта <code>gateway:9100</code>. Все девять целей на стенде ответили <code>up</code>. Grafana запрашивает Prometheus для дашбордов сервисов, заказов и интеграций. Конфигурация <code>master</code> включает четыре правила Prometheus для доступности метрик, неопределённых платежей, задержки после допуска заказа и очереди outbox. <a href="../deploy/compose/monitoring/prometheus.yml">Цели scrape</a> · <a href="../deploy/compose/monitoring/alerts.yml">Правила</a> · <a href="../deploy/compose/monitoring/grafana/provisioning/datasources/prometheus.yml">Источник Grafana</a></p>
+  </div>
+  <p class="empty note" hidden>Для выбранного контейнера здесь нет потока.</p>
+</section>
+
+<section id="evidence">
+  <h2>Источники и охват</h2>
+  <div class="panel">
+    <ul class="sources">
+      <li><strong>Работающий Compose.</strong> Docker Desktop подтвердил 17 работающих контейнеров в <code>food-platform-fp16</code>, включая <code>mock-externals</code> и мониторинг. На момент проверки у образов Go был тег <code>fp10-7f4a50c</code>, у веб-приложений — <code>fp16-c0b037f-nginx</code>. Сведения о маршрутах и логике сверены с <code>master</code> на SHA, указанном в обзоре. <a href="../Makefile">Команды стенда</a> · <a href="../deploy/compose/monitoring/compose.yml">Overlay мониторинга</a></li>
+      <li><strong>Контракты и код.</strong> Маршруты проверены по таблице gateway и Go-обработчикам, топики — по регистрации продюсеров и потребителей и AsyncAPI. Оба React-приложения используют Tailwind CSS, TanStack Query и React Router. Vite собирает клиентский код, который раздаёт Nginx. <a href="../contracts/README.md">Контракты</a> · <a href="../go.mod">Go-зависимости</a> · <a href="../frontend/Dockerfile">Сборка веб-контейнера</a></li>
+      <li><strong>Kubernetes.</strong> Helm описывает периметр Ingress Nginx. <code>/</code> направляется в <code>gateway</code>, <code>/webhooks/payments</code> — в <code>payment</code>, <code>/webhooks/delivery</code> — в <code>delivery</code> при развёртывании этих values. Observer получил отказ аутентификации. Маршруты здесь зафиксированы по манифестам. <a href="../deploy/values/gateway.yaml">gateway</a> · <a href="../deploy/values/payment.yaml">payment</a> · <a href="../deploy/values/delivery.yaml">delivery</a></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<script>
+  const filter = document.querySelector('.filter');
+  const select = document.querySelector('#component');
+  const status = document.querySelector('#filter-status');
+  const firstFlow = document.querySelector('#first-flow');
+  const sections = [...document.querySelectorAll('[data-flow-section]')].map(section => ({
+    id: section.id,
+    rows: [...section.querySelectorAll('[data-components]')],
+    empty: section.querySelector('.empty'),
+  }));
+
+  function showFlows() {
+    const component = select.value;
+    let firstSection;
+    let total = 0;
+    for (const section of sections) {
+      let visible = 0;
+      for (const row of section.rows) {
+        row.hidden = Boolean(component && !row.dataset.components.split(' ').includes(component));
+        if (!row.hidden) visible += 1;
+      }
+      section.empty.hidden = visible > 0;
+      if (visible && !firstSection) firstSection = section.id;
+      total += visible;
+    }
+    firstFlow.href = '#' + (firstSection || 'http');
+    status.textContent = component ? 'Совпадений в карте потоков — ' + total : '';
+  }
+
+  select.addEventListener('change', showFlows);
+  document.querySelector('.reset').addEventListener('click', () => {
+    select.value = '';
+    showFlows();
+    select.focus();
+  });
+  for (const button of document.querySelectorAll('[data-select]')) {
+    button.addEventListener('click', () => {
+      select.value = button.dataset.select;
+      showFlows();
+      select.focus();
+    });
+  }
+  filter.hidden = false;
+  showFlows();
+</script>
+</body>
+</html>
