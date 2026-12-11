@@ -62,15 +62,22 @@ flowchart TB
             PaySvc["Service payment · HTTP :80"]
             Gw["pod gateway · API :8080 · метрики :9100"]
             Pay["pod payment · :8085"]
-            App["Service :80 → pod<br/>auth :8081 · restaurant :8082<br/>menu :8083 · orders :8084"]
+            App["Service :80 → pod<br/>auth :8081 · restaurant :8082<br/>menu :8083 · orders :8084<br/>loyalty :8086 · notification :8088"]
+            Delivery["Service :80 → pod delivery :8087"]
+            Redis[("Service → pod redis :6379<br/>кеш координат")]
             Mock["Service → pod mock-externals<br/>HTTP :9090 ping · :9091 PSP<br/>:9092 производство · :9093 POS"]
-            PG[("Service → pod postgres :5432<br/>5 логических БД · emptyDir")]
+            PG[("Service → pod postgres :5432<br/>8 логических БД · emptyDir")]
             Kafka[("Service → pod kafka :9092<br/>один брокер KRaft · emptyDir")]
 
             GwSvc -->|"HTTP :80 → :8080<br/>метрики :9100 → :9100"| Gw
             PaySvc -->|"HTTP :80 → :8085"| Pay
             Gw -->|"HTTP API"| App
             Gw -->|"HTTP API"| PaySvc
+            Gw -->|"HTTP API"| Delivery
+            Delivery -->|"HTTP :80 · restaurant, orders, JWKS"| App
+            Delivery -->|"Redis / TCP · координаты"| Redis
+            Delivery -->|"PostgreSQL / TCP"| PG
+            Delivery <-->|"Kafka / TCP"| Kafka
             Pay -->|"HTTP :9091 и :9093"| Mock
             Mock -->|"HTTP POST · вебхуки на :80"| PaySvc
             App -->|"PostgreSQL / TCP"| PG
@@ -86,9 +93,9 @@ flowchart TB
 ```
 
 - Публичные запросы идут через Ingress с `Host: localhost`. Префикс `/webhooks/payments` направляется сразу в Service `payment:80`. Моки PSP и POS используют те же маршруты напрямую через этот Service. Метрики gateway доступны внутри кластера на `gateway:9100/metrics`.
-- PostgreSQL содержит отдельные БД и роли для `auth`, `restaurant`, `menu`, `orders` и `payment`. Данные PostgreSQL и Kafka размещены на `emptyDir` и теряются при удалении соответствующих pod. Job `kafka-topics` загружает тот же список топиков в отдельный локальный брокер.
-- В конфигурацию среза входят шесть серверных компонентов платформы и моки PSP, POS и производства. Веб-клиенты, `loyalty`, `delivery`, `notification`, Redis, курьерский и push-моки, Prometheus и Grafana входят в полный Compose-стенд.
-- Сверка 11 декабря 2026 года. Kubernetes Observer подтвердил девять Deployment с одной готовой репликой на узле `docker-desktop`, девять Service типа ClusterIP с endpoints и два Ingress на `localhost:80`. По Deployment сверены порты pod, тома `emptyDir` PostgreSQL и Kafka, режим KRaft и URL вебхуков моков. Список логических БД Kubernetes приведён по скрипту инициализации PostgreSQL.
+- PostgreSQL содержит отдельные БД и роли для `auth`, `restaurant`, `menu`, `orders`, `payment`, `loyalty`, `delivery` и `notification`. Данные PostgreSQL и Kafka размещены на `emptyDir` и теряются при удалении соответствующих pod. Job `kafka-topics` загружает тот же список топиков в отдельный локальный брокер.
+- Конфигурация Kubernetes включает девять серверных компонентов платформы и моки PSP, POS и производства. Redis хранит координаты доставки. Веб-клиенты, курьерский и push-моки, Prometheus и Grafana пока запускаются в полном Compose-стенде.
+- Сверка базового среза до #80 от 11 декабря 2026 года. Kubernetes Observer подтвердил девять Deployment с одной готовой репликой на узле `docker-desktop`, девять Service типа ClusterIP с endpoints и два Ingress на `localhost:80`. По Deployment сверены порты pod, тома `emptyDir` PostgreSQL и Kafka, режим KRaft и URL вебхуков моков. Состав расширенного среза на схеме приведён по манифестам.
 - Через `localhost:80` запросы `GET /restaurants` и `GET /actuator/health` вернули 200, `GET /metrics` и `GET /api/restaurants` вернули 404. Оба маршрута платёжных вебхуков вернули 405 с `Allow: POST` в ответ на GET. Сверка охватывала маршрутизацию и конфигурацию доставки вебхуков.
 
 Конфигурация и команды проверки доступны в документации и файлах проекта. [локальная проверка периметра](dev.md#smoke-периметра-в-k8s-долг-37), [gateway](../deploy/values/gateway.yaml), [payment](../deploy/values/payment.yaml), [манифесты среза](../deploy/k8s-dev), [скрипт развёртывания](../tools/k8s-smoke/up.sh).
