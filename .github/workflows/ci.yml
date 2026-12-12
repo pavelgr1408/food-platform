@@ -114,18 +114,33 @@ jobs:
           done
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - name: start Compose with the NGINX perimeter
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/compose-start.log"
+          if ! make observe-up 2>&1 | tee "$log"; then
+            grep -Ei '(^error:|failed to|unhealthy|permission denied|could not|timed out|curl:|fatal:|error response from daemon)' "$log" |
+              tail -n 8 | cut -c 1-300 | sed 's/^/::error title=Compose startup::/' || true
+            docker ps -a --filter label=com.docker.compose.project=food-platform --format '{{.Names}} {{.Status}}' |
+              sed 's/^/::notice title=Compose container state::/'
+            exit 1
+          fi
+      - run: make web-install
+      - name: install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
       - name: real browser flow through the Compose NGINX perimeter
         env:
           K8S_BUYER_URL: http://127.0.0.1:3080
           K8S_STAFF_URL: http://127.0.0.1:3081
+        shell: bash
         run: |
-          make observe-up
-          make web-install
-          (cd frontend && npx playwright install --with-deps chromium)
-          make k8s-smoke-web
-      - name: Compose logs on failure
-        if: failure()
-        run: docker ps -a --filter label=com.docker.compose.project=food-platform
+          log="$RUNNER_TEMP/compose-browser.log"
+          if ! make k8s-smoke-web 2>&1 | tee "$log"; then
+            grep -E '^ *([[:digit:]]+\) |Error: |Expected: |Received: |Test timeout)' "$log" |
+              head -n 8 | cut -c 1-300 | sed 's/^/::error title=Compose browser smoke::/' || true
+            exit 1
+          fi
 
   images:
     runs-on: ubuntu-latest
