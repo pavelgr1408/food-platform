@@ -146,7 +146,7 @@
 <main>
 <section id="overview">
   <h2>Карта контейнеров</h2>
-  <p class="scope">Архитектура <code>master</code> на 11 декабря 2026 года (<code>b471abb</code>). Состав развёртывания сверён со стендом Docker Compose <code>food-platform-fp16</code> 10 декабря.</p>
+  <p class="scope">Архитектура после перехода на единый HTTP-периметр NGINX в <code>master</code> (<code>9e3e13e</code>).</p>
   <ul class="legend" aria-label="Условные обозначения">
     <li class="blue">Приложения и сервисы</li>
     <li class="green">Данные и события</li>
@@ -166,7 +166,7 @@
         <button class="node blue" data-select="web-app"><strong>web-app</strong><span>React 19 · TypeScript · Nginx · Leaflet</span></button>
         <button class="node blue" data-select="web-app-staff"><strong>web-app-staff</strong><span>React 19 · TypeScript · Nginx</span></button>
       </div>
-      <div class="join"><b>↓</b> API клиентов · HTTP <code>/api/* → /*</code> через Nginx обоих приложений</div>
+      <div class="join"><b>↓</b> Браузер отправляет <code>/api/*</code> в NGINX с адреса своего приложения</div>
       <button class="node blue gate" data-select="gateway"><strong>gateway</strong><span>NGINX · HTTP :8080 · API, Auth Service, CORS и лимиты</span></button>
       <div class="join"><b>↓</b> REST · проксирует запросы к восьми API</div>
       <div class="group grid four" aria-label="Сервисы API, Go 1.24">
@@ -352,9 +352,9 @@
   <h2>Источники и охват</h2>
   <div class="panel">
     <ul class="sources">
-      <li><strong>Работающий Compose.</strong> Docker Desktop подтвердил 17 работающих контейнеров в <code>food-platform-fp16</code>, включая <code>mock-externals</code> и мониторинг. На момент проверки у образов Go был тег <code>fp10-7f4a50c</code>, у веб-приложений — <code>fp16-c0b037f-nginx</code>. Сведения о маршрутах и логике сверены с <code>master</code> на SHA, указанном в обзоре. <a href="../Makefile">Команды стенда</a> · <a href="../deploy/compose/monitoring/compose.yml">Overlay мониторинга</a></li>
+      <li><strong>Compose.</strong> NGINX принимает трафик обоих SPA, API и внешних вебхуков. Веб-контейнеры раздают сборки SPA во внутренней сети. <a href="local-deployment.md">Локальная схема</a> · <a href="../deploy/compose/monitoring/compose.yml">Overlay мониторинга</a></li>
       <li><strong>Контракты и код.</strong> Маршруты проверены по таблице gateway и Go-обработчикам, топики — по регистрации продюсеров и потребителей и AsyncAPI. Оба React-приложения используют Tailwind CSS, TanStack Query и React Router. Vite собирает клиентский код, который раздаёт Nginx. <a href="../contracts/README.md">Контракты</a> · <a href="../go.mod">Go-зависимости</a> · <a href="../frontend/Dockerfile">Сборка веб-контейнера</a></li>
-      <li><strong>Kubernetes.</strong> Единственный LoadBalancer публикует NGINX. NGINX выбирает SPA по хосту, направляет /api к сервисам и принимает PSP, POS и курьерские вебхуки по точным путям. <a href="../deploy/values/gateway.yaml">Values NGINX</a> · <a href="local-deployment.md">Локальная схема</a></li>
+      <li><strong>Конфигурация Kubernetes.</strong> Единственный LoadBalancer публикует NGINX. NGINX выбирает SPA по хосту, направляет /api к сервисам и принимает PSP, POS и курьерские вебхуки по точным путям. <a href="../deploy/values/gateway.yaml">Values NGINX</a> · <a href="local-deployment.md">Локальная схема</a></li>
     </ul>
   </div>
 </section>

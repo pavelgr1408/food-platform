@@ -27,17 +27,17 @@
 - профиль пользователя (имя, адреса) — сервиса профиля нет (ADR-3 «принят, но не активен»);
 - SMS/OTP, восстановление пароля, подтверждение телефона (статус `PENDING_VERIFICATION` есть в схеме, но кодом не используется);
 - администрирование пользователей (назначение ролей и привязок через API нет — только seed, см. §8);
-- блокировка аккаунта после N неудачных входов (есть только лимит gateway по IP) — долг №38;
-- проверка JWT на каждом запросе: её делают сами потребители локально по JWKS (ADR-11), auth в горячем пути не стоит.
+- блокировка аккаунта после N неудачных входов (есть только лимит gateway по IP) — долг №38.
+
+Микросервисы проверяют JWT локально по JWKS. На маршрутах с проверкой доступа NGINX вызывает `perimeter-access` для предъявленного токена.
 
 **Место в архитектуре**
 
 ```mermaid
 flowchart LR
-  Client[web-app / web-app-staff] -->|register, login, refresh, logout, me| GW[gateway :8080]
+  Client[web-app / web-app-staff] -->|register, login, refresh, logout, me| GW[NGINX :8080]
   GW -->|только публичные маршруты /auth/*| AUTH[auth :8081]
-  GW -. JWKS, фоновая загрузка .-> AUTH
-  GW -->|introspect, sensitive-маршруты| AUTH
+  GW -->|perimeter-access для маршрутов с проверкой доступа| AUTH
   SVC[orders / payment / restaurant / menu / delivery / loyalty / notification] -. JWKS .-> AUTH
   LOY[loyalty] -->|authorize| AUTH
   AUTH --> PG[(Postgres auth)]
