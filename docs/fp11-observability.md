@@ -1,10 +1,12 @@
 # FP-11. Метрики и локальные предупреждения
 
+> Исторический отчёт по прежней реализации. Текущий периметр описан в [ADR #98](adr-098-http-perimeter.md).
+
 Проверка 9 декабря 2026 года. База изменений — `master` `32fe40e618564ee846a9b7d30ab2bc35ad5cedbe`. Живые запросы выполнялись к существующему `food-platform-observe` с Prometheus 3.13.6 и Grafana 12.4.16. [Трекер](defense-roadmap.md#fp-11) · [Состав стенда FP-10](fp10-scenario-acceptance.md#условия-и-выполненные-проверки)
 
 ## Сбор и панели
 
-В 12:24 UTC Prometheus подтвердил `UP` для всех девяти целей: `auth`, `delivery`, `gateway`, `loyalty`, `menu`, `notification`, `orders`, `payment` и `restaurant`. Scrape добавляет `job="food-platform"` и `component` из адреса цели. Бизнес- и RED-метрики также несут `service` из реестра приложения. Gateway отдаёт метрики на 9100, остальные цели используют порты своих HTTP-сервисов. [Scrape-конфигурация](../deploy/compose/monitoring/prometheus.yml) · [HTTP-коллектор](../pkg/metrics/metrics.go) · [Gateway](../services/gateway/cmd/gateway-service/main.go)
+В 12:24 UTC Prometheus подтвердил `UP` для всех девяти целей: `auth`, `delivery`, `gateway`, `loyalty`, `menu`, `notification`, `orders`, `payment` и `restaurant`. Scrape добавляет `job="food-platform"` и `component` из адреса цели. Бизнес- и RED-метрики также несут `service` из реестра приложения. Gateway отдаёт метрики на 9100, остальные цели используют порты своих HTTP-сервисов. [Scrape-конфигурация](../deploy/compose/monitoring/prometheus.yml) · [HTTP-коллектор](../pkg/metrics/metrics.go) · [Gateway](https://github.com/pavelgr1408/food-platform/blob/b6029c4f22365d247922ad6b9153f5f8bf301da2/services/gateway/cmd/gateway-service/main.go)
 
 Для четырёх дашбордов сверены выражения в репозитории и ответы Grafana API. Каждый запрос панели выполнен через datasource `food-prometheus` за интервал 2026-12-08 12:25:16 — 2026-12-09 12:25:16 UTC с шагом 60 с. Для детализации проверены все девять значений `component`. [Provisioning datasource](../deploy/compose/monitoring/grafana/provisioning/datasources/prometheus.yml) · [Дашборды](../deploy/compose/monitoring/grafana/dashboards)
 
@@ -15,7 +17,7 @@
 | Заказы и производство | 8 / 10 | Есть ряды создания, переходов, событий кухни, доставки и возвратов. Пусты запросы ошибок HTTP-зависимостей orders и ошибок загрузки реплики акций. |
 | Оплата, события и интеграции | 24 / 24 | Есть ряды платежей, сверки, outbox, доставки, push и акций. Максимальный возраст `unknown` по исходным замерам — 4,59 с, возраст `accepted` — 2,37 с, возраст outbox — 0,51 с у orders. |
 
-HTTP-запросы панелей используют `method`, `route` и `code` для счётчика, `route` и `le` для маршрутных квантилей гистограммы. `code` отсутствует у гистограммы. Метки интеграций совпадают с коллекторами: `op/result` у вызовов PSP и курьера, `platform/result` у push, `action/result` у операций с акциями, `event/result` у событий производства. Пустые выражения ошибок также сопоставлены с исходными коллекторами. Счётчики с метками появляются после события с соответствующим набором значений, панели ошибок дополнительно фильтруют нулевой прирост. [Gateway](../services/gateway/internal/gateway/gateway.go) · [Orders](../services/orders/internal/service/metrics.go) · [Payment](../services/payment/internal/service/metrics.go) · [Delivery](../services/delivery/internal/service/metrics.go) · [Notification](../services/notification/internal/service/metrics.go) · [Loyalty](../services/loyalty/internal/service/metrics.go)
+HTTP-запросы панелей используют `method`, `route` и `code` для счётчика, `route` и `le` для маршрутных квантилей гистограммы. `code` отсутствует у гистограммы. Метки интеграций совпадают с коллекторами: `op/result` у вызовов PSP и курьера, `platform/result` у push, `action/result` у операций с акциями, `event/result` у событий производства. Пустые выражения ошибок также сопоставлены с исходными коллекторами. Счётчики с метками появляются после события с соответствующим набором значений, панели ошибок дополнительно фильтруют нулевой прирост. [Gateway](services/gateway.md) · [Orders](../services/orders/internal/service/metrics.go) · [Payment](../services/payment/internal/service/metrics.go) · [Delivery](../services/delivery/internal/service/metrics.go) · [Notification](../services/notification/internal/service/metrics.go) · [Loyalty](../services/loyalty/internal/service/metrics.go)
 
 ## Предупреждения
 

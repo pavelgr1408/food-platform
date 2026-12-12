@@ -24,12 +24,3 @@ migrations:
 resources:
   requests: { cpu: 50m, memory: 64Mi }
   limits: { memory: 192Mi }
-ingress:
-  # Единственный путь мимо gateway: вебхуки курьерской системы (подпись HMAC вместо токена).
-  # Ограничения — на ingress, до сервиса: частота по IP отправителя и размер тела.
-  annotations:
-    nginx.ingress.kubernetes.io/limit-rps: "20"
-    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
-    nginx.ingress.kubernetes.io/proxy-body-size: 64k
-  paths:
-    - { path: /webhooks/delivery, pathType: Prefix }

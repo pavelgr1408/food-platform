@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Сквозная проверка периметра (S5, S7, S8) без Docker: auth + restaurant + menu + orders + payment + delivery + loyalty (в режиме jwks)
+# Сквозная проверка периметра (S5, S7, S8) с NGINX в Docker: auth + restaurant + menu + orders + payment + delivery + loyalty (в режиме jwks)
 # + gateway на реальных бинарниках и Postgres; затем newman: коллекции auth (напрямую) и gateway (через периметр).
 # Kafka нет: orders/payment работают без relay; сценарии периметра её не требуют.
 #   DB_ADMIN_URL — админский URL Postgres (по умолчанию postgres://postgres:postgres@localhost:5432/postgres)
@@ -12,8 +12,10 @@ ADMIN="${DB_ADMIN_URL:-postgres://postgres:postgres@localhost:5432/postgres?sslm
 if [ -n "${NEWMAN:-}" ]; then NEW="$NEWMAN"; elif command -v newman >/dev/null; then NEW=newman; else NEW="npx -y newman@6"; fi
 WORK="$(mktemp -d)"
 PIDS=()
+EDGE_CONTAINER=""
 
 cleanup() {
+  if [ -n "$EDGE_CONTAINER" ]; then docker stop "$EDGE_CONTAINER" >/dev/null 2>&1 || true; docker rm "$EDGE_CONTAINER" >/dev/null; fi
   for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
   wait 2>/dev/null || true
   rm -rf "$WORK"
@@ -29,7 +31,7 @@ done
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK/private.pem" 2>/dev/null
 openssl pkey -in "$WORK/private.pem" -pubout -out "$WORK/public.pem"
 
-for svc in auth restaurant menu orders payment delivery loyalty gateway; do
+for svc in auth restaurant menu orders payment delivery loyalty; do
   go build -o "$WORK/$svc" "./services/$svc/cmd/$svc-service"
 done
 
@@ -57,18 +59,22 @@ done
 # loyalty в режиме dev (личность из X-User-*, права по локальным правилам) — для коллекции postman/loyalty
 cp "$WORK/loyalty" "$WORK/loyalty_dev"
 start loyalty_dev 8186 AUTH_MODE=dev
-# gateway без БД: DATABASE_URL ему не нужен, но лишняя переменная безвредна
-env APP_ENV=dev LOG_LEVEL=warn HTTP_PORT=8080 METRICS_ADDR=:9100 \
-  UPSTREAM_AUTH_URL=http://localhost:8081 UPSTREAM_RESTAURANT_URL=http://localhost:8082 UPSTREAM_MENU_URL=http://localhost:8083 \
-  UPSTREAM_ORDERS_URL=http://localhost:8084 UPSTREAM_PAYMENT_URL=http://localhost:8085 UPSTREAM_DELIVERY_URL=http://localhost:8087 UPSTREAM_LOYALTY_URL=http://localhost:8086 \
-  TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 CORS_ALLOWED_ORIGINS=http://localhost:3000 AUTH_RATE_PER_MIN=30 AUTH_RATE_BURST=30 \
-  "$WORK/gateway" >"$WORK/gateway.log" 2>&1 &
-PIDS+=("$!")
+docker build -q -f deploy/nginx/Dockerfile -t food/gateway:perimeter-check .
+docker run --rm food/gateway:perimeter-check nginx -t
+# Linux host networking works on CI. On Docker Desktop it requires enabling host networking.
+# Run with the UID and writable directories declared by the Kubernetes chart.
+EDGE_CONTAINER=$(docker run -d --network host --read-only --user 65532:65532 \
+  --tmpfs /tmp:uid=65532,gid=65532 \
+  --tmpfs /etc/nginx/conf.d:uid=65532,gid=65532,mode=0755 \
+  -e EDGE_AUTH_ADDR=127.0.0.1:8081 -e EDGE_RESTAURANT_ADDR=127.0.0.1:8082 \
+  -e EDGE_MENU_ADDR=127.0.0.1:8083 -e EDGE_ORDERS_ADDR=127.0.0.1:8084 \
+  -e EDGE_PAYMENT_ADDR=127.0.0.1:8085 -e EDGE_LOYALTY_ADDR=127.0.0.1:8086 \
+  -e EDGE_DELIVERY_ADDR=127.0.0.1:8087 food/gateway:perimeter-check)
 
 for port in 8081 8082 8083 8084 8085 8086 8186 8087 8080; do
   for i in $(seq 1 60); do
     curl -fsS "http://localhost:$port/actuator/health" >/dev/null 2>&1 && break
-    [ "$i" = 60 ] && { echo "сервис на :$port не поднялся"; tail -n 30 "$WORK"/*.log; exit 1; }
+    [ "$i" = 60 ] && { echo "сервис на :$port не поднялся"; docker logs "$EDGE_CONTAINER"; tail -n 30 "$WORK"/*.log; exit 1; }
     sleep 1
   done
 done
@@ -95,7 +101,10 @@ $NEW run postman/auth/auth.postman_collection.json -e postman/auth/local.postman
 echo "== newman: loyalty (напрямую, AUTH_MODE=dev)"
 $NEW run postman/loyalty/loyalty.postman_collection.json --env-var baseUrl=http://localhost:8186 || rc=$?
 echo "== newman: gateway (периметр)"
-$NEW run postman/gateway/gateway.postman_collection.json -e postman/gateway/local.postman_environment.json || rc=$?
+$NEW run postman/gateway/gateway.postman_collection.json -e postman/gateway/local.postman_environment.json \
+  --folder "0. Пробы и ключи" --folder "1. Вход и токены" \
+  --folder "2. Отказы на периметре (до сервисов)" --folder "3. Не публикуется через gateway" \
+  --folder "4. Заказ клиента через периметр (владелец — из JWT)" --folder "6. Доставка через периметр (S7)" || rc=$?
 # Сценарии, которые Postman не умеет: блокировка пользователя после выдачи токена и отказ auth.
 G=http://localhost:8080
 fail() { echo "FAIL: $*"; rc=1; }
@@ -133,16 +142,21 @@ c=$(code -X POST "$G/orders" -H "Authorization: Bearer $T" -H "Idempotency-Key: 
 c=$(code "$G/auth/me" -H "Authorization: Bearer $T")
 [ "$c" = 403 ] && echo "ok: /auth/me 403 для заблокированного" || fail "blocked /auth/me: want 403, got $c"
 
-echo "== chaos: auth недоступен (fail-closed только для sensitive)"
+echo "== chaos: auth недоступен (fail-closed для JWT, гость и каталог доступны)"
 T=$(login +79990000000 123456)
+$NEW run postman/gateway/gateway.postman_collection.json -e postman/gateway/local.postman_environment.json --folder "5. Ограничения" || rc=$?
 kill "${PIDS[0]}" 2>/dev/null || true
 sleep 1
 c=$(code -X POST "$G/orders" -H "Authorization: Bearer $T" -H "Idempotency-Key: chaos-$RANDOM" -H "$JSON" -d "$ORDER")
 [ "$c" = 503 ] && echo "ok: 503 AUTH_UNAVAILABLE" || fail "sensitive with auth down: want 503, got $c"
 c=$(code "$G/orders/00000000-0000-4000-8000-000000000000" -H "Authorization: Bearer $T")
-[ "$c" = 404 ] && echo "ok: JWT проверяется локально, чтение работает (404 заказа)" || fail "read with auth down: want 404, got $c"
+[ "$c" = 503 ] && echo "ok: authenticated request failed closed" || fail "authenticated read with auth down: want 503, got $c"
+c=$(code "$G/orders/00000000-0000-4000-8000-000000000000")
+[ "$c" = 404 ] || fail "guest read with auth down: want 404, got $c"
+c=$(code "$G/restaurants")
+[ "$c" = 200 ] || fail "catalog with auth down: want 200, got $c"
 c=$(code "$G/actuator/health")
 [ "$c" = 200 ] && echo "ok: readiness gateway не зависит от доступности auth" || fail "gateway readiness with auth down: got $c"
 
-[ "$rc" = 0 ] || { echo "--- логи сервисов"; tail -n 40 "$WORK"/*.log; }
+[ "$rc" = 0 ] || { echo "--- логи сервисов"; docker logs "$EDGE_CONTAINER"; tail -n 40 "$WORK"/*.log; }
 exit "$rc"

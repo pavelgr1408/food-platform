@@ -1,7 +1,7 @@
 # web-app / web-app-staff: сборка Vite → nginx (unprivileged). Контекст — корень репозитория:
 #   docker build -f frontend/Dockerfile -t food/web-app:dev .
 #   docker build -f frontend/Dockerfile --build-arg APP=web-app-staff -t food/web-app-staff:dev .
-# /api/* проксируется на gateway (frontend/nginx.conf.template), поэтому браузеру CORS не нужен.
+# NGINX периметра направляет /api и запросы к SPA на разные upstream.
 FROM node:22-alpine AS build
 ARG APP=web-app
 WORKDIR /src/frontend
@@ -23,7 +23,6 @@ ENV VITE_API_MODE=$VITE_API_MODE VITE_PAYMENT_MODE=$VITE_PAYMENT_MODE VITE_API_B
 RUN npm run build --workspace ${APP}
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
-ENV GATEWAY_UPSTREAM=http://gateway:8080 NGINX_RESOLVER=127.0.0.11
 # Хосты фото каталога для CSP img-src (dev/demo seed — picsum.photos; в облаке заменить на хост CDN)
 ENV IMG_SRC_HOSTS="https://picsum.photos https://fastly.picsum.photos"
 COPY frontend/nginx.conf.template /etc/nginx/templates/default.conf.template

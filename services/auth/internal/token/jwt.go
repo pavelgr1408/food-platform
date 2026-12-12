@@ -104,6 +104,15 @@ func (m *Manager) Issue(user domain.User) (string, error) {
 
 // Validate проверяет подпись (текущим или предыдущим ключом по kid), срок, iss/aud и роли.
 func (m *Manager) Validate(raw string) (uuid.UUID, error) {
+	claims, err := m.ValidateClaims(raw)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return uuid.Parse(claims.Subject)
+}
+
+// ValidateClaims returns claims only after signature and claim validation.
+func (m *Manager) ValidateClaims(raw string) (*AccessClaims, error) {
 	claims := &AccessClaims{}
 	t, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
 		if t.Method != jwt.SigningMethodRS256 {
@@ -117,18 +126,18 @@ func (m *Manager) Validate(raw string) (uuid.UUID, error) {
 	}, jwt.WithIssuer(m.issuer), jwt.WithAudience(m.audience), jwt.WithExpirationRequired(), jwt.WithIssuedAt(),
 		jwt.WithValidMethods([]string{"RS256"}), jwt.WithTimeFunc(m.now))
 	if err != nil || !t.Valid || claims.Phone == "" || len(claims.Roles) == 0 {
-		return uuid.Nil, domain.ErrInvalidAccessToken
+		return nil, domain.ErrInvalidAccessToken
 	}
-	id, err := uuid.Parse(claims.Subject)
+	_, err = uuid.Parse(claims.Subject)
 	if err != nil {
-		return uuid.Nil, domain.ErrInvalidAccessToken
+		return nil, domain.ErrInvalidAccessToken
 	}
 	for _, role := range claims.Roles {
 		if !role.Valid() {
-			return uuid.Nil, domain.ErrInvalidAccessToken
+			return nil, domain.ErrInvalidAccessToken
 		}
 	}
-	return id, nil
+	return claims, nil
 }
 
 func (m *Manager) ExpiresIn() int64 { return int64(m.accessTTL.Seconds()) }

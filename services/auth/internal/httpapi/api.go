@@ -53,6 +53,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /auth/me", a.me)
 	mux.HandleFunc("POST /auth/introspect", a.introspect)
 	mux.HandleFunc("POST /auth/authorize", a.authorize)
+	mux.HandleFunc("GET /auth/perimeter-access", a.perimeterAccess)
 	mux.HandleFunc("GET /auth/.well-known/jwks.json", a.jwks)
 
 	return httpx.Chain(httpx.TrackRoute(mux),
@@ -175,6 +176,31 @@ func (a *API) introspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"active": true, "userId": u.ID, "phone": u.Phone, "roles": u.Roles, "restaurants": ids(u.Restaurants)})
+}
+
+// perimeterAccess is an internal, bodyless NGINX subrequest.
+func (a *API) perimeterAccess(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	raw, ok := bearer(w, r)
+	if !ok {
+		return
+	}
+	var roles []string
+	if value := r.Header.Get("X-Perimeter-Roles"); value != "" {
+		roles = strings.Split(value, ",")
+	}
+	id, err := a.service.AuthorizePerimeter(r.Context(), raw, roles, r.Header.Get("X-Perimeter-Sensitive") == "1")
+	switch {
+	case errors.Is(err, domain.ErrPerimeterRole):
+		httpx.WriteProblem(w, r, http.StatusForbidden, "FORBIDDEN", err.Error())
+	case errors.Is(err, domain.ErrUserNotActive), errors.Is(err, domain.ErrInvalidAccessToken):
+		httpx.WriteProblem(w, r, http.StatusUnauthorized, codeInvalidToken, domain.ErrInvalidAccessToken.Error())
+	case err != nil:
+		a.fail(w, r, err)
+	default:
+		w.Header().Set("X-Perimeter-Subject", id.String())
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (a *API) authorize(w http.ResponseWriter, r *http.Request) {

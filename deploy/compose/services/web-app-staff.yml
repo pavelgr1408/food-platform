@@ -10,9 +10,8 @@ services:
         APP: web-app-staff
         VITE_API_MODE: real
         VITE_YANDEX_TILES_API_KEY: ${VITE_YANDEX_TILES_API_KEY:-}
-    environment:
-      GATEWAY_UPSTREAM: http://gateway:8080
-      NGINX_RESOLVER: 127.0.0.11
-    ports:
-      - "3001:3000"
     mem_limit: 32m
+  gateway:
+    image: food/gateway:dev
+    ports:
+      - "127.0.0.1:3001:3081"

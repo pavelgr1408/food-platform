@@ -32,7 +32,10 @@ npm run dev:mock --workspace web-app
 | `mock` | MSW по OpenAPI, состояние в localStorage | разработка экранов, демо, e2e |
 | `real` (по умолчанию) | запросы на `VITE_API_BASE_URL` (`/api` → dev-proxy Vite → `GATEWAY_URL`, по умолчанию `http://localhost:8080`) | работа со стендом |
 
-Браузер ходит на `/api/*` того же origin, поэтому CORS не нужен; SPA-маршруты (`/orders/:id`) не конфликтуют с API. Прямой доступ к gateway (`VITE_API_BASE_URL=http://localhost:8080`) требует `CORS_ALLOWED_ORIGINS=http://localhost:3000` и (для удаления токена устройства) `DELETE` в gateway — ветка `2026-11-06-fix-gateway-cors-delete`.
+Браузер ходит на `/api/*` того же origin. В Docker этот путь
+обрабатывает NGINX периметра, а в режиме разработки его проксирует Vite.
+URL разработки `http://localhost:3000` и `http://localhost:3001`
+входят в список разрешённых origin для прямых запросов к API.
 
 `VITE_PAYMENT_MODE`: `redirect` (по умолчанию) — уход на `paymentUrl` и возврат по `returnUrl`; `poll` — остаться на странице заказа. На локальном стенде нужен `poll`: страница `/pay/{id}` у `mock-externals` отдаёт JSON без возврата, итог приходит вебхуком за ~2 с. Исход мока задаётся суммой: заказ с копейками `…13` — отказ банка, `…99` — «тишина» (итог только сверкой).
 
@@ -48,7 +51,7 @@ cp apps/web-app/.env.example apps/web-app/.env.local
 npm run dev
 ```
 
-Вариант 2 — всё в Docker (nginx отдаёт SPA и проксирует `/api/` на gateway):
+Вариант 2 — всё в Docker. NGINX периметра направляет `/api/` в прикладные сервисы, а страницы — в контейнер SPA.
 
 ```
 AUTH_MODE=jwks make up SLICE="auth restaurant menu orders payment delivery loyalty notification mock-externals gateway web-app"

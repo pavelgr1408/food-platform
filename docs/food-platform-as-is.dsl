@@ -50,23 +50,18 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                 staffMock = component "Браузерный режим mock" "@fp/mocks. MSW перехватывает вызовы, включая очереди, кассу и операции с акциями." "MSW, localStorage"
             }
 
-            customerHost = container "web-app · Nginx" "Раздаёт dist клиентского приложения и проксирует /api/* на gateway." "nginx-unprivileged 1.27 Alpine" {
+            customerHost = container "web-app · Nginx" "Раздаёт dist клиентского приложения во внутренней сети." "nginx-unprivileged 1.27 Alpine" {
                 customerStatic = component "Раздача SPA" "frontend/nginx.conf.template. Статика, cache headers, CSP и fallback на index.html для маршрутов SPA." "Nginx"
-                customerProxy = component "Прокси API" "frontend/nginx.conf.template. Убирает /api/, передаёт forwarded-заголовки и отправляет запрос на gateway:8080." "Nginx, HTTP/1.1"
             }
             staffHost = container "web-app-staff · Nginx" "Тот же Dockerfile и шаблон Nginx, отдельная сборка APP=web-app-staff." "nginx-unprivileged 1.27 Alpine" {
                 staffStatic = component "Раздача SPA персонала" "frontend/nginx.conf.template. Статика, cache headers, CSP и fallback на index.html." "Nginx"
-                staffProxy = component "Прокси API персонала" "frontend/nginx.conf.template. Переадресует /api/* на gateway:8080 со снятием префикса." "Nginx, HTTP/1.1"
             }
 
-            gateway = container "gateway" "HTTP-периметр. CORS, лимиты, проверки доступа и проксирование публичного API." "Go 1.24, net/http" {
-                gwPerimeter = component "HTTP-периметр и reverse proxy" "internal/gateway. Обрабатывает CORS, размер тела и таймаут, очищает входные identity-заголовки и отправляет запрос upstream." "Go, net/http"
-                gwRoutes = component "Таблица публичных маршрутов" "internal/routes/routes.json. Метод, path pattern, upstream, режим доступа, роли и sensitive." "Go, JSON"
-                gwIp = component "Определение IP клиента" "internal/clientip. Учитывает доверенные CIDR и цепочку прокси." "Go, net/netip"
-                gwRate = component "Ограничитель запросов" "internal/limiter. Token bucket в памяти процесса, общий и отдельный лимит для auth." "Go"
-                gwJwt = component "Проверка JWT" "pkg/authclient. Кэш JWKS, проверка подписи, issuer и audience." "Go, JWT, JWKS"
-                gwIntrospect = component "Клиент introspection" "internal/introspect. Дополнительная проверка sensitive-маршрутов, кэш результатов." "Go, HTTP/JSON"
-                gwMetrics = component "Метрики gateway" "cmd/gateway-service. Отдельный HTTP listener :9100 для GET /metrics. Health и readiness на :8080." "Prometheus"
+            gateway = container "gateway · NGINX" "HTTP-периметр, балансировка, маршрутизация, лимиты и CORS." "NGINX, njs" {
+                gwPerimeter = component "HTTP-периметр и reverse proxy" "deploy/nginx/default.conf.template. Публикует оба SPA и API, использует внутренние upstream." "NGINX"
+                gwRoutes = component "Таблица публичных маршрутов" "deploy/nginx/routes.json. Метод, шаблон пути, upstream, режим доступа, роли и sensitive." "JSON, njs"
+                gwRate = component "Ограничение запросов" "Лимиты по IP и подтверждённому subject, отдельно для аутентификации и вебхуков." "NGINX limit_req"
+                gwAccess = component "Подзапрос Auth Service" "При наличии токена вызывает внутренний perimeter-access. Sensitive проверяется по БД." "njs"
             }
 
             auth = container "auth" "Учетные записи, сессии, роли, привязки к ресторанам, JWT/JWKS и решения авторизации." "Go 1.24, net/http, pgx" {
@@ -218,15 +213,15 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         manager -> staffApp "Управляет акциями и заказами" "Браузер"
         operator -> grafana "Смотрит панели" "HTTP"
         operator -> prometheus "Смотрит метрики и цели scrape" "HTTP"
-        customer -> customerHost "Загружает SPA и обращается к /api/*" "HTTP, same origin" "ComposeWebRoute"
-        staffApp -> staffHost "Загружает SPA и обращается к /api/*" "HTTP, same origin" "ComposeWebRoute"
+        customer -> gateway "Загружает SPA и обращается к /api/*" "HTTP, same origin" "ComposeWebRoute"
+        staffApp -> gateway "Загружает SPA и обращается к /api/*" "HTTP, same origin" "ComposeWebRoute"
         customer -> maps "Загружает тайлы и логотип, открывает маршрут" "HTTPS :443"
         customer -> images "Загружает фото блюд и ресторанов из imageUrl" "HTTPS :443"
         customer -> fonts "Загружает шрифты" "HTTPS :443"
         staffApp -> fonts "Загружает шрифты" "HTTPS :443"
-        customerHost -> gateway "Проксирует /api/* со снятием префикса" "HTTP" "ComposeWebRoute"
-        staffHost -> gateway "Проксирует /api/* со снятием префикса" "HTTP" "ComposeWebRoute"
-        gateway -> auth "Проксирует /auth/*, загружает JWKS и вызывает /auth/introspect на sensitive-маршрутах" "HTTP"
+        gateway -> customerHost "Проксирует страницы и статику покупателя" "HTTP" "ComposeWebRoute"
+        gateway -> staffHost "Проксирует страницы и статику персонала" "HTTP" "ComposeWebRoute"
+        gateway -> auth "Проксирует публичный auth API и вызывает внутренний perimeter-access" "HTTP"
         gateway -> restaurant "Проксирует каталог ресторанов" "HTTP"
         gateway -> menu "Проксирует меню" "HTTP"
         gateway -> orders "Проксирует корзины, заказы и действия персонала" "HTTP"
@@ -269,7 +264,6 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         mocks -> delivery "Отправляет подписанный /webhooks/delivery/status напрямую в сервис" "HTTP"
         grafana -> prometheus "Выполняет запросы панелей" "HTTP :9090, PromQL"
         prometheus -> auth "Собирает GET /metrics" "HTTP :8081"
-        prometheus -> gateway "Собирает GET /metrics" "HTTP :9100"
         prometheus -> restaurant "Собирает GET /metrics" "HTTP :8082"
         prometheus -> menu "Собирает GET /metrics" "HTTP :8083"
         prometheus -> orders "Собирает GET /metrics" "HTTP :8084"
@@ -296,7 +290,7 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         customerGuest -> customerApi "Обменивает код на гостевой доступ"
         customerSession -> customerApi "Вызывает auth API"
         customerMap -> maps "Получает тайлы и логотип, открывает карту" "HTTPS :443"
-        customerApi -> customerProxy "В режиме real отправляет запрос к /api/*" "HTTP, same origin"
+        customerApi -> gwPerimeter "В режиме real отправляет запрос к /api/*" "HTTP, same origin"
         customerApi -> customerMock "В режиме mock вызовы fetch перехватываются через MSW" "Service Worker"
         customer -> customerStatic "Загружает index.html и ресурсы SPA" "HTTP"
 
@@ -313,19 +307,14 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         staffFax -> staffWorkplace "Использует выбранный ресторан"
         staffFax -> staffApi "Запрашивает меню и создаёт факс-заказ"
         staffPromo -> staffApi "Вызывает API управления акциями"
-        staffApi -> staffProxy "В режиме real отправляет запрос к /api/*" "HTTP, same origin"
+        staffApi -> gwPerimeter "В режиме real отправляет запрос к /api/*" "HTTP, same origin"
         staffApi -> staffMock "В режиме mock вызовы fetch перехватываются через MSW" "Service Worker"
         staffApp -> staffStatic "Загружает index.html и ресурсы SPA" "HTTP"
-        customerProxy -> gwPerimeter "Передаёт HTTP-запрос со снятым префиксом" "HTTP :8080"
-        staffProxy -> gwPerimeter "Передаёт HTTP-запрос со снятым префиксом" "HTTP :8080"
 
         gwPerimeter -> gwRoutes "Выбирает обработку по методу и шаблону пути"
-        gwPerimeter -> gwIp "Получает IP для лимитера и проксирования"
-        gwPerimeter -> gwRate "Применяет token bucket"
-        gwPerimeter -> gwJwt "Локально проверяет access JWT"
-        gwPerimeter -> gwIntrospect "Проверяет sensitive-запросы дополнительно"
-        gwJwt -> authHttp "Загружает /auth/.well-known/jwks.json" "HTTP :8081"
-        gwIntrospect -> authHttp "Вызывает /auth/introspect" "HTTP :8081"
+        gwPerimeter -> gwRate "Применяет штатные лимиты NGINX"
+        gwPerimeter -> gwAccess "Запрашивает проверку токена и режима маршрута"
+        gwAccess -> authHttp "Вызывает GET /auth/perimeter-access" "HTTP :8081"
         gwPerimeter -> authHttp "Проксирует публичные маршруты /auth" "HTTP :8081"
         gwPerimeter -> restHttp "Проксирует маршруты restaurant" "HTTP :8082"
         gwPerimeter -> menuHttp "Проксирует маршруты menu" "HTTP :8083"
@@ -334,7 +323,6 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         gwPerimeter -> loyHttp "Проксирует маршруты loyalty" "HTTP :8086"
         gwPerimeter -> delHttp "Проксирует маршруты чтения delivery" "HTTP :8087"
         gwPerimeter -> notHttp "Проксирует маршруты notification" "HTTP :8088"
-        promScrape -> gwMetrics "Считывает метрики" "HTTP :9100"
 
         authHttp -> authService "Выполняет операции учётных записей и сессий"
         authService -> authStore "Читает и меняет учётные записи, роли и сессии"
@@ -512,13 +500,13 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                     containerInstance staffApp
                 }
                 deploymentNode "Compose bridge · Compose" "Полный профиль make up. IP контейнеров условны. Сервисы обнаруживаются по DNS-имени Compose." "Docker Compose" {
-                    deploymentNode "web-app · 192.0.2.10" "HTTP 3000. Хост :3000 → :3000." "nginx-unprivileged 1.27 Alpine · хост :3000 → :3000" {
+                    deploymentNode "web-app · 192.0.2.10" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance customerHost
                     }
-                    deploymentNode "web-app-staff · 192.0.2.11" "HTTP 3000. Хост :3001 → :3000." "nginx-unprivileged 1.27 Alpine · хост :3001 → :3000" {
+                    deploymentNode "web-app-staff · 192.0.2.11" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance staffHost
                     }
-                    deploymentNode "gateway · 192.0.2.20" "HTTP 8080, метрики 9100. Хост :8080 → :8080. Метрики внутри сети." "Go / Docker · :8080, :9100" {
+                    deploymentNode "gateway · 192.0.2.20" "Loopback :8080 для API, :3000 и :3001 для двух SPA." "NGINX / Docker" {
                         containerInstance gateway
                     }
                     deploymentNode "auth · 192.0.2.21" "HTTP 8081. Хост :8081 → :8081." "Go / Docker · :8081" {
@@ -576,13 +564,13 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                     containerInstance staffApp
                 }
                 deploymentNode "Compose bridge · Observe" "Полный профиль make observe-up. IP контейнеров условны. Сервисы обнаруживаются по DNS-имени Compose." "Docker Compose" {
-                    deploymentNode "web-app · 198.51.100.10" "HTTP 3000. 127.0.0.1:3080 → :3000." "nginx-unprivileged 1.27 Alpine · 127.0.0.1:3080 → :3000" {
+                    deploymentNode "web-app · 198.51.100.10" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance customerHost
                     }
-                    deploymentNode "web-app-staff · 198.51.100.11" "HTTP 3000. 127.0.0.1:3081 → :3000." "nginx-unprivileged 1.27 Alpine · 127.0.0.1:3081 → :3000" {
+                    deploymentNode "web-app-staff · 198.51.100.11" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance staffHost
                     }
-                    deploymentNode "gateway · 198.51.100.20" "HTTP 8080, метрики 9100. Оба порта внутри сети." "Go / Docker · :8080, :9100" {
+                    deploymentNode "gateway · 198.51.100.20" "Публикует :3080 и :3081 для двух SPA и API." "NGINX / Docker" {
                         containerInstance gateway
                     }
                     deploymentNode "auth · 198.51.100.21" "HTTP 8081. Внутри сети." "Go / Docker · :8081" {
@@ -648,7 +636,6 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                     kbStaff = containerInstance staffApp
                 }
                 deploymentNode "Кластер docker-desktop" "Локальный smoke-стенд. Одна реплика каждого приложения." "Kubernetes" {
-                    kbIngress = infrastructureNode "ingress-nginx · 127.0.0.1:80" "Контроллер в namespace ingress-nginx. Хосты localhost, food.localhost и staff.food.localhost." "NGINX Ingress Controller"
                     deploymentNode "Namespace food" "Указаны условные ClusterIP и фактические Service → pod порты." "Kubernetes" {
                         deploymentNode "web-app · 203.0.113.10" "nginx веб-клиента покупателя." "ClusterIP · HTTP :80 → :3000" {
                             kbCustomerHost = containerInstance customerHost
@@ -656,7 +643,7 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                         deploymentNode "web-app-staff · 203.0.113.11" "nginx веб-клиента персонала." "ClusterIP · HTTP :80 → :3000" {
                             kbStaffHost = containerInstance staffHost
                         }
-                        deploymentNode "gateway · 203.0.113.20" "Маршрутизация API и отдельный HTTP listener метрик." "ClusterIP · HTTP :80 → :8080 · метрики :9100" {
+                        deploymentNode "gateway · 203.0.113.20" "Маршрутизация трёх HTTP-хостов." "LoadBalancer · HTTP :80 → :8080" {
                             kbGateway = containerInstance gateway
                         }
                         deploymentNode "auth · 203.0.113.21" "JWT/JWKS и учётные записи." "ClusterIP · HTTP :80 → :8081" {
@@ -709,13 +696,12 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                 softwareSystemInstance fonts
             }
 
-            kbCustomer -> kbIngress "Открывает food.localhost и вызывает /api/*" "HTTP :80"
-            kbStaff -> kbIngress "Открывает staff.food.localhost и вызывает /api/*" "HTTP :80"
-            kbIngress -> kbCustomerHost "Проксирует статику на хосте food.localhost" "HTTP Service :80"
-            kbIngress -> kbStaffHost "Проксирует статику на хосте staff.food.localhost" "HTTP Service :80"
-            kbIngress -> kbGateway "Проксирует localhost / и /api/* на веб-хостах со снятием префикса" "HTTP Service :80"
-            kbIngress -> kbPayment "Маршрутизирует localhost /webhooks/payments" "HTTP Service :80"
-            kbIngress -> kbDelivery "Маршрутизирует localhost /webhooks/delivery/status" "HTTP Service :80"
+            kbCustomer -> kbGateway "Открывает food.localhost и вызывает /api/*" "HTTP :80"
+            kbStaff -> kbGateway "Открывает staff.food.localhost и вызывает /api/*" "HTTP :80"
+            kbGateway -> kbCustomerHost "Проксирует статику на хосте food.localhost" "HTTP Service :80"
+            kbGateway -> kbStaffHost "Проксирует статику на хосте staff.food.localhost" "HTTP Service :80"
+            kbGateway -> kbPayment "Маршрутизирует localhost /webhooks/payments" "HTTP Service :80"
+            kbGateway -> kbDelivery "Маршрутизирует localhost /webhooks/delivery/status" "HTTP Service :80"
         }
 
     }
@@ -824,7 +810,7 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
             autoLayout lr
         }
 
-        deployment * "Kubernetes" "C4-Deployment-Kubernetes" "make k8s-smoke-perimeter. Ingress :80, Service ClusterIP и целевые порты pod. IP сети food условные." {
+        deployment * "Kubernetes" "C4-Deployment-Kubernetes" "make k8s-smoke-perimeter. NGINX LoadBalancer :80, внутренние Service ClusterIP и целевые порты pod. IP сети food условные." {
             include *
             exclude relationship.tag==ComposeWebRoute
             autoLayout lr

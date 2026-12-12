@@ -573,7 +573,8 @@ def gateway(g):
     probe("GET", "/auth/me", 401, "UNAUTHORIZED", headers={"Authorization": "Bearer garbage"})
     probe("POST", "/auth/introspect", 404, "ROUTE_NOT_FOUND", body={"token": "x"})
     probe("GET", "/metrics", 404, "ROUTE_NOT_FOUND")
-    probe("POST", "/webhooks/payments/gateway", 404, "ROUTE_NOT_FOUND", body={})
+    probe("POST", "/webhooks/payments/gateway", 401, "INVALID_SIGNATURE", body={})
+    probe("GET", "/auth/perimeter-access", 404, "ROUTE_NOT_FOUND")
     t = json.loads(urllib.request.urlopen(urllib.request.Request(g + "/auth/login", data=json.dumps({"phone": "+79990000000", "password": "123456"}).encode(), headers={"Content-Type": "application/json"})).read())
     probe("GET", "/orders/search?number=1", 403, "FORBIDDEN", headers={"Authorization": "Bearer " + t["accessToken"]})
     # 413 здесь не проверяем: gateway отвечает сразу и закрывает соединение, а urllib ещё досылает 1 МиБ тела и

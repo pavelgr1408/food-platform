@@ -17,7 +17,6 @@ scrape_configs:
       - targets:
           - auth:8081
           - delivery:8087
-          - gateway:9100
           - loyalty:8086
           - menu:8083
           - notification:8088

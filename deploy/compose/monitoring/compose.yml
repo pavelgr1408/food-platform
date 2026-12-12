@@ -11,9 +11,9 @@ services:
     # Ключ, созданный make keys, доступен только владельцу файла на хосте.
     user: "${FP_AUTH_UID_GID:-65532:65532}"
   gateway:
-    ports: !reset []
-    environment:
-      CORS_ALLOWED_ORIGINS: http://127.0.0.1:${OBSERVE_WEB_PORT:-3080},http://127.0.0.1:${OBSERVE_STAFF_PORT:-3081}
+    ports: !override
+      - "127.0.0.1:${OBSERVE_WEB_PORT:-3080}:3080"
+      - "127.0.0.1:${OBSERVE_STAFF_PORT:-3081}:3081"
   restaurant:
     ports: !reset []
   menu:
@@ -49,22 +49,16 @@ services:
       args:
         VITE_API_MODE: real
         VITE_PAYMENT_MODE: poll
-    environment:
-      GATEWAY_UPSTREAM: http://gateway:8080
-    ports: !override
-      - "127.0.0.1:${OBSERVE_WEB_PORT:-3080}:3000"
+    ports: !reset []
   web-app-staff:
     build:
       args:
         VITE_API_MODE: real
-    environment:
-      GATEWAY_UPSTREAM: http://gateway:8080
-    ports: !override
-      - "127.0.0.1:${OBSERVE_STAFF_PORT:-3081}:3000"
+    ports: !reset []
 
   prometheus:
-    # Образ для Apple Silicon по дайджесту ARM64-манифеста.
-    image: prom/prometheus-linux-arm64:v3.13.6-distroless@sha256:2beec70dff13f8885c0b2f2c1f2c6adfa6eb2bcfee90129dd892fac5e0229441
+    # Манифест релиза включает Apple Silicon и AMD64 для CI.
+    image: prom/prometheus:v3.13.6-distroless
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -81,7 +75,7 @@ services:
       retries: 12
 
   grafana:
-    image: grafana/grafana:12.4.16@sha256:e7ae8cd6252df8072bba76de88f7383b906e6d035b7bf048b53008fb937b00d9
+    image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer

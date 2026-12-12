@@ -159,8 +159,12 @@ SRC          ?= services/$(SERVICE)
 TARGET       ?= ./services/$(SERVICE)/cmd/$(SERVICE)-service
 docker-build: ## Образ: make docker-build SERVICE=auth [TAG=dev]; для не-сервисов SRC/TARGET (mock-externals: SERVICE=mock-externals SRC=tools/mock-externals TARGET=./tools/mock-externals)
 	@test -n "$(SERVICE)" || { echo "SERVICE is required"; exit 2; }
+ifeq ($(SERVICE),gateway)
+	docker build -f deploy/nginx/Dockerfile -t food/gateway:$${TAG:-dev} .
+else
 	docker build -f deploy/docker/Dockerfile --build-arg SRC=$(SRC) \
 	  --build-arg TARGET=$(TARGET) -t food/$(SERVICE):$${TAG:-dev} .
+endif
 newman: ## Postman-коллекция сервиса: make newman SERVICE=auth [BASE_URL=http://arch.homework]
 	@test -n "$(SERVICE)" || { echo "SERVICE is required"; exit 2; }
 	npx -y newman@6 run postman/$(SERVICE)/$(SERVICE).postman_collection.json $(if $(BASE_URL),--env-var baseUrl=$(BASE_URL))
@@ -186,7 +190,7 @@ lint-contracts: check-topics check-routes ## Redocly (OpenAPI) + AsyncAPI valida
 
 check-routes: pydeps-check ## Таблица маршрутов gateway ↔ x-routes ↔ контракты сервисов (без запуска)
 	$(PYTHON) tools/contract-check/check_routes.py
-perimeter-check: ## Периметр без Docker: auth+restaurant+menu+orders+payment+gateway на Postgres, newman auth+gateway, chaos (нужны Go, openssl, psql, newman/npx)
+perimeter-check: ## NGINX в Docker и реальные сервисы на тестовом PostgreSQL, Newman и сценарии отказа auth
 	tools/perimeter/ci.sh
 loyalty-e2e: ## S8 без Docker: loyalty → Kafka (in-memory kfake) → orders, скидка в корзине/заказе, newman папка 12 (нужны Go, psql, newman/npx)
 	tools/loyalty-e2e/ci.sh
@@ -200,8 +204,6 @@ validate-values: pydeps-check ## deploy/values/*.yaml против values.schema
 helm-lint: validate-values ## helm lint + template для каждого values-файла
 	@for v in deploy/values/*.yaml deploy/k8s-dev/values/web-app*.yaml; do n=$$(basename $$v .yaml); \
 	  helm lint deploy/charts/service -f $$v && helm template $$n deploy/charts/service -f $$v >/dev/null || exit 1; done
-	helm template gateway deploy/charts/service -f deploy/values/gateway.yaml \
-	  --set-string 'ingress.apiHosts={food.localhost,staff.food.localhost}' >/dev/null
 k8s-dev-secrets: ## Secret'ы dev-стенда в NS (БД сервисов + JWT-ключи auth); в git не попадают
 	kubectl create namespace $(NS) --dry-run=client -o yaml | kubectl apply -f -
 	$(MAKE) keys SERVICE=auth
@@ -218,13 +220,13 @@ k8s-smoke-auth: docker-build k8s-dev-secrets ## Smoke: auth в локально�
 	kubectl -n $(NS) rollout status deploy/postgres --timeout=120s
 	helm upgrade --install auth deploy/charts/service -n $(NS) -f deploy/values/auth.yaml --wait --timeout 3m
 	@echo "→ port-forward: kubectl -n $(NS) port-forward svc/auth 8081:80 ; curl localhost:8081/actuator/health"
-k8s-smoke-perimeter: ## Smoke периметра в локальном k8s: ingress-nginx + postgres + kafka + сервисы + gateway, newman и проверки через ingress (см. docs/dev.md)
+k8s-smoke-perimeter: ## Smoke периметра в локальном k8s: NGINX + PostgreSQL + Kafka + сервисы, Newman и проверки через NGINX (см. docs/dev.md)
 	tools/k8s-smoke/up.sh
 k8s-smoke-perimeter-checks: ## Только проверки периметра через ingress (стенд уже поднят)
 	tools/k8s-smoke/up.sh checks
 k8s-smoke-web: ## Playwright real через Kubernetes, установленный стенд и тестовый каталог
 	cd frontend && npx --no-install playwright test --config k8s-smoke/playwright.config.ts
-k8s-clean: ## Удалить smoke-стенд (релизы и namespace; ingress-nginx остаётся)
+k8s-clean: ## Удалить smoke-стенд (релизы и namespace)
 	tools/k8s-smoke/up.sh clean
 
 ## ---------- python-утилиты ----------

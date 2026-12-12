@@ -6,7 +6,7 @@ tests:
   - name: Срабатывание и очистка после восстановления
     interval: 30s
     input_series:
-      - series: 'up{job="food-platform",component="gateway",instance="gateway:9100"}'
+      - series: 'up{job="food-platform",component="auth",instance="auth:8081"}'
         values: '1 0 0 1'
       - series: 'payment_unknown_oldest_age_seconds{job="food-platform",component="payment",instance="payment:8085"}'
         values: '120 121 151 0'
@@ -49,7 +49,7 @@ tests:
   - name: Одиночный сбой, ошибка чтения БД и метрики разных outbox
     interval: 30s
     input_series:
-      - series: 'up{job="food-platform",component="gateway",instance="gateway:9100"}'
+      - series: 'up{job="food-platform",component="auth",instance="auth:8081"}'
         values: '1 0 1'
       - series: 'up{job="other",instance="other:8080"}'
         values: '0 0 0'

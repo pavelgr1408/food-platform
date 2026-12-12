@@ -292,6 +292,39 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '_common.yaml#/components/responses/Unauthorized' }
 
+  /auth/perimeter-access:
+    get:
+      operationId: checkPerimeterAccess
+      tags: [auth]
+      x-internal: true
+      summary: Внутренняя проверка access-токена для NGINX
+      description: >
+        NGINX задаёт роли и необходимость проверки активности по таблице маршрутов.
+        Операция проверяет роль по JWT и проверяет состояние пользователя в БД для sensitive.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: X-Perimeter-Roles
+          description: Допустимые роли маршрута через запятую
+          schema: { type: string }
+        - in: header
+          name: X-Perimeter-Sensitive
+          schema: { type: string, enum: ['0', '1'] }
+      responses:
+        '204':
+          description: Доступ разрешён
+          headers:
+            X-Perimeter-Subject:
+              required: true
+              schema: { type: string, format: uuid }
+        '401':
+          description: Токен отсутствует, недействителен или пользователь неактивен
+        '403':
+          description: Необходимая роль отсутствует
+        '500':
+          description: Проверку завершить не удалось
+
 components:
 
   securitySchemes:

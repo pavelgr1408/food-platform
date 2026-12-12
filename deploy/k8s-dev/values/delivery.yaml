@@ -1,4 +1,0 @@
-# Локальный ingress публикует только поддерживаемый маршрут курьерского вебхука.
-ingress:
-  paths:
-    - { path: /webhooks/delivery/status, pathType: Exact }

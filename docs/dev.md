@@ -60,11 +60,11 @@ PostgreSQL, Kafka, Prometheus и Grafana используют тома прое�
 
 Все опубликованные порты слушают только `127.0.0.1`. Оба фронтенда работают в режиме `real` через gateway. Клиент покупателя остаётся на карточке заказа и опрашивает статус оплаты. Ссылка `/pay/{id}` у серверного мока PSP возвращает JSON операции. Оплата подтверждается вебхуком. Для тестов PSP доступны `/_inspect/payments` и `/_admin/gateway/*` на том же loopback-порту. Управление кухней, POS, курьером и push доступно в сети `food-platform_default` по имени `mock-externals` на портах 9092–9095 соответственно. Из Newman на хосте направляйте запросы к публичному API через `http://127.0.0.1:${OBSERVE_WEB_PORT:-3080}/api`. Коллекции, которым нужны внутренние адреса моков, запускайте из того же тестового контура Compose.
 
-Grafana открывает дашборды без входа с ролью `Viewer`. Prometheus опрашивает `/metrics` девяти сервисов каждые пять секунд. Ряды счётчиков с метками, включая переходы заказов и события производства, появляются после первого события с соответствующим набором меток. Накопительные счётчики сбрасываются при перезапуске процесса.
+Grafana открывает дашборды без входа с ролью `Viewer`. Prometheus опрашивает `/metrics` восьми сервисов каждые пять секунд. Ряды счётчиков с метками, включая переходы заказов и события производства, появляются после первого события с соответствующим набором меток. Накопительные счётчики сбрасываются при перезапуске процесса.
 
 Порядок приёмки стенда
 
-1. Выполните `make observe-ps`. Ожидается один контейнер на компонент, 17 работающих контейнеров и завершившийся с кодом 0 `kafka-init`. Проверьте запуск обоих клиентов, отчёт `make observe-check`, дашборды Grafana и девять целей `UP` на странице Prometheus. В PostgreSQL должны быть восемь баз сервисов, в Kafka — все 16 топиков из `deploy/compose/kafka/topics.txt`.
+1. Выполните `make observe-ps`. Ожидается один контейнер на компонент, 17 работающих контейнеров и завершившийся с кодом 0 `kafka-init`. Проверьте запуск обоих клиентов, отчёт `make observe-check`, дашборды Grafana и восемь целей `UP` на странице Prometheus. В PostgreSQL должны быть восемь баз сервисов, в Kafka — все 16 топиков из `deploy/compose/kafka/topics.txt`.
 2. Оформите гостевой самовывоз с онлайн-оплатой на круглосуточной демоточке «Невский». Проверьте, что `paymentUrl` указывает на выбранный локальный порт PSP, `GET` по ссылке возвращает операцию, а заказ получает статусы `paid` и `ready`. В `/_inspect/payments` должна быть одна платёжная операция для этого заказа. Доступ к управлению кухней можно проверить командой из сети проекта.
 
    ```bash
@@ -230,55 +230,55 @@ make newman-staff-timeout
 Возврат вручную: `curl -XPOST localhost:9091/_admin/gateway/mode?refund=error`, отменить оплаченный заказ (`POST /orders/{id}/cancellation`) — возврат остаётся `pending` и
 повторяется с нарастающей паузой; `…?refund=ok` — возврат проходит ровно один раз (ключ идемпотентности = `paymentId`).
 
-## Периметр (S5): auth + gateway
+## Периметр NGINX и Auth Service
+
 ```bash
 make keys SERVICE=auth
-AUTH_MODE=jwks make up SLICE="auth restaurant menu orders payment mock-externals gateway"
-make newman SERVICE=gateway     # через http://localhost:8080
+AUTH_MODE=jwks make up SLICE="auth gateway restaurant menu orders payment delivery loyalty notification mock-externals"
+make newman SERVICE=gateway BASE_URL=http://localhost:8080
 ```
-`AUTH_MODE=jwks` заставляет сервисы среза проверять JWT сами (локально по JWKS auth); без переменной они остаются в dev-режиме
-(личность из заголовков `X-User-*`) — так работают остальные срезы и их Postman-коллекции. За gateway личность берётся **только** из токена.
-Входы: клиент `+79990000000 / 123456`, персонал ресторана №4 `+79993333333 / staff123` (остальные — в `services/auth/README.md`).
 
-Без Docker (CI и песочница): `make perimeter-check` (= `tools/perimeter/ci.sh`) собирает auth, restaurant, menu, orders, payment и gateway,
-поднимает их на Postgres :5432 и прогоняет contract-check (`auth`, `gateway`), newman (`auth`, `gateway`) и сценарии, которые Postman не умеет:
-блокировка пользователя после выдачи токена и отказ auth (fail-closed только на sensitive-маршрутах). `HOLD=1` оставляет стенд поднятым.
-`make check-routes` сверяет таблицу маршрутов gateway с `x-routes` и контрактами сервисов.
+Срез публикует API-порт NGINX на loopback для Vite и Newman.
+`AUTH_MODE=jwks` включает проверку JWT в доменных сервисах. Для
+полного стенда используйте `make observe-up`. В этом режиме клиентские
+порты 3080 и 3081 публикует NGINX, а порты приложений внутри сети.
 
-В Kubernetes Ingress направляет `/` в `gateway`, префикс `/webhooks/payments` в `payment`, точный путь
-`/webhooks/delivery/status` в `delivery`. Оба сервиса проверяют подпись вебхука. Ingress ограничивает частоту запросов и размер тела.
-`/metrics` gateway — на отдельном порту `9100` (в чарте `metrics.port`), через ingress недоступен. `TRUSTED_PROXY_CIDRS` в `deploy/values/gateway.yaml`
-нужно привести к CIDR вашего ingress-контроллера.
+`make perimeter-check` использует тестовый PostgreSQL, реальные
+бинарники сервисов и NGINX в Docker. Запускайте на отдельном тестовом
+экземпляре PostgreSQL. Проверка пересоздаёт базы тестового контура.
+В Docker Desktop для этой команды требуется host networking.
+`HOLD=1` оставляет тестовый стенд запущенным. `make check-routes`
+сверяет таблицу маршрутов и OpenAPI.
 
 ## Smoke периметра в k8s (долг 37)
+
 ```bash
-make k8s-smoke-perimeter          # создать или обновить стенд, затем запустить Newman и smoke (~10 мин в первый раз)
-make k8s-smoke-perimeter-checks   # повторить только проверки на поднятом стенде
-make k8s-smoke-perimeter FRESH=1  # пересоздать namespace и удалить его тестовые данные
-make k8s-clean                    # удалить namespace и его данные (ingress-nginx остаётся)
+make k8s-smoke-perimeter
+make k8s-smoke-perimeter-checks
 ```
-Нужны Docker Desktop с включённым Kubernetes (или kind: `KIND_CLUSTER=kind`), `kubectl`, `helm`, `python3`, `curl`, newman/npx. Скрипт отказывается
-работать с нелокальным kube-context (обход: `SMOKE_ANY_CONTEXT=1`). В namespace `food` поднимаются PostgreSQL с отдельными БД и ролями для
-`auth`, `restaurant`, `menu`, `orders`, `payment`, `loyalty`, `delivery` и `notification`, Kafka (KRaft) с топиками из `topics.txt`, Redis,
-`gateway`, восемь прикладных сервисов и `mock-externals`. У каждого Deployment одна реплика. В `ingress-nginx` работает
-контроллер `INGRESS_NGINX_VERSION` (по умолчанию `controller-v1.15.1`; проект ingress-nginx официально свёрнут, но манифест установим; для прода стоит заранее выбрать
-замену: Gateway API или другой контроллер). Хост ingress — `INGRESS_HOST` (по умолчанию `localhost`, чтобы не править `/etc/hosts`).
+
+Понадобятся локальный Kubernetes с поддержкой Service типа LoadBalancer,
+Docker, Helm, kubectl, Python и Newman. Для kind заранее обеспечьте
+публикацию LoadBalancer и передайте `KIND_CLUSTER`. В существующем стенде
+проверьте, свободен ли входной порт 80. Если его занимает старый
+ingress-nginx, оператор переносит или удаляет его Service после проверки,
+какие ещё приложения им пользуются. Данные PostgreSQL и Kafka в локальном
+кластере размещены на `emptyDir`. Полное пересоздание с `FRESH=1` удаляет
+тестовые данные.
 
 ### Веб-клиенты через Kubernetes
 
-`make k8s-smoke-perimeter` собирает оба фронтенда в режиме `real`, разворачивает их рядом с gateway и ждёт готовности Deployment. Для оплаты через внутренний учебный PSP клиент покупателя остаётся на странице заказа и обновляет её после вебхука.
-
-| Назначение | Kubernetes через ingress-nginx | Compose через `make observe-up` |
+| Назначение | Kubernetes | Compose |
 | --- | --- | --- |
-| Клиент покупателя | `http://food.localhost:80` | `http://127.0.0.1:3080` |
-| Клиент персонала | `http://staff.food.localhost:80` | `http://127.0.0.1:3081` |
-| API и вебхуки для внешнего отправителя | `http://localhost:80` | см. [схему Compose](local-deployment.md#local-compose) |
+| Покупатель | `http://food.localhost` | `http://127.0.0.1:3080` |
+| Персонал | `http://staff.food.localhost` | `http://127.0.0.1:3081` |
+| API и внешние вебхуки | `http://localhost` | API по `/api` обоих клиентов, моки вебхуков внутри сети |
 
-Оба веб-адреса используют один порт Ingress. Запросы к `/api/<путь>` на каждом из них идут в `gateway:80` с удалённым префиксом `/api`. Остальные пути идут в Service соответствующего веб-клиента на порту 80, далее в nginx на 3000. Nginx отдаёт `index.html` при прямом открытии маршрута SPA. Проба `/readyz` проверяет наличие `index.html`, а `/healthz` отвечает при работающем nginx.
-
-Хосты веб-клиентов можно задать через `BUYER_HOST` и `STAFF_HOST`. Они должны отличаться друг от друга и от `INGRESS_HOST`. Для установки и повторной проверки используйте одинаковые значения. Если Ingress доступен на другом порту или с другими именами, задайте полные браузерные адреса через `K8S_BUYER_URL` и `K8S_STAFF_URL` при запуске Playwright. Для браузерных операций с заказом используйте `*.localhost` по HTTP либо HTTPS для других имён. Браузер должен разрешать выбранные адреса.
-
-После развёртывания запустите браузерный сценарий с Chromium. Если проверка периметра только что исчерпала лимит входа, дайте ему восстановиться перед запуском.
+NGINX принимает оба веб-хоста. Маршрут `/api` ведёт к прикладным
+сервисам, а страницы и статика — к внутренним Service веб-клиентов.
+`BUYER_HOST`, `STAFF_HOST` и `INGRESS_HOST` задают три разных имени.
+`INGRESS_URL` задаёт адрес для CLI-проверок, а `K8S_BUYER_URL` и
+`K8S_STAFF_URL` — адреса браузерных тестов.
 
 ```bash
 make web-install
@@ -286,52 +286,16 @@ make web-install
 make k8s-smoke-web
 ```
 
-Сценарий использует публичные учётные записи учебного стенда и создаёт тестовый заказ на самовывоз с оплатой на кассе в ресторане №4. Сотрудник находит этот заказ по номеру и повторно открывает карточку после перезагрузки страницы. Регрессионные mock-наборы покупателя и персонала запускаются отдельно через `make web-e2e-docker web-staff-e2e-docker`.
+Браузерный сценарий оформляет заказ на самовывоз с оплатой на кассе и
+открывает его в интерфейсе сотрудника. В конце HTTP smoke исчерпывает
+корзины лимитов, поэтому перед браузерным прогоном дайте им восстановиться.
 
 ### Сервисы и проверки периметра
 
-По умолчанию namespace сохраняется. Обновление досоздаёт отсутствующие БД и роли в действующем PostgreSQL перед запуском Helm Jobs.
-Данные PostgreSQL и Kafka хранятся на `emptyDir` и живут до замены соответствующего pod. Приложения получают строки подключения из dev Secrets
-через `make k8s-dev-secrets`. PostgreSQL и Redis доступны внутри кластера. Delivery хранит координаты через `redis:6379`.
-
-Курьерский и push-моки слушают внутренние Service-порты `mock-externals:9094` и `mock-externals:9095` по HTTP.
-Курьерский мок отправляет подписанный POST на `http://delivery/webhooks/delivery/status`. PSP и POS отправляют подписанные POST
-на `http://payment/webhooks/payments/gateway` и `http://payment/webhooks/payments/pos`. Внешний отправитель использует те же пути
-на `INGRESS_URL` с заголовком `Host: INGRESS_HOST`. Порты и маршруты показаны на [локальной схеме](local-deployment.md#local-kubernetes).
-
-Smoke создаёт онлайн-заказ с доставкой из круглосуточного ресторана №4 под демонстрационной учётной записью. Он проверяет,
-что оба мока получили HTTP 200 на исходящие вебхуки, заказ оплачен и доставлен, а FCM-мок получил уведомление по этому заказу.
-Затем smoke повторяет оба подписанных события через Ingress с теми же идентификаторами и удаляет зарегистрированный для проверки push-токен.
-Более широкие сценарии акций и уведомлений доступны в [loyalty-e2e](../tools/loyalty-e2e/ci.sh)
-и [notification-e2e](../tools/notification-e2e/ci.sh), которые используют отдельные тестовые БД.
-
-Что проверяется (`tools/k8s-smoke/checks.py`):
-
-| Проверка | Как |
-|---|---|
-| основной API и вебхуки: `/` → gateway, `/webhooks/payments` → payment, `/webhooks/delivery/status` → delivery; Service — ClusterIP; Ingress смотрит на порт `http` | kubectl |
-| оба фронтенда: отдельные hosts и ClusterIP, глубокая ссылка SPA, `/api/restaurants` и закрытый через gateway внутренний маршрут auth | kubectl + HTTP |
-| `loyalty`, `delivery`, `notification`, Redis и веб-клиенты имеют по одной готовой реплике, обе пробы и внутренние порты; pod не перезапускаются в ходе smoke | kubectl |
-| `mock-externals` сопоставляет порты Service и pod `9090–9095`; курьер и push доступны по внутреннему DNS | kubectl + HTTP |
-| `GET /promotions` доходит до loyalty; `delivery_redis_up` равен 1 | HTTP через ingress и внутренний Service delivery |
-| `/metrics` (и `//metrics`, `/%6detrics`, `/webhooks/payments/metrics`) через ingress не отдаётся; `metrics` — отдельный порт Service | HTTP + kubectl |
-| `/auth/introspect`, `/auth/authorize` через gateway — 404 | HTTP |
-| вебхуки идут мимо gateway: без подписи — 401 `INVALID_SIGNATURE` от payment, с верной подписью и неизвестным платежом — 400, просроченная/чужая — 401 | HMAC-подписанные запросы |
-| курьерский вебхук без подписи и с неверной подписью → 401 `INVALID_SIGNATURE`; соседний путь → 404 `ROUTE_NOT_FOUND` | HTTP |
-| онлайн-оплата и доставка закрыты, PSP и курьер получили HTTP 200, подписанные повторы через Ingress приняты, push дошёл до FCM-мока | HTTP через Ingress + проверка моков по Service DNS |
-| тело вебхука 100 КБ — 413 на ingress (`proxy-body-size: 64k`) | HTTP |
-| `TRUSTED_PROXY_CIDRS` gateway покрывает IP pod'а controller | kubectl |
-| лимит частоты вебхуков на ingress (503) срабатывает, но не отсекает всё | 600 параллельных запросов |
-| лимит gateway по **реальному** IP: всплеск → 429 + `Retry-After`; подделка и ротация `X-Forwarded-For` его не обходят | 600/300/200 запросов |
-| лимит логина (30/мин) → 429; **другой** реальный клиент (pod `curlimages/curl` в кластере) этим лимитом не затронут | 60 неверных логинов + pod |
-| newman `gateway`, папки 0, 1, 2, 4 — через ingress | newman |
-
-Папки 3 и 5 коллекции `gateway` в этот прогон не входят: они рассчитаны на прямой доступ к gateway (подделка `X-Forwarded-For`, вебхук «через gateway»),
-за настоящим ingress ведут себя иначе — их роль выполняют проверки выше. Лимит логина на стенде поднят до 30/30 (newman входит с одного IP).
-
-**`TRUSTED_PROXY_CIDRS`.** Smoke подставляет `/32` текущего pod'а controller (`--set-string env.TRUSTED_PROXY_CIDRS=<ip>/32`): IP pod'а меняется
-при его перезапуске, поэтому в values лежит подсеть pod'ов (`10.0.0.0/8` — заглушка). В реальном окружении возьмите подсеть pod'ов, откуда ходит controller
-(`kubectl get nodes -o jsonpath='{.items[*].spec.podCIDR}'`; в Docker Desktop поле пустое, pod'ы там из `10.1.0.0/16`) или, лучше, выделите controller'у отдельный namespace/подсеть и доверяйте только ей.
-
-Отладка без кластера (эмулируется nginx перед `make perimeter-check` с `HOLD=1`): `checks.py --no-kubectl --source 127.0.0.2 --alt-source 127.0.0.3 --ingress-url http://127.0.0.1:<порт>`;
-gateway при этом запускают с `TRUSTED_PROXY_CIDRS=127.0.0.1/32`.
+Smoke проверяет готовность сервисов, единственный внешний LoadBalancer,
+загрузку SPA с глубокого URL, каталог по `/api` и недоступность внутренних
+маршрутов. Подписанные вебхуки PSP, POS и курьера проходят по отдельным
+точным путям. Тесты покрывают отказ на некорректной подписи, повторы
+доставленных событий, предел тела, лимит IP и сохранение лимита при
+подмене `X-Forwarded-For`. [Сценарии](../tools/k8s-smoke/checks.py),
+[топология стендов](local-deployment.md).

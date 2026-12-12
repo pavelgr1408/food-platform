@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -190,6 +191,26 @@ func (s *Service) Authorize(ctx context.Context, raw string, req domain.AuthzReq
 		return domain.Decision{}, err
 	}
 	return domain.Authorize(u, req)
+}
+
+// AuthorizePerimeter validates access claims and checks account status on sensitive routes.
+func (s *Service) AuthorizePerimeter(ctx context.Context, raw string, roles []string, sensitive bool) (uuid.UUID, error) {
+	claims, err := s.tokens.ValidateClaims(raw)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if len(roles) != 0 && !slices.ContainsFunc(claims.Roles, func(role domain.UserRole) bool {
+		return slices.Contains(roles, string(role))
+	}) {
+		return uuid.Nil, domain.ErrPerimeterRole
+	}
+	id := uuid.MustParse(claims.Subject)
+	if sensitive {
+		if _, err := s.Me(ctx, id); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	return id, nil
 }
 
 func (s *Service) ValidateAccess(raw string) (uuid.UUID, error) { return s.tokens.Validate(raw) }
