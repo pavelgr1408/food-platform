@@ -213,7 +213,7 @@ stateDiagram-v2
 | `validFrom`, `validTo` | RFC 3339 | |
 | `status` | `active|completed` | |
 
-Потребитель — `orders`: хранит реплику и отбирает действующие акции по `status`, окну `validFrom…validTo`, охвату, условиям. Детали расчёта — `orders.md` §Скидки.
+`loyalty` владеет данными акций. Он передаёт их в `orders` через Kafka при активации, изменении действующей акции и досрочном завершении. `orders` хранит снимки в `promotions_replica` в собственной PostgreSQL и принимает только версии новее сохранённой. При расчёте скидки он проверяет `status=active`, полуоткрытый интервал `validFrom ≤ now < validTo`, охват и условия акции. Время проверяется при каждом расчёте, даже при попадании в кэш. Поэтому скидка перестаёт действовать в `validTo` без события о завершении, а расчёт по полученным снимкам работает при недоступном HTTP API `loyalty`. [Правила расчёта](orders.md#44-скидки-s8)
 
 ### 5.2 Потребляемые
 
@@ -221,7 +221,9 @@ stateDiagram-v2
 
 ### 5.3 Гарантии
 
-Transactional outbox. Порядок версий одной акции сохраняется ключом партиции; потеря порядка между разными акциями не важна.
+Запись акции, история и снимок в transactional outbox фиксируются одной транзакцией. Версии одной акции создаются под блокировкой её строки. Relay публикует только самое раннее ожидающее событие каждого ключа и ждёт подтверждения Kafka, прежде чем сможет выбрать следующую версию. При сбое возможна повторная публикация той же версии. Это защищает восстановление из компактного топика, где Kafka сохраняет последнее по смещению сообщение для ключа.
+
+Проверка `make loyalty-e2e` проводит активацию и досрочное завершение через Kafka. Она также обновляет условия и срок второй акции, останавливает процесс `loyalty` и проверяет, что `orders` применяет обновлённую скидку до указанного срока и снимает её при истечении.
 
 ---
 
@@ -312,20 +314,28 @@ erDiagram
 ```mermaid
 sequenceDiagram
   participant F as FRANCHISE_OWNER
-  participant L as loyalty
+  participant L as loyalty (владелец акций)
   participant A as auth
+  participant LP as PostgreSQL loyalty
   participant K as Kafka
   participant O as orders
+  participant OP as PostgreSQL orders
   F->>L: POST /promotions (Idempotency-Key)
   L->>A: authorize(promotion.manage, local, restaurantId)
   A-->>L: allowed
   L-->>F: 201 draft (version 1)
   F->>L: POST /promotions/{id}/activation
   L->>A: authorize
-  L->>L: tx: advisory-lock, конфликты, status=active, history, outbox
+  L->>LP: транзакция: status=active, promotion_history, outbox
   L-->>F: 200 active (version 2)
-  L->>K: promotions.discount (status=active)
-  K->>O: обновление promotions_replica
+  LP-->>L: ожидающий снимок из outbox
+  L->>K: promotions.discount (полный снимок)
+  K->>O: создание или обновление реплики
+  O->>OP: сохранить версию, если она новее
+  Note over O: Расчёт скидки для корзины или заказа
+  O->>OP: прочитать локальный снимок
+  OP-->>O: promotions_replica
+  O->>O: проверить статус, validFrom ≤ now < validTo, охват и условия
 ```
 
 Исключения: чужой ресторан → `403 NOT_BOUND_TO_RESTAURANT`; национальная → `403 SCOPE_NOT_ALLOWED`; конфликт → `409` со списком.
@@ -336,7 +346,7 @@ sequenceDiagram
 
 ### UC-PRM-04 Изменение действующей акции
 
-`PUT` → проверка срока и конфликтов → версия +1 → новое событие. Заказы, оформленные до обновления реплики в orders, считаются по предыдущей версии; задержка равна лагу Kafka.
+`PUT` → проверка срока и конфликтов → версия +1 → новое событие. Заказы, оформленные до обновления реплики в orders, считаются по предыдущей версии; задержка включает публикацию outbox, обработку Kafka и TTL кэша экземпляра orders.
 
 ### UC-PRM-05 Досрочное завершение
 

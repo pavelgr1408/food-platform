@@ -211,8 +211,9 @@ channels:
     address: promotions.discount
     title: Публикация акций и скидок
     description: |
-      Реплика действующих акций для расчёта корзины. Продюсер —
-      loyalty-service. Потребитель — orders-service. См. UC-PRM-01/02/03/04.
+      Реплика акций для расчёта корзины и заказа. Loyalty публикует полный
+      снимок при активации, изменении действующей акции и досрочном завершении.
+      Orders сохраняет снимок в своей БД и рассчитывает скидку по локальным данным.
     servers:
       - $ref: '#/servers/kafka'
     bindings:
@@ -1215,11 +1216,12 @@ components:
       type: object
       required: [promotionId, version, scope, status, validFrom, discount]
       description: |
-        Снимок акции. Топик компактный (ключ — `promotionId`): достаточно последнего снимка,
-        поэтому завершение — это снимок `status=completed`, а не удаление. Потребитель (orders)
-        применяет снимок, только если `version` больше уже сохранённой; повторная доставка
-        безвредна. Акция действует в окне `validFrom ≤ now < validTo` (без `validTo` — бессрочно),
-        только при `status=active`. Правила расчёта — в описании `loyalty.yaml`.
+        Снимок акции. Для компактного топика (ключ — `promotionId`) продюсер
+        публикует версии каждого ключа в порядке возрастания, допуская повтор текущей
+        версии при ретрае. Завершение передаётся снимком `status=completed`.
+        Orders сохраняет снимок, только если `version` больше сохранённой.
+        Акция действует при `status=active` в окне `validFrom ≤ now < validTo`
+        (без `validTo` — бессрочно). Правила расчёта — в описании `loyalty.yaml`.
       properties:
         promotionId: { type: string, format: uuid }
         version:

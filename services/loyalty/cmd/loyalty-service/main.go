@@ -88,7 +88,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		defer prod.Close()
 		reg.MustRegister("loyalty", kafka.OutboxCollectors(pool)...)
 		checks = append(checks, httpx.Check{Name: "kafka", Fn: prod.Ping})
-		relay := &kafka.Relay{Pool: pool, Pub: prod, Log: log}
+		relay := &kafka.Relay{Pool: pool, Pub: prod, Log: log, PreserveKeyOrder: true}
 		waker = relay
 		wg.Add(1)
 		go func() { defer wg.Done(); _ = relay.Run(ctx) }()

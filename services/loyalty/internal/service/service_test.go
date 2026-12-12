@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -385,6 +386,33 @@ func TestUpdate(t *testing.T) {
 	h, _ := e.svc.History(ctx, owner, p.ID)
 	if len(h) != 5 {
 		t.Fatalf("history length %d: %+v", len(h), h)
+	}
+}
+
+func TestActiveUpdateRollsBackWhenOutboxInsertFails(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.must(t, owner, e.input(domain.ScopeLocal, r4, 1))
+	active, err := e.svc.Activate(ctx, owner, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `ALTER TABLE outbox ADD CONSTRAINT reject_new_events CHECK (false) NOT VALID`); err != nil {
+		t.Fatal(err)
+	}
+
+	in := active
+	in.Discount.Value++
+	if _, err := e.svc.Update(ctx, owner, p.ID, in); err == nil || !strings.Contains(err.Error(), "reject_new_events") {
+		t.Fatalf("expected outbox insert failure, got %v", err)
+	}
+	stored, err := e.svc.Get(ctx, owner, p.ID)
+	if err != nil || stored.Version != active.Version || stored.Discount.Value != active.Discount.Value {
+		t.Fatalf("promotion changed after rollback: %+v, %v", stored, err)
+	}
+	history, err := e.svc.History(ctx, owner, p.ID)
+	if err != nil || len(history) != 2 || len(e.events(t)) != 1 {
+		t.Fatalf("unexpected history after rollback: %+v, %v", history, err)
 	}
 }
 

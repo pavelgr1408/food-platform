@@ -28,17 +28,18 @@ func Enqueue(ctx context.Context, tx Execer, ev Event) error {
 }
 
 // Relay читает неопубликованные события и отправляет в Kafka.
-// Несколько реплик безопасны (FOR UPDATE SKIP LOCKED); между репликами порядок
-// не гарантируется — потребители защищаются revision/inbox. Падение между
-// Publish и COMMIT даёт повторную публикацию (at-least-once) — снимается inbox'ом.
+// Реплики координируются через FOR UPDATE SKIP LOCKED. PreserveKeyOrder сохраняет
+// порядок outbox ID для каждого ключа топика, если записи ключа добавляются последовательно.
+// Падение между Publish и COMMIT даёт повторную публикацию (at-least-once).
 type Relay struct {
-	Pool       *pgxpool.Pool
-	Pub        Publisher
-	Log        *slog.Logger
-	BatchSize  int           // по умолчанию 100
-	Interval   time.Duration // опрос при простое, по умолчанию 500ms
-	MaxBackoff time.Duration // потолок паузы при ошибках, по умолчанию 10s
-	Retention  time.Duration // хранить опубликованные, по умолчанию 24h
+	Pool             *pgxpool.Pool
+	Pub              Publisher
+	Log              *slog.Logger
+	BatchSize        int           // по умолчанию 100
+	Interval         time.Duration // опрос при простое, по умолчанию 500ms
+	MaxBackoff       time.Duration // потолок паузы при ошибках, по умолчанию 10s
+	Retention        time.Duration // хранить опубликованные, по умолчанию 24h
+	PreserveKeyOrder bool          // публиковать только старейшую ожидающую запись каждого ключа топика
 
 	wake chan struct{}
 }
@@ -82,8 +83,15 @@ func (r *Relay) Flush(ctx context.Context) (int, error) {
 	}
 	defer tx.Rollback(context.Background()) //nolint:errcheck
 
-	rows, err := tx.Query(ctx, `SELECT id, event_id, topic, key, event_type, payload, traceparent, occurred_at
-		FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`, r.BatchSize)
+	query := `SELECT e.id, e.event_id, e.topic, e.key, e.event_type, e.payload, e.traceparent, e.occurred_at
+		FROM outbox e WHERE e.published_at IS NULL`
+	if r.PreserveKeyOrder {
+		// Запись с меньшим ID блокирует следующие, даже пока другой relay держит её под замком.
+		query += ` AND NOT EXISTS (
+			SELECT 1 FROM outbox older WHERE older.published_at IS NULL
+				AND older.topic = e.topic AND older.key = e.key AND older.id < e.id)`
+	}
+	rows, err := tx.Query(ctx, query+` ORDER BY e.id LIMIT $1 FOR UPDATE OF e SKIP LOCKED`, r.BatchSize)
 	if err != nil {
 		return 0, err
 	}
