@@ -2,16 +2,18 @@ import fs from 'fs';
 
 const routes = JSON.parse(fs.readFileSync('/etc/nginx/routes.json', 'utf8'))
     .map(route => {
-        const [method, path] = route.pattern.split(' ');
-        const segments = path.split('/');
+        const pattern = route.pattern.split(' ');
+        const segments = pattern[1].split('/');
         const match = segments.map(segment => {
             if (segment.startsWith('{') && segment.endsWith('}')) {
                 return '[A-Za-z0-9_~-][A-Za-z0-9._~-]*';
             }
             return segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         }).join('/');
-        return { ...route, method, match: new RegExp('^' + match + '$'),
-                 specificity: segments.map(s => s.startsWith('{') ? '0' : '1').join('') };
+        route.method = pattern[0];
+        route.match = new RegExp('^' + match + '$');
+        route.specificity = segments.map(s => s.startsWith('{') ? '0' : '1').join('');
+        return route;
     }).sort((a, b) => (a.specificity < b.specificity) - (a.specificity > b.specificity));
 
 function requestPath(r) {
@@ -40,7 +42,7 @@ const errors = {
 };
 
 function problem(r, status) {
-    const [code, title] = errors[status];
+    const error = errors[status];
     r.headersOut['Content-Type'] = 'application/problem+json';
     if (status === 401) {
         r.headersOut['WWW-Authenticate'] = 'Bearer error="invalid_token"';
@@ -49,7 +51,7 @@ function problem(r, status) {
         r.headersOut['Retry-After'] = '2';
     }
     r.return(status, JSON.stringify({
-        type: 'about:blank', title, status, code, requestId: r.variables.edge_request_id,
+        type: 'about:blank', title: error[1], status, code: error[0],
     }));
 }
 
