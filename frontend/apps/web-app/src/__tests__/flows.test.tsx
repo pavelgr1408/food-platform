@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { db, R1, R2, R3, renderApp, resetWorld, server } from "./helpers";
 import { imageOf } from "../components/art";
 import { settleMockPayment } from "../mocks/handlers";
+import { localContact } from "../lib/local";
 
 // В jsdom координаты вводятся полями, а карта подменена заглушкой.
 vi.mock("../components/LazyMap", () => ({ MapPicker: ({ label }: { label: string }) => <div role="application" aria-label={label} /> }));
@@ -93,7 +94,19 @@ describe("сквозной сценарий гостя: меню → корзи�
     await screen.findByText(/Выбрано: самовывоз/);
     await u.click(screen.getByRole("radio", { name: "Картой онлайн" }));
     expect(place).toBeDisabled();
-    await u.type(screen.getByLabelText(/Телефон \(обязательно\)/), "8 999 123 45 67");
+    const phone = screen.getByLabelText("Телефон (обязательно)");
+    expect(phone).toHaveAccessibleDescription("+7");
+    await u.type(phone, "78");
+    expect(phone).toHaveValue("");
+    await u.type(phone, "999 123 45 6");
+    expect(phone).toHaveAccessibleDescription("+7 Введите 10 цифр после +7");
+    expect(place).toBeDisabled();
+    await u.type(phone, "78");
+    expect(phone).toHaveValue("9991234567");
+    await u.keyboard("{Backspace}");
+    expect(place).toBeDisabled();
+    await u.keyboard("0");
+    expect(phone).toHaveValue("9991234560");
     await waitFor(() => expect(place).toBeEnabled());
     expect(place).toHaveTextContent(/299/);
 
@@ -117,6 +130,7 @@ describe("сквозной сценарий гостя: меню → корзи�
     // опрос заказа раз в 4 с подхватывает оплату
     expect(await screen.findByText("Оплачено", {}, { timeout: 8000 })).toBeInTheDocument();
     expect(db.orders.get(orderId)!.order.status).toBe("accepted");
+    expect(db.orders.get(orderId)!.contact?.phone).toBe("+79991234560");
   }, 20000);
 });
 
@@ -127,6 +141,51 @@ describe("оформление: коды ошибок → поведение э�
     await u.click(screen.getByRole("link", { name: "К оформлению" }));
     await screen.findByText("Бургер «Классика»");
   }
+
+  it("предзаполняет сохранённый номер и нормализует вставку с разными префиксами", async () => {
+    localContact.set({ phone: "+79991234567" });
+    const u = userEvent.setup();
+    await toCheckout(u);
+    const phone = screen.getByLabelText<HTMLInputElement>("Телефон (обязательно)");
+    expect(phone).toHaveValue("9991234567");
+    await u.click(phone);
+    for (const value of ["+7 (900) 000-00-01", "7 900 000 00 01", "8-900-000-00-01", "8000000001"]) {
+      phone.select();
+      await u.paste(value);
+      expect(phone).toHaveValue(value === "8000000001" ? value : "9000000001");
+    }
+    phone.setSelectionRange(3, 5);
+    await u.paste("23");
+    expect(phone).toHaveValue("8002300001");
+    expect(phone.selectionStart).toBe(5);
+    phone.setSelectionRange(0, 1);
+    await u.keyboard("7");
+    expect(phone).toHaveValue("7002300001");
+    await u.clear(phone);
+    expect(phone).toHaveValue("");
+    expect(phone).toHaveAccessibleDescription("+7");
+  });
+
+  it("подставляет номер профиля и разрешает авторизованному покупателю очистить поле", async () => {
+    const u = userEvent.setup();
+    renderApp("/login");
+    await u.type(screen.getByLabelText("Телефон"), "+79990000001");
+    await u.type(screen.getByLabelText("Пароль"), "secret1");
+    await u.click(screen.getByRole("button", { name: "Войти" }));
+    await u.click(await screen.findByRole("link", { name: /Лоток на Тверской/ }));
+    await addBurger(u);
+    await u.click(screen.getByRole("link", { name: "К оформлению" }));
+    const phone = await screen.findByLabelText("Телефон");
+    expect(phone).toHaveValue("9990000001");
+    await u.click(screen.getByRole("radio", { name: "Самовывоз" }));
+    await screen.findByText(/Выбрано: самовывоз/);
+    await u.click(screen.getByRole("radio", { name: "На кассе" }));
+    const place = screen.getByRole("button", { name: /Оформить заказ/ });
+    await u.clear(phone);
+    expect(place).toBeEnabled();
+    await u.type(phone, "9");
+    expect(place).toBeDisabled();
+  });
 
   it("ADDRESS_OUT_OF_ZONE: расстояние и радиус, «Заберу сам» переключает на самовывоз", async () => {
     const u = userEvent.setup();
