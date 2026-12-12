@@ -57,8 +57,8 @@ services:
     ports: !reset []
 
   prometheus:
-    # Образ для Apple Silicon по дайджесту ARM64-манифеста.
-    image: prom/prometheus-linux-arm64:v3.13.6-distroless@sha256:2beec70dff13f8885c0b2f2c1f2c6adfa6eb2bcfee90129dd892fac5e0229441
+    # Манифест релиза включает Apple Silicon и AMD64 для CI.
+    image: prom/prometheus:v3.13.6-distroless
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -89,7 +89,7 @@ services:
       - ./deploy/compose/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     healthcheck:
-      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:3000/healthz]
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:3000/api/health]
       interval: 5s
       timeout: 3s
       retries: 12
