@@ -1,47 +1,34 @@
-# api-gateway (S5, ADR-11): единственный публичный вход, кроме вебхуков платёжного шлюза (они идут ingress → payment).
-# Секретов нет: ключи проверки JWT берутся из JWKS auth-service. Таблица маршрутов — в образе (routes.json).
 name: gateway
 image:
   repository: food/gateway
   tag: dev
 port: 8080
 replicas: 2
+service:
+  type: LoadBalancer
+  port: 80
 env:
-  APP_ENV: dev
-  LOG_LEVEL: info
-  METRICS_ADDR: ":9100"
-  UPSTREAM_AUTH_URL: http://auth
-  UPSTREAM_RESTAURANT_URL: http://restaurant
-  UPSTREAM_MENU_URL: http://menu
-  UPSTREAM_ORDERS_URL: http://orders
-  UPSTREAM_PAYMENT_URL: http://payment
-  UPSTREAM_DELIVERY_URL: http://delivery
-  UPSTREAM_LOYALTY_URL: http://loyalty
-  UPSTREAM_NOTIFICATION_URL: http://notification
-  AUTH_JWKS_URL: http://auth/auth/.well-known/jwks.json
-  CORS_ALLOWED_ORIGINS: http://localhost:3000
-  # CIDR ingress-контроллера: от него (и только от него) принимаются X-Forwarded-For/Proto. Уточните командой
-  #   kubectl -n ingress-nginx get pods -o wide   (docker-desktop: pod-сеть 10.x)
-  # 10.0.0.0/8 — заглушка, покрывающая pod-сеть Docker Desktop (проверено smoke: controller 10.1.0.x). make k8s-smoke-perimeter подставляет /32
-  # текущего pod'а controller и проверяет, что он покрыт (docs/dev.md). У Docker Desktop node.spec.podCIDR пуст, в облаке (Yandex Cloud)
-  # возьмите подсеть из настроек кластера и доверяйте только ей.
-  TRUSTED_PROXY_CIDRS: 10.0.0.0/8
-  RATE_LIMIT_RPS: 50
-  RATE_LIMIT_BURST: 100
-  AUTH_RATE_PER_MIN: 10
-  AUTH_RATE_BURST: 10
+  EDGE_RESOLVER: kube-dns.kube-system.svc.cluster.local
+  EDGE_AUTH_ADDR: auth.food.svc.cluster.local:80
+  EDGE_RESTAURANT_ADDR: restaurant.food.svc.cluster.local:80
+  EDGE_MENU_ADDR: menu.food.svc.cluster.local:80
+  EDGE_ORDERS_ADDR: orders.food.svc.cluster.local:80
+  EDGE_PAYMENT_ADDR: payment.food.svc.cluster.local:80
+  EDGE_LOYALTY_ADDR: loyalty.food.svc.cluster.local:80
+  EDGE_DELIVERY_ADDR: delivery.food.svc.cluster.local:80
+  EDGE_NOTIFICATION_ADDR: notification.food.svc.cluster.local:80
+  EDGE_BUYER_ADDR: web-app.food.svc.cluster.local:80
+  EDGE_STAFF_ADDR: web-app-staff.food.svc.cluster.local:80
+writableDirectories:
+  - /etc/nginx/conf.d
+  - /tmp
 probes:
+  liveness:
+    path: /healthz
   readiness:
-    path: /actuator/health # готов, когда загружен хотя бы один набор ключей JWKS
-metrics:
-  enabled: true
-  port: 9100 # /metrics только на внутреннем порту: через ingress (порт http) недоступен
-migrations:
-  enabled: false # БД нет
+    path: /actuator/health
 resources:
-  requests: { cpu: 50m, memory: 48Mi }
-  limits: { memory: 128Mi }
-ingress:
-  # Вебхуки payment и delivery идут по отдельным, более специфичным правилам Ingress.
-  paths:
-    - { path: /, pathType: Prefix }
+  requests: { cpu: 50m, memory: 32Mi }
+  limits: { memory: 96Mi }
+metrics:
+  enabled: false

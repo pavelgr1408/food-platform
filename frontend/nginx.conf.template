@@ -1,4 +1,4 @@
-# Шаблон: образ nginx подставляет ${GATEWAY_UPSTREAM}, ${NGINX_RESOLVER} и ${IMG_SRC_HOSTS} при старте (docker-entrypoint → envsubst).
+# Шаблон: образ nginx подставляет ${IMG_SRC_HOSTS} при старте (docker-entrypoint → envsubst).
 server {
   listen 3000;
   server_name _;
@@ -10,23 +10,6 @@ server {
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy strict-origin-when-cross-origin always;
   add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tiles.api-maps.yandex.ru/v1/tiles/ https://yastatic.net/s3/front-maps-static/maps-front-maps/static/v30/icons/core/logo-web-ru-80x40.svg ${IMG_SRC_HOSTS}; connect-src 'self'; frame-ancestors 'none'" always;
-
-  # Адрес резолвится при запросе (не при старте): nginx поднимается, даже если gateway ещё не готов.
-  # Docker: 127.0.0.11; Kubernetes: kube-dns (NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local).
-  resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
-
-  # /api/x → gateway /x
-  location /api/ {
-    set $gateway "${GATEWAY_UPSTREAM}";
-    rewrite ^/api/(.*)$ /$1 break;
-    proxy_pass $gateway;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    # gateway считает лимиты по IP клиента: передаём реальный, а не адрес контейнера nginx
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_read_timeout 15s;
-  }
 
   location = /healthz {
     return 204;

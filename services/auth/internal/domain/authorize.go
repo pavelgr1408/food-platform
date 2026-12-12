@@ -107,3 +107,6 @@ func Authorize(u User, req AuthzRequest) (Decision, error) {
 		return Decision{}, ErrUnknownAction
 	}
 }
+
+// ErrPerimeterRole indicates that the verified token lacks a route role.
+var ErrPerimeterRole = errors.New("insufficient permissions")

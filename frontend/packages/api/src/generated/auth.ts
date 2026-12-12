@@ -133,6 +133,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/perimeter-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Внутренняя проверка access-токена для NGINX
+         * @description NGINX задаёт роли и необходимость проверки активности по таблице маршрутов. Операция проверяет роль по JWT и проверяет состояние пользователя в БД для sensitive.
+         */
+        get: operations["checkPerimeterAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/refresh": {
         parameters: {
             query?: never;
@@ -529,6 +549,50 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+        };
+    };
+    checkPerimeterAccess: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Допустимые роли маршрута через запятую */
+                "X-Perimeter-Roles"?: string;
+                "X-Perimeter-Sensitive"?: "0" | "1";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Доступ разрешён */
+            204: {
+                headers: {
+                    "X-Perimeter-Subject": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Токен отсутствует, недействителен или пользователь неактивен */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Необходимая роль отсутствует */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Проверку завершить не удалось */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

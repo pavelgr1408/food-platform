@@ -11,9 +11,9 @@ services:
     # Ключ, созданный make keys, доступен только владельцу файла на хосте.
     user: "${FP_AUTH_UID_GID:-65532:65532}"
   gateway:
-    ports: !reset []
-    environment:
-      CORS_ALLOWED_ORIGINS: http://127.0.0.1:${OBSERVE_WEB_PORT:-3080},http://127.0.0.1:${OBSERVE_STAFF_PORT:-3081}
+    ports: !override
+      - "127.0.0.1:${OBSERVE_WEB_PORT:-3080}:3080"
+      - "127.0.0.1:${OBSERVE_STAFF_PORT:-3081}:3081"
   restaurant:
     ports: !reset []
   menu:
@@ -49,18 +49,12 @@ services:
       args:
         VITE_API_MODE: real
         VITE_PAYMENT_MODE: poll
-    environment:
-      GATEWAY_UPSTREAM: http://gateway:8080
-    ports: !override
-      - "127.0.0.1:${OBSERVE_WEB_PORT:-3080}:3000"
+    ports: !reset []
   web-app-staff:
     build:
       args:
         VITE_API_MODE: real
-    environment:
-      GATEWAY_UPSTREAM: http://gateway:8080
-    ports: !override
-      - "127.0.0.1:${OBSERVE_STAFF_PORT:-3081}:3000"
+    ports: !reset []
 
   prometheus:
     # Образ для Apple Silicon по дайджесту ARM64-манифеста.
@@ -95,7 +89,7 @@ services:
       - ./deploy/compose/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     healthcheck:
-      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:3000/api/health]
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:3000/healthz]
       interval: 5s
       timeout: 3s
       retries: 12

@@ -41,7 +41,7 @@ ap.add_argument("--source", default="", help="локальный адрес ис
 ap.add_argument("--alt-source", default="", help="второй «реальный клиент» по другому source-IP (отладка); иначе pod через kubectl")
 ap.add_argument("--auth-requests", type=int, default=60, help="сколько неверных логинов слать для проверки лимита auth")
 ap.add_argument("--skip-limits", action="store_true", help="не выполнять секцию C")
-ap.add_argument("--ingress-svc", default="ingress-nginx-controller.ingress-nginx.svc", help="адрес controller внутри кластера (для pod-клиента)")
+ap.add_argument("--ingress-svc", default="gateway", help="адрес controller внутри кластера (для pod-клиента)")
 args = ap.parse_args()
 
 u = urllib.parse.urlparse(args.ingress_url)
@@ -160,47 +160,17 @@ def section_a():
     if r.returncode != 0:
         return check("kubectl get ingress", False, r.stderr.strip())
     items = json.loads(r.stdout)["items"]
-    routes = sorted((rule.get("host", ""), p["path"], p["pathType"], p["backend"]["service"]["name"])
-                    for ing in items for rule in ing["spec"].get("rules", []) for p in rule["http"]["paths"])
-    host = args.host or HOST
-    expected_routes = [(host, "/", "Prefix", "gateway"),
-                       (host, DELIVERY_WEBHOOK, "Exact", "delivery"),
-                       (host, "/webhooks/payments", "Prefix", "payment")]
-    for web_host, name in ((args.buyer_host, "web-app"), (args.staff_host, "web-app-staff")):
-        expected_routes += [(web_host, "/", "Prefix", name),
-                            (web_host, "/api(/|$)(.*)", "ImplementationSpecific", "gateway")]
-    check("Ingress: маршруты API, обоих веб-клиентов и вебхуков", routes == sorted(expected_routes), str(routes))
-    web_api = next((i for i in items if i["metadata"]["name"] == "gateway-web-api"), {})
-    check("Ingress веб-клиентов снимает префикс /api",
-          web_api.get("metadata", {}).get("annotations", {}).get("nginx.ingress.kubernetes.io/rewrite-target") == "/$2")
-    for name in ("payment", "delivery"):
-        ingress = next((i for i in items if i["metadata"]["name"] == name), {})
-        ann = ingress.get("metadata", {}).get("annotations", {})
-        check(f"ingress {name}: limit-rps и proxy-body-size на месте",
-              ann.get("nginx.ingress.kubernetes.io/limit-rps")
-              and ann.get("nginx.ingress.kubernetes.io/proxy-body-size"), str(ann))
-
+    check("в namespace отсутствуют правила Ingress", not items,
+          ", ".join(item["metadata"]["name"] for item in items))
     svcs = json.loads(kubectl("get", "svc", "-o", "json").stdout)["items"]
-    bad = [s["metadata"]["name"] for s in svcs if s["spec"].get("type", "ClusterIP") != "ClusterIP"]
-    check("все Service — ClusterIP (наружу только через ingress)", not bad, str(bad))
-    gw = next((s for s in svcs if s["metadata"]["name"] == "gateway"), None)
-    ports = {p["name"]: p["port"] for p in (gw or {}).get("spec", {}).get("ports", [])}
-    check("Service gateway публикует порт metrics отдельно от http (9100)", ports.get("metrics") == 9100 and "http" in ports, str(ports))
-    ing_ports = {p["backend"]["service"]["port"].get("name") for ing in items for rule in ing["spec"]["rules"] for p in rule["http"]["paths"]}
-    check("ingress смотрит только на порт http", ing_ports == {"http"}, str(ing_ports))
-
+    public = {s["metadata"]["name"] for s in svcs if s["spec"].get("type", "ClusterIP") != "ClusterIP"}
+    check("снаружи опубликован только Service NGINX", public == {"gateway"}, str(public))
+    gw = next((s["spec"] for s in svcs if s["metadata"]["name"] == "gateway"), {})
+    check("Service NGINX: LoadBalancer, IP клиента, только HTTP",
+          gw.get("type") == "LoadBalancer" and gw.get("externalTrafficPolicy") == "Local"
+          and [(p["name"], p["port"], p["targetPort"]) for p in gw.get("ports", [])] == [("http", 80, "http")],
+          str(gw.get("ports", [])))
     check_service_deployments({s["metadata"]["name"]: s["spec"] for s in svcs})
-
-    cm = json.loads(kubectl("get", "configmap", "gateway-config", "-o", "json").stdout)["data"]
-    cidrs = cm.get("TRUSTED_PROXY_CIDRS", "")
-    r = subprocess.run(["kubectl", "-n", "ingress-nginx", "get", "pods", "-l", "app.kubernetes.io/component=controller",
-                        "-o", "jsonpath={.items[*].status.podIP}"], capture_output=True, text=True, timeout=60)
-    ips = r.stdout.split()
-    import ipaddress
-    nets = [ipaddress.ip_network(c.strip(), strict=False) for c in cidrs.split(",") if c.strip()]
-    check(f"TRUSTED_PROXY_CIDRS gateway ({cidrs}) покрывает pod ingress-controller {ips}",
-          bool(ips) and all(any(ipaddress.ip_address(i) in n for n in nets) for i in ips))
-    print(f"  info  controller pod IP: {' '.join(ips)}  → TRUSTED_PROXY_CIDRS для values: подсеть pod'ов вашего кластера, а не /32")
 
 
 # ---------------------------------------------------------------- B. HTTP через ingress
@@ -213,6 +183,8 @@ def section_b():
     for path in ("/metrics", "//metrics", "/webhooks/payments/metrics", "/auth/metrics", "/%6detrics"):
         s, _, d = req("GET", path)
         check(f"GET {path} наружу не отдаётся", s != 200 and b"# HELP" not in d and b"go_goroutines" not in d, f"{s} {d[:80]!r}")
+    s, _, d = req("GET", "/auth/perimeter-access")
+    check("GET /auth/perimeter-access закрыт", s == 404 and jcode(d) == "ROUTE_NOT_FOUND", s)
     for path in ("/auth/introspect", "/auth/authorize"):
         s, _, d = req("POST", path, {"Content-Type": "application/json"}, b"{}")
         check(f"POST {path} через gateway → 404", s == 404, f"{s} {d[:80]!r}")

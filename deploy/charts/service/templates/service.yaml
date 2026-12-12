@@ -5,7 +5,10 @@ metadata:
   labels:
     {{- include "svc.labels" . | nindent 4 }}
 spec:
-  type: ClusterIP
+  type: {{ .Values.service.type }}
+  {{- if eq .Values.service.type "LoadBalancer" }}
+  externalTrafficPolicy: Local
+  {{- end }}
   selector:
     {{- include "svc.selectorLabels" . | nindent 4 }}
   ports:

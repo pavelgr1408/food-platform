@@ -1,0 +1,134 @@
+map "$server_port:$host" $edge_spa {
+    default "";
+    "~^3080:" ${EDGE_BUYER_ADDR};
+    "~^3081:" ${EDGE_STAFF_ADDR};
+    "8080:${EDGE_BUYER_HOST}" ${EDGE_BUYER_ADDR};
+    "8080:${EDGE_STAFF_HOST}" ${EDGE_STAFF_ADDR};
+}
+
+map $upstream_service $edge_upstream {
+    default "";
+    auth ${EDGE_AUTH_ADDR};
+    restaurant ${EDGE_RESTAURANT_ADDR};
+    menu ${EDGE_MENU_ADDR};
+    orders ${EDGE_ORDERS_ADDR};
+    payment ${EDGE_PAYMENT_ADDR};
+    loyalty ${EDGE_LOYALTY_ADDR};
+    delivery ${EDGE_DELIVERY_ADDR};
+    notification ${EDGE_NOTIFICATION_ADDR};
+}
+
+map $http_origin $edge_origin {
+    default "";
+    http://localhost:3000 $http_origin;
+    http://localhost:3001 $http_origin;
+    http://127.0.0.1:3080 $http_origin;
+    http://127.0.0.1:3081 $http_origin;
+}
+
+map $http_x_request_id $edge_request_id {
+    default $request_id;
+    "~^[a-zA-Z0-9._-]{1,128}$" $http_x_request_id;
+}
+
+js_var $upstream_service;
+js_var $upstream_uri;
+js_var $verified_subject;
+js_var $problem_status;
+js_set $auth_limit_key edge.authLimitKey;
+
+map $verified_subject $api_limit_key {
+    "" ip:$remote_addr;
+    default u:$verified_subject;
+}
+
+limit_req_zone $binary_remote_addr zone=entry_ip:10m rate=100r/s;
+limit_req_zone $auth_limit_key zone=auth_ip:1m rate=30r/m;
+limit_req_zone $api_limit_key zone=api:10m rate=50r/s;
+limit_req_zone $binary_remote_addr zone=webhooks:1m rate=20r/s;
+limit_req_status 429;
+
+server {
+    listen 8080;
+    listen 3080;
+    listen 3081;
+    server_name _;
+    resolver ${EDGE_RESOLVER} valid=10s ipv6=off;
+    resolver_timeout 2s;
+
+    default_type application/json;
+    client_max_body_size 1m;
+    add_header X-Request-Id $edge_request_id always;
+    add_header Access-Control-Allow-Origin $edge_origin always;
+    add_header Vary Origin always;
+    add_header Access-Control-Allow-Credentials $edge_origin_credentials always;
+    add_header Access-Control-Expose-Headers "ETag, Location, Retry-After, Idempotent-Replay, X-Request-Id" always;
+
+    error_page 413 = @too_large;
+    error_page 429 = @rate_limited;
+    error_page 502 = @upstream_down;
+    error_page 504 = @upstream_timeout;
+
+    location / {
+        limit_req zone=entry_ip burst=199 nodelay;
+        limit_req zone=auth_ip burst=29 nodelay;
+        js_content edge.dispatch;
+    }
+
+    location = /_perimeter_auth {
+        internal;
+        set $auth_origin ${EDGE_AUTH_ADDR};
+        proxy_pass http://$auth_origin/auth/perimeter-access;
+        proxy_pass_request_headers off;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Request-Id $edge_request_id;
+        proxy_set_header X-Perimeter-Roles $arg_roles;
+        proxy_set_header X-Perimeter-Sensitive $arg_sensitive;
+        proxy_connect_timeout 1s;
+        proxy_read_timeout 2s;
+        proxy_send_timeout 2s;
+    }
+
+    location @backend {
+        limit_req zone=api burst=99 nodelay;
+        include /etc/nginx/proxy.conf;
+        proxy_pass http://$edge_upstream$upstream_uri;
+    }
+
+    location @spa {
+        include /etc/nginx/proxy.conf;
+        proxy_pass http://$edge_spa$request_uri;
+    }
+
+    location ~ ^/webhooks/payments/(gateway|pos)$ {
+        if ($server_port != 8080) { return 404; }
+        if ($host != "${EDGE_API_HOST}") { return 404; }
+        client_max_body_size 64k;
+        limit_req zone=webhooks burst=100 nodelay;
+        include /etc/nginx/proxy.conf;
+        set $payment_origin ${EDGE_PAYMENT_ADDR};
+        proxy_pass http://$payment_origin;
+    }
+
+    location = /webhooks/delivery/status {
+        if ($server_port != 8080) { return 404; }
+        if ($host != "${EDGE_API_HOST}") { return 404; }
+        client_max_body_size 64k;
+        limit_req zone=webhooks burst=100 nodelay;
+        include /etc/nginx/proxy.conf;
+        set $delivery_origin ${EDGE_DELIVERY_ADDR};
+        proxy_pass http://$delivery_origin;
+    }
+
+    location @too_large { set $problem_status 413; js_content edge.nginxError; }
+    location @rate_limited { set $problem_status 429; js_content edge.nginxError; }
+    location @upstream_down { set $problem_status 502; js_content edge.nginxError; }
+    location @upstream_timeout { set $problem_status 504; js_content edge.nginxError; }
+}
+
+map $edge_origin $edge_origin_credentials {
+    "" "";
+    default true;
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Сверка трёх описаний периметра (S5):
 
-  1. services/gateway/internal/routes/routes.json  — таблица, по которой gateway реально маршрутизирует;
+  1. deploy/nginx/routes.json  — таблица, по которой gateway реально маршрутизирует;
   2. contracts/openapi/gateway.yaml  x-routes      — то же для людей/ревью;
   3. contracts/openapi/<сервис>.yaml paths         — операции сервисов.
 
@@ -44,7 +44,7 @@ def operations(spec_name):
 
 def main():
     errs = []
-    table = json.loads((ROOT / "services/gateway/internal/routes/routes.json").read_text())
+    table = json.loads((ROOT / "deploy/nginx/routes.json").read_text())
     gw = yaml.safe_load((OPENAPI / "gateway.yaml").read_text())
     doc = gw.get("x-routes") or []
 

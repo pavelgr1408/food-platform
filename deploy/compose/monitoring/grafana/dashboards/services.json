@@ -234,57 +234,6 @@
       "panels": []
     },
     {
-      "id": 8,
-      "title": "Сбои апстримов",
-      "description": "Тайм-ауты и ошибки проксирования за время работы процессов.",
-      "type": "timeseries",
-      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
-        },
-        "overrides": []
-      },
-      "options": {},
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (upstream, kind) (gateway_upstream_errors_total{job=\"food-platform\"})",
-          "legendFormat": "{{upstream}} / {{kind}}"
-        }
-      ],
-      "gridPos": {"x": 0, "y": 39, "w": 12, "h": 8}
-    },
-    {
-      "id": 9,
-      "title": "Отклонённые запросы",
-      "description": "Накопительные счётчики отказов проверки доступа и срабатываний лимитов.",
-      "type": "timeseries",
-      "datasource": {"type": "prometheus", "uid": "food-prometheus"},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {"lineInterpolation": "stepAfter", "showPoints": "auto"}
-        },
-        "overrides": []
-      },
-      "options": {},
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (reason) (gateway_auth_rejected_total{job=\"food-platform\"})",
-          "legendFormat": "Вход / {{reason}}"
-        },
-        {
-          "refId": "B",
-          "expr": "sum by (class) (gateway_rate_limited_total{job=\"food-platform\"})",
-          "legendFormat": "Лимит / {{class}}"
-        }
-      ],
-      "gridPos": {"x": 12, "y": 39, "w": 12, "h": 8}
-    },
-    {
       "id": 10,
       "type": "row",
       "title": "Ресурсы процессов",

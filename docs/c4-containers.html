@@ -167,7 +167,7 @@
         <button class="node blue" data-select="web-app-staff"><strong>web-app-staff</strong><span>React 19 · TypeScript · Nginx</span></button>
       </div>
       <div class="join"><b>↓</b> API клиентов · HTTP <code>/api/* → /*</code> через Nginx обоих приложений</div>
-      <button class="node blue gate" data-select="gateway"><strong>gateway</strong><span>Go · HTTP :8080 · маршруты, JWT, CORS и лимиты</span></button>
+      <button class="node blue gate" data-select="gateway"><strong>gateway</strong><span>NGINX · HTTP :8080 · API, Auth Service, CORS и лимиты</span></button>
       <div class="join"><b>↓</b> REST · проксирует запросы к восьми API</div>
       <div class="group grid four" aria-label="Сервисы API, Go 1.24">
         <button class="node blue" data-select="auth"><strong>auth</strong><span>Go :8081 · аккаунты, сессии, роли</span></button>
@@ -256,8 +256,8 @@
         <tr data-components="gateway loyalty"><td>gateway</td><td>loyalty</td><td><span class="flow">Публичные акции и управление акциями</span><code class="path">/promotions · /promotions/manage</code></td></tr>
         <tr data-components="gateway delivery"><td>gateway</td><td>delivery</td><td><span class="flow">Статус доставки и местоположение курьера</span><code class="path">GET /orders/{orderId}/delivery · GET …/delivery/courier-location</code></td></tr>
         <tr data-components="gateway notification"><td>gateway</td><td>notification</td><td><span class="flow">Регистрация, список и удаление push-токенов</span><code class="path">/notifications/device-tokens</code></td></tr>
-        <tr data-components="gateway auth restaurant menu orders payment loyalty delivery notification"><td>gateway и 7 API в режиме <code>jwks</code></td><td>auth</td><td><span class="flow">Получение открытых ключей для локальной проверки JWT RS256</span><code class="path">GET /auth/.well-known/jwks.json</code></td></tr>
-        <tr data-components="gateway auth"><td>gateway</td><td>auth</td><td><span class="flow">Онлайн-проверка токена на чувствительных маршрутах</span><code class="path">POST /auth/introspect</code></td></tr>
+        <tr data-components="gateway auth restaurant menu orders payment loyalty delivery notification"><td>7 API в режиме <code>jwks</code></td><td>auth</td><td><span class="flow">Получение открытых ключей для локальной проверки JWT RS256</span><code class="path">GET /auth/.well-known/jwks.json</code></td></tr>
+        <tr data-components="gateway auth"><td>gateway</td><td>auth</td><td><span class="flow">Проверка JWT, роли и активности для sensitive</span><code class="path">GET /auth/perimeter-access</code></td></tr>
         <tr data-components="loyalty auth"><td>loyalty</td><td>auth</td><td><span class="flow">Проверка полномочий на управление акциями в режиме JWKS</span><code class="path">POST /auth/authorize</code></td></tr>
         <tr data-components="orders menu"><td>orders</td><td>menu</td><td><span class="flow">Валидация корзины по ценам, позициям и стоп-листу</span><code class="path">POST /restaurants/{restaurantId}/menu/validation</code></td></tr>
         <tr data-components="orders restaurant"><td>orders</td><td>restaurant</td><td><span class="flow">Проверка расписания, зоны и условий выдачи</span><code class="path">GET /restaurants/{restaurantId}</code></td></tr>
@@ -267,7 +267,7 @@
     </table>
   </div>
   <p class="empty note" hidden>Для выбранного контейнера здесь нет потока.</p>
-  <p class="note">В локальной разработке Vite может выполнять тот же прокси <code>/api</code>. Режим MSW эмулирует API в браузере. Полный список публичных операций и правил доступа задан в таблице маршрутов. <a href="../services/gateway/internal/routes/routes.json">Маршруты gateway</a></p>
+  <p class="note">В локальной разработке Vite может выполнять тот же прокси <code>/api</code>. Режим MSW эмулирует API в браузере. Полный список публичных операций и правил доступа задан в таблице маршрутов. <a href="../deploy/nginx/routes.json">Маршруты gateway</a></p>
 </section>
 
 <section id="kafka" data-flow-section>
@@ -330,8 +330,8 @@
     <p>Запись и чтение последних координат курьера с TTL. На стенде адрес <code>redis:6379</code> подтверждён в конфигурации процесса. Без <code>REDIS_ADDR</code> Compose-срезы могут использовать память процесса. <a href="../services/delivery/cmd/delivery-service/main.go">Выбор хранилища</a></p>
   </div>
   <div class="panel" data-components="gateway">
-    <h3>gateway → лимитер процесса <span class="tag">· Go · token bucket</span></h3>
-    <p>Локальные счётчики ограничения запросов по IP. Для <code>gateway</code> PostgreSQL и Redis в этой реализации не требуются. <a href="../services/gateway/internal/gateway/gateway.go">Подключение лимитера</a></p>
+    <h3>gateway → лимиты NGINX <span class="tag">· limit_req</span></h3>
+    <p>Штатные лимиты NGINX по IP и подтверждённому subject хранятся на реплике. <a href="../deploy/nginx/default.conf.template">Конфигурация лимитов</a></p>
   </div>
   <div class="panel" data-components="kafka-init Kafka">
     <h3>kafka-init → Kafka <span class="tag">· Kafka Admin CLI</span></h3>
@@ -343,7 +343,7 @@
   </div>
   <div class="panel" data-components="Prometheus Grafana gateway auth restaurant menu orders payment loyalty delivery notification">
     <h3>Оператор → Grafana → Prometheus → Go-сервисы <span class="tag">· HTTP / PromQL</span></h3>
-    <p>Prometheus собирает <code>/metrics</code> с восьми сервисных API на портах :8081–:8088 и с отдельного порта <code>gateway:9100</code>. Все девять целей на стенде ответили <code>up</code>. Grafana запрашивает Prometheus для дашбордов сервисов, заказов и интеграций. Конфигурация <code>master</code> включает четыре правила Prometheus для доступности метрик, неопределённых платежей, задержки после допуска заказа и очереди outbox. <a href="../deploy/compose/monitoring/prometheus.yml">Цели scrape</a> · <a href="../deploy/compose/monitoring/alerts.yml">Правила</a> · <a href="../deploy/compose/monitoring/grafana/provisioning/datasources/prometheus.yml">Источник Grafana</a></p>
+    <p>Prometheus собирает <code>/metrics</code> с восьми сервисных API на портах :8081–:8088; периметр пишет отдельные логи. Grafana запрашивает Prometheus для дашбордов сервисов, заказов и интеграций. Конфигурация <code>master</code> включает четыре правила Prometheus для доступности метрик, неопределённых платежей, задержки после допуска заказа и очереди outbox. <a href="../deploy/compose/monitoring/prometheus.yml">Цели scrape</a> · <a href="../deploy/compose/monitoring/alerts.yml">Правила</a> · <a href="../deploy/compose/monitoring/grafana/provisioning/datasources/prometheus.yml">Источник Grafana</a></p>
   </div>
   <p class="empty note" hidden>Для выбранного контейнера здесь нет потока.</p>
 </section>
@@ -354,7 +354,7 @@
     <ul class="sources">
       <li><strong>Работающий Compose.</strong> Docker Desktop подтвердил 17 работающих контейнеров в <code>food-platform-fp16</code>, включая <code>mock-externals</code> и мониторинг. На момент проверки у образов Go был тег <code>fp10-7f4a50c</code>, у веб-приложений — <code>fp16-c0b037f-nginx</code>. Сведения о маршрутах и логике сверены с <code>master</code> на SHA, указанном в обзоре. <a href="../Makefile">Команды стенда</a> · <a href="../deploy/compose/monitoring/compose.yml">Overlay мониторинга</a></li>
       <li><strong>Контракты и код.</strong> Маршруты проверены по таблице gateway и Go-обработчикам, топики — по регистрации продюсеров и потребителей и AsyncAPI. Оба React-приложения используют Tailwind CSS, TanStack Query и React Router. Vite собирает клиентский код, который раздаёт Nginx. <a href="../contracts/README.md">Контракты</a> · <a href="../go.mod">Go-зависимости</a> · <a href="../frontend/Dockerfile">Сборка веб-контейнера</a></li>
-      <li><strong>Kubernetes.</strong> Helm описывает периметр Ingress Nginx. <code>/</code> направляется в <code>gateway</code>, <code>/webhooks/payments</code> — в <code>payment</code>, точный локальный путь <code>/webhooks/delivery/status</code> — в <code>delivery</code>. Маршруты описаны по манифестам. <a href="../deploy/values/gateway.yaml">gateway</a> · <a href="../deploy/values/payment.yaml">payment</a> · <a href="../deploy/k8s-dev/values/delivery.yaml">локальный delivery</a></li>
+      <li><strong>Kubernetes.</strong> Единственный LoadBalancer публикует NGINX. NGINX выбирает SPA по хосту, направляет /api к сервисам и принимает PSP, POS и курьерские вебхуки по точным путям. <a href="../deploy/values/gateway.yaml">Values NGINX</a> · <a href="local-deployment.md">Локальная схема</a></li>
     </ul>
   </div>
 </section>

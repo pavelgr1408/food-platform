@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Smoke периметра в локальном k8s (долг 37): ingress-nginx + postgres + kafka + redis + сервисы платформы.
+# Smoke периметра в локальном k8s (долг 37): NGINX + postgres + kafka + redis + сервисы платформы.
 #   up.sh           — поднять стенд, прогнать newman (gateway: папки 0,1,2,4) и checks.py
 #   up.sh checks    — только checks.py (стенд уже поднят)
-#   up.sh clean     — удалить стенд (релизы, namespace; ingress-nginx остаётся)
+#   up.sh clean     — удалить стенд (релизы, namespace)
 # Переменные: NS (food), INGRESS_HOST (localhost), INGRESS_URL (http://$INGRESS_HOST), KIND_CLUSTER, FRESH (по умолчанию 0; 1: пересоздать namespace),
 #   BUYER_HOST (food.localhost), STAFF_HOST (staff.food.localhost),
-#   INGRESS_NGINX_VERSION, SMOKE_ANY_CONTEXT=1 (разрешить не-локальный kube-context), SKIP_BUILD=1 (образы уже собраны).
+#   SMOKE_ANY_CONTEXT=1 (разрешить не-локальный kube-context), SKIP_BUILD=1 (образы уже собраны).
 # Совместим с bash 3.2 (macOS).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -15,7 +15,6 @@ INGRESS_HOST="${INGRESS_HOST:-localhost}"
 INGRESS_URL="${INGRESS_URL:-http://$INGRESS_HOST}"
 BUYER_HOST="${BUYER_HOST:-food.localhost}"
 STAFF_HOST="${STAFF_HOST:-staff.food.localhost}"
-INGRESS_NGINX_VERSION="${INGRESS_NGINX_VERSION:-controller-v1.15.1}"
 FRESH="${FRESH:-0}"
 SERVICES=(auth restaurant menu orders payment loyalty delivery notification gateway)
 WEB_APPS=(web-app web-app-staff)
@@ -46,7 +45,6 @@ dump() {
     kubectl -n "$NS" describe pod "$p" | tail -n 25 || true
     kubectl -n "$NS" logs "$p" --all-containers --tail=40 || true
   done
-  kubectl -n ingress-nginx get pods -o wide || true
 }
 
 wait_deploy() { kubectl -n "$NS" rollout status "deploy/$1" --timeout="${2:-180s}"; }
@@ -127,18 +125,8 @@ kubectl -n "$NS" apply -f deploy/k8s-dev/kafka.yaml
 wait_deploy kafka 240s
 kubectl -n "$NS" wait --for=condition=complete job/kafka-topics --timeout=240s
 
-log "ingress-nginx $INGRESS_NGINX_VERSION"
-if ! kubectl get ns ingress-nginx >/dev/null 2>&1; then
-  kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/$INGRESS_NGINX_VERSION/deploy/static/provider/cloud/deploy.yaml"
-fi
-kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=240s
-CTRL_IPS="$(kubectl -n ingress-nginx get pods -l app.kubernetes.io/component=controller -o jsonpath='{.items[*].status.podIP}')"
-[ -n "$CTRL_IPS" ] || die "не нашёл pod ingress-controller"
-CTRL_IP="${CTRL_IPS%% *}"
-echo "pod ingress-controller: $CTRL_IPS → TRUSTED_PROXY_CIDRS для smoke: $CTRL_IP/32"
-
-log "сервисы (helm, 1 реплика, host=$INGRESS_HOST)"
-COMMON=(-n "$NS" --set replicas=1 --set ingress.host="$INGRESS_HOST" --wait --timeout 4m)
+log "сервисы (helm, 1 реплика)"
+COMMON=(-n "$NS" --set replicas=1 --wait --timeout 4m)
 install_service() {
   local values="$1" image_id
   local name="${values##*/}"
@@ -159,20 +147,26 @@ for s in restaurant menu orders payment loyalty notification; do
   case "$s" in restaurant|menu) seed=(--set-string env.SEED_ON_START=true) ;; esac
   install_service "deploy/values/$s.yaml" ${seed[@]+"${seed[@]}"}
 done
-install_service deploy/values/delivery.yaml -f deploy/k8s-dev/values/delivery.yaml
+install_service deploy/values/delivery.yaml
 kubectl -n "$NS" apply -f deploy/k8s-dev/mock-externals.yaml
 if mock_image="$(docker image inspect -f '{{.Id}}' food/mock-externals:dev 2>/dev/null)"; then
   kubectl -n "$NS" patch deploy mock-externals --type=merge \
     -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"food-platform.local/image-id\":\"$mock_image\"}}}}}"
 fi
 wait_deploy mock-externals 120s
-# 30/30: newman логинится с одного IP, лимит по умолчанию (10/10) сработал бы раньше, чем дойдёт до проверок лимита
-install_service deploy/values/gateway.yaml --set-string env.TRUSTED_PROXY_CIDRS="$CTRL_IP/32" \
-  --set-string "ingress.apiHosts[0]=$BUYER_HOST" --set-string "ingress.apiHosts[1]=$STAFF_HOST" \
-  --set-string env.AUTH_RATE_PER_MIN=30 --set-string env.AUTH_RATE_BURST=30
+install_service deploy/k8s-dev/values/web-app.yaml
+install_service deploy/k8s-dev/values/web-app-staff.yaml
 
-install_service deploy/k8s-dev/values/web-app.yaml --set-string "ingress.host=$BUYER_HOST"
-install_service deploy/k8s-dev/values/web-app-staff.yaml --set-string "ingress.host=$STAFF_HOST"
+EDGE_ARGS=(--set-string "env.EDGE_API_HOST=$INGRESS_HOST"
+           --set-string "env.EDGE_BUYER_HOST=$BUYER_HOST"
+           --set-string "env.EDGE_STAFF_HOST=$STAFF_HOST")
+for svc in auth restaurant menu orders payment loyalty delivery notification; do
+  key="$(printf '%s' "$svc" | tr '[:lower:]' '[:upper:]')"
+  EDGE_ARGS+=(--set-string "env.EDGE_${key}_ADDR=$svc.$NS.svc.cluster.local:80")
+done
+EDGE_ARGS+=(--set-string "env.EDGE_BUYER_ADDR=web-app.$NS.svc.cluster.local:80"
+            --set-string "env.EDGE_STAFF_ADDR=web-app-staff.$NS.svc.cluster.local:80")
+install_service deploy/values/gateway.yaml "${EDGE_ARGS[@]}"
 
 log "жду ответа ingress"
 ok=0
@@ -196,4 +190,4 @@ $NEW run postman/gateway/gateway.postman_collection.json --env-var "baseUrl=$ING
 checks
 trap - EXIT
 echo
-echo "smoke периметра пройден. Подсеть pod'ов для TRUSTED_PROXY_CIDRS в values: kubectl get nodes -o jsonpath='{.items[*].spec.podCIDR}'"
+echo "smoke периметра NGINX пройден"

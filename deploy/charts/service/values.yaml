@@ -10,6 +10,7 @@ port: 8080           # порт приложения (containerPort)
 replicas: 2
 
 service:
+  type: ClusterIP
   port: 80           # порт Service → targetPort http
 
 # Несекретная конфигурация (12-factor) → ConfigMap + envFrom.
@@ -53,8 +54,6 @@ ingress:
   annotations: {}
   # [{path: /api/orders, pathType: Prefix}] ; пусто → Ingress не создаётся
   paths: []
-  # Дополнительные origin веб-клиентов. Здесь /api/<path> направляется на этот Service как /<path>.
-  apiHosts: []
 
 autoscaling:
   enabled: false
