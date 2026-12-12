@@ -5,8 +5,8 @@ import (
 	"math"
 
 	"github.com/pavelgr1408/food-platform/pkg/geo"
-	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 )
 
 // OutOfZoneError — адрес доставки дальше радиуса доставки ресторана: 422 ADDRESS_OUT_OF_ZONE с расстоянием,
@@ -25,7 +25,7 @@ func (e *OutOfZoneError) Error() string {
 //	нет координат                      → 422 ADDRESS_LOCATION_REQUIRED
 //	радиус не задан (<= 0) или у ресторана нет координат → проверка радиуса пропускается (сравнивать не с чем)
 //	расстояние по прямой > радиуса     → 422 ADDRESS_OUT_OF_ZONE (distanceMeters, radiusMeters, hint=pickup)
-func checkZone(info clients.RestaurantInfo, addr domain.Address) error {
+func checkZone(info restaurant.Info, addr domain.Address) error {
 	if addr.Lat == nil || addr.Lon == nil || !geo.Valid(*addr.Lat, *addr.Lon) {
 		return unprocessable("ADDRESS_LOCATION_REQUIRED", "address.location (lat, lon) is required for delivery")
 	}

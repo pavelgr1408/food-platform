@@ -18,6 +18,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/idempotency"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/httpapi"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
@@ -354,9 +355,13 @@ func TestOrderBusinessErrorsOverHTTP(t *testing.T) {
 	}
 
 	id2 := readyCart(t, srv, nil)
-	rest.Update(testkit.Restaurant1, func(i *clients_info) { i.OpenNow = false })
+	var oldSchedule *restaurantschedule.Schedule
+	rest.Update(testkit.Restaurant1, func(i *clients_info) {
+		oldSchedule = i.Schedule
+		i.Schedule = &restaurantschedule.Schedule{}
+	})
 	wantProblem(t, do(t, srv, "POST", "/orders", orderBody(id2), key("k6")), 409, "RESTAURANT_CLOSED")
-	rest.Update(testkit.Restaurant1, func(i *clients_info) { i.OpenNow = true })
+	rest.Update(testkit.Restaurant1, func(i *clients_info) { i.Schedule = oldSchedule })
 	if count("orders") != 1 {
 		t.Fatalf("only the confirmed order must exist, got %d", count("orders"))
 	}

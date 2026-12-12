@@ -11,6 +11,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/kafka"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/testkit"
 )
@@ -110,7 +111,7 @@ func TestZoneChecks(t *testing.T) {
 		t.Fatalf("address in zone must be accepted: %v", err)
 	}
 	// радиус не задан → сравнивать не с чем, проверка радиуса пропускается (координаты по-прежнему обязательны)
-	e.rest.Update(testkit.Restaurant1, func(i *clients.RestaurantInfo) { i.DeliveryRadiusM = 0 })
+	e.rest.Update(testkit.Restaurant1, func(i *restaurant.Info) { i.DeliveryRadiusM = 0 })
 	if err := deliver(far(55.85, 37.6184)); err != nil {
 		t.Fatalf("no radius configured: %v", err)
 	}
@@ -127,7 +128,7 @@ func TestCreateOrderRechecksZone(t *testing.T) {
 	if _, err := e.svc.SetFulfillment(ctx, "", v.Cart.ID, service.FulfillmentInput{Type: domain.FulfillmentDelivery, Address: nearAddr("Арбат, 10")}); err != nil {
 		t.Fatal(err)
 	}
-	e.rest.Update(testkit.Restaurant1, func(i *clients.RestaurantInfo) { i.DeliveryRadiusM = 100 }) // ресторан сузил зону
+	e.rest.Update(testkit.Restaurant1, func(i *restaurant.Info) { i.DeliveryRadiusM = 100 }) // ресторан сузил зону
 	_, err := e.svc.CreateOrder(ctx, "", service.CreateOrderInput{CartID: v.Cart.ID, PaymentMethod: domain.PayCourierCard}, nil)
 	var oz *service.OutOfZoneError
 	if !errors.As(err, &oz) || oz.RadiusM != 100 {

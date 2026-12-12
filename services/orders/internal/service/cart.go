@@ -90,11 +90,8 @@ func (s *Service) CreateCart(ctx context.Context, userID string, in CreateCartIn
 	if err != nil {
 		return CartView{}, err
 	}
-	if _, err := s.rest.Get(ctx, in.RestaurantID); err != nil {
-		if errors.Is(err, clients.ErrNotFound) {
-			return CartView{}, errRestNotFound
-		}
-		return CartView{}, s.upstreamErr("restaurant", err, errRestDown)
+	if _, err := s.restaurant(ctx, in.RestaurantID, s.now()); err != nil {
+		return CartView{}, err
 	}
 	c := domain.Cart{ID: uuid.NewString(), RestaurantID: in.RestaurantID, OwnerUserID: userID, Currency: s.cfg.DefaultCurrency, Contact: contact}
 	if err := s.st.InsertCart(ctx, s.pool, c); err != nil {
@@ -291,12 +288,9 @@ func (s *Service) SetFulfillment(ctx context.Context, userID, id string, in Fulf
 		return CartView{}, errCartClosed
 	}
 	if in.Type == domain.FulfillmentDelivery {
-		info, err := s.rest.Get(ctx, cart.RestaurantID)
+		info, err := s.restaurant(ctx, cart.RestaurantID, s.now())
 		if err != nil {
-			if errors.Is(err, clients.ErrNotFound) {
-				return CartView{}, errRestNotFound
-			}
-			return CartView{}, s.upstreamErr("restaurant", err, errRestDown)
+			return CartView{}, err
 		}
 		if !info.DeliveryEnabled {
 			return CartView{}, unprocessable("DELIVERY_NOT_AVAILABLE", "the restaurant does not offer delivery; choose pickup")

@@ -15,7 +15,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kfake"
 )
 
-const defaultTopics = "orders.state,orders.status,orders.dish.status,orders.payments.status,orders.payments.link,orders.delivery.status,production.lead.time,promotions.discount"
+const defaultTopics = "orders.state,orders.status,orders.dish.status,orders.payments.status,orders.payments.link,orders.delivery.status,production.lead.time,promotions.discount,restaurants.availability,restaurants.availability.dlq"
 
 func main() {
 	port := flag.Int("port", 19092, "порт брокера (localhost)")

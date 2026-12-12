@@ -773,7 +773,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description Ресторан не найден или не активен (`RESTAURANT_NOT_FOUND`) */
+            /** @description Свежий снимок помечает ресторан неактивным (`RESTAURANT_NOT_FOUND`) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -782,7 +782,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description restaurant-service недоступен (`RESTAURANT_UNAVAILABLE`) */
+            /** @description Снимок ресторана отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -855,7 +855,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Расписание ресторана недоступно (RESTAURANT_UNAVAILABLE) */
+            /** @description Снимок расписания отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -910,7 +910,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["OutOfZoneProblem"];
                 };
             };
-            /** @description restaurant-service недоступен (`RESTAURANT_UNAVAILABLE`) */
+            /** @description Снимок ресторана отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1064,7 +1064,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Корзина не найдена (`CART_NOT_FOUND`) */
+            /** @description Корзина не найдена (`CART_NOT_FOUND`) или ресторан неактивен (`RESTAURANT_NOT_FOUND`) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1091,7 +1091,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["OutOfZoneProblem"];
                 };
             };
-            /** @description menu-/restaurant-service недоступны (`MENU_UNAVAILABLE`, `RESTAURANT_UNAVAILABLE`); корзина сохранена */
+            /** @description Меню недоступно или отсутствует свежий снимок ресторана (`MENU_UNAVAILABLE`, `RESTAURANT_UNAVAILABLE`); корзина сохранена */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1357,7 +1357,7 @@ export interface operations {
                 };
             };
             422: components["responses"]["UnprocessableEntity"];
-            /** @description Расписание ресторана недоступно (`RESTAURANT_UNAVAILABLE`) */
+            /** @description Снимок расписания отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`) */
             503: {
                 headers: {
                     [name: string]: unknown;

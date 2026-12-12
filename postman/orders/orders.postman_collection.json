@@ -1534,7 +1534,7 @@
           ]
         },
         {
-          "name": "createCart: неизвестный ресторан → 404",
+          "name": "createCart: снимок ресторана отсутствует → 503",
           "request": {
             "method": "POST",
             "url": "{{baseUrl}}/carts",
@@ -1555,8 +1555,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 404', () => pm.response.to.have.status(404));",
-                  "pm.test('problem+json с кодом RESTAURANT_NOT_FOUND', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().code).to.eql('RESTAURANT_NOT_FOUND'); });"
+                  "pm.test('status 503', () => pm.response.to.have.status(503));",
+                  "pm.test('problem+json с кодом RESTAURANT_UNAVAILABLE', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().code).to.eql('RESTAURANT_UNAVAILABLE'); });"
                 ]
               }
             }

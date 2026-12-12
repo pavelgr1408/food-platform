@@ -13,7 +13,6 @@ env:
   AUTH_JWKS_URL: http://auth/auth/.well-known/jwks.json
   KAFKA_BROKERS: kafka:9092
   MENU_URL: http://menu
-  RESTAURANT_URL: http://restaurant
   UPSTREAM_TIMEOUT: 800ms
   PAYMENT_TIMEOUT: 15m
   LEAD_TIME_TTL: 15m # срок годности production.lead.time для ETA (S4)

@@ -106,7 +106,7 @@ make contract-check
 `SEED_ON_START=true` в срезе загружает демо-рестораны и меню (идемпотентно). `make contract-check` валидирует живые
 ответы обоих сервисов против `contracts/openapi/*.yaml`.
 
-Без Docker (так же работает CI-job `contract-check`): `make contract-check-ci` — сам собирает restaurant, menu и orders, создаёт БД в локальном Postgres (`DB_ADMIN_URL`, по умолчанию `postgres://postgres:postgres@localhost:5432/postgres`), запускает сервисы и прогоняет сценарии `catalog` и `orders`; нужен `psql` и `make py-deps`.
+Без Docker (так же работает CI-job `contract-check`): `make contract-check-ci` — сам собирает restaurant, menu и orders, создаёт БД в локальном Postgres (`DB_ADMIN_URL`, по умолчанию `postgres://postgres:postgres@localhost:5432/postgres`), запускает сервисы с тестовым Kafka-брокером и прогоняет сценарии `catalog`, `payment`, `staff`, `delivery` и `orders`; нужен `psql` и `make py-deps`.
 
 ## Ядро заказа (S2): orders
 ```bash
@@ -114,8 +114,9 @@ make up SLICE="restaurant menu orders"
 make newman SERVICE=orders
 make contract-check SCENARIO=orders
 ```
-`orders` вызывает `menu` (`validateMenuItems`) и `restaurant` по HTTP (`MENU_URL`, `RESTAURANT_URL`; в срезе — имена сервисов compose),
-события `orders.state` / `orders.status` уходят в Kafka через outbox. Сценарий Postman идёт по ресторану №4 (Невский, 24/7), поэтому
+`orders` вызывает `menu` по HTTP (`MENU_URL`) и читает расписание и зону из своей БД. `restaurant` передаёт их через `restaurants.availability`. Дождитесь начальных снимков перед оформлением заказа. [Порядок обновления стенда](services/restaurant.md#5-события-kafka).
+
+События `orders.state` / `orders.status` уходят в Kafka через outbox. Сценарий Postman идёт по ресторану №4 (Невский, 24/7), поэтому
 не зависит от времени суток. Событие в Kafka (нужен срез с Kafka):
 ```bash
 docker compose --project-directory . -p food-platform -f deploy/compose/infra.yml exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic orders.state --from-beginning --property print.key=true --property print.headers=true --timeout-ms 5000

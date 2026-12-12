@@ -2,12 +2,15 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/pavelgr1408/food-platform/pkg/kafka"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil/pgtest"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantavailability"
 	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/restaurant/internal/seed"
@@ -17,7 +20,7 @@ import (
 func newStore(t *testing.T) *Store {
 	t.Helper()
 	pool := pgtest.New(t)
-	if err := pgxutil.Migrate(context.Background(), pool, nil, pgxutil.Source{Module: "restaurant", FS: migrations.FS}); err != nil {
+	if err := pgxutil.Migrate(context.Background(), pool, nil, pgxutil.Source{Module: "restaurant", FS: migrations.FS}, kafka.Migrations()); err != nil {
 		t.Fatal(err)
 	}
 	s := New(pool)
@@ -226,5 +229,71 @@ func TestImageURLRoundTripAndConstraint(t *testing.T) {
 		if err := s.Upsert(ctx, rs); err == nil {
 			t.Errorf("imageUrl %q must be rejected by CHECK", bad)
 		}
+	}
+}
+
+func TestRefreshAvailabilityBootstrapsExistingCatalogAndPublishesUpdates(t *testing.T) {
+	pool := pgtest.New(t)
+	if err := pgxutil.Migrate(ctx, pool, nil, pgxutil.Source{Module: "restaurant", FS: migrations.FS}, kafka.Migrations()); err != nil {
+		t.Fatal(err)
+	}
+	const id = "a1000000-0000-4000-8000-000000000004"
+	if _, err := pool.Exec(ctx, `INSERT INTO restaurants (id, name, city, address, lat, lon, timezone)
+		VALUES ($1, 'Test', 'Test', 'Test', 55.75, 37.61, 'Europe/Moscow')`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO working_hours (restaurant_id, day_of_week, opens_min, closes_min)
+		VALUES ($1, 5, 1200, 120)`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	st := New(pool)
+	refresh := func(interval time.Duration) {
+		t.Helper()
+		if err := st.RefreshAvailability(ctx, interval); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot := func() restaurantavailability.Snapshot {
+		t.Helper()
+		var s restaurantavailability.Snapshot
+		var key, eventType string
+		var payload []byte
+		err := pool.QueryRow(ctx, `SELECT key, event_type, payload FROM outbox WHERE topic = $1 ORDER BY id DESC LIMIT 1`,
+			restaurantavailability.Topic).Scan(&key, &eventType, &payload)
+		if err != nil || key != id || eventType != restaurantavailability.EventType {
+			t.Fatalf("outbox entry key=%q type=%q: %v", key, eventType, err)
+		}
+		if err := json.Unmarshal(payload, &s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	refresh(30 * time.Second)
+	first := snapshot()
+	if !first.Active || first.ObservedAt.IsZero() || first.Timezone != "Europe/Moscow" ||
+		len(first.Hours) != 1 || first.Hours[0].Closes != 120 || first.Exceptions == nil {
+		t.Fatalf("initial snapshot: %+v", first)
+	}
+	refresh(time.Microsecond)
+	if got := snapshot().Version; got != first.Version {
+		t.Fatalf("pending outbox batch must suppress extra snapshots: %d != %d", got, first.Version)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE outbox SET published_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE restaurants SET active = false WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO schedule_exceptions (restaurant_id, on_date)
+		VALUES ($1, '2026-10-24')`, id); err != nil {
+		t.Fatal(err)
+	}
+	refresh(time.Microsecond)
+	second := snapshot()
+	if second.Version <= first.Version || second.ObservedAt.Before(first.ObservedAt) ||
+		second.Active || len(second.Exceptions) != 1 || !second.Exceptions[0].Closed {
+		t.Fatalf("refreshed snapshot: %+v", second)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/testkit"
 )
@@ -405,7 +406,7 @@ func TestCreateOrderValidation(t *testing.T) {
 func TestRestaurantClosedRejectsOrderAndKeepsCart(t *testing.T) {
 	e := newEnv(t)
 	v := e.cartWith(t, "")
-	e.rest.Update(testkit.Restaurant1, func(i *clients.RestaurantInfo) { i.OpenNow = false })
+	e.rest.Update(testkit.Restaurant1, func(i *restaurant.Info) { i.Schedule = &restaurantschedule.Schedule{} })
 	_, err := e.svc.CreateOrder(ctx, "", service.CreateOrderInput{CartID: v.Cart.ID, PaymentMethod: domain.PayOnlineCard}, nil)
 	wantCode(t, err, "RESTAURANT_CLOSED")
 	if e.count(t, "orders") != 0 || len(e.outbox(t)) != 0 {
@@ -806,7 +807,7 @@ func TestPickupSlotUsesRestaurantSchedule(t *testing.T) {
 		Location: msk,
 		Hours:    []restaurantschedule.WorkingHours{{DayOfWeek: 5, Interval: restaurantschedule.Interval{Opens: 20 * 60, Closes: 2 * 60}}},
 	}
-	e.rest.Update(o.RestaurantID, func(r *clients.RestaurantInfo) { r.Schedule = &schedule })
+	e.rest.Update(o.RestaurantID, func(r *restaurant.Info) { r.Schedule = &schedule })
 	from := time.Date(2026, 10, 23, 20, 30, 0, 0, time.UTC) // 23:30 по времени ресторана
 	to := from.Add(2 * time.Hour)
 	got, err := e.svc.SetPickupSlot(ctx, "", o.ID, from, to)
@@ -819,7 +820,7 @@ func TestPickupSlotUsesRestaurantSchedule(t *testing.T) {
 	schedule.Exceptions = []restaurantschedule.Exception{{Date: "2026-10-24", Closed: true}}
 	_, err = e.svc.SetPickupSlot(ctx, "", o.ID, from, to)
 	wantCode(t, err, "INVALID_SLOT")
-	e.rest.Update(o.RestaurantID, func(r *clients.RestaurantInfo) { r.Schedule = nil })
+	e.rest.Update(o.RestaurantID, func(r *restaurant.Info) { r.Schedule = nil })
 	_, err = e.svc.SetPickupSlot(ctx, "", o.ID, from, to)
 	wantCode(t, err, "RESTAURANT_UNAVAILABLE")
 	stored, err := e.svc.GetOrder(ctx, "", o.ID)

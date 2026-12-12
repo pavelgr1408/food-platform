@@ -76,6 +76,7 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                 restHttp = component "HTTP API ресторанов" "internal/httpapi. Поиск и получение ресторана, DTO и обработка ошибок." "Go, net/http"
                 restCatalog = component "Поиск и доступность" "internal/service, internal/domain, pkg/restaurantschedule. Формирует фильтры, вычисляет расстояние, режим работы и доступность." "Go"
                 restGeo = component "Справочник городов" "internal/geocode. Сопоставляет текст адреса с центроидом города по локальному справочнику." "Go"
+                restOutbox = component "Публикация доступности" "Транзакционный outbox и периодические снимки каталога." "Go, pgx, franz-go"
                 restStore = component "Репозиторий ресторанов" "internal/store. Рестораны, поля доставки, рабочие часы и исключения." "Go, pgx"
                 restJwt = component "Аутентификация запросов" "pkg/authclient. Локальная проверка токена по JWKS в полном Compose." "Go, JWT, JWKS"
             }
@@ -93,9 +94,10 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                 ordCart = component "Корзина и оформление" "internal/service/cart.go, cart_eta.go и order.go. Перепроверка состава, расчёт скидок, ETA самовывоза и создание заказа." "Go"
                 ordLife = component "Жизненный цикл и рабочая очередь" "internal/service, internal/domain. Переходы, выдача, отмена, факс-заказы, очередь, ETA, смена способа получения." "Go"
                 ordGuest = component "Доступ гостя" "internal/service/guest_access.go и pkg/guestaccess. Код восстановления, cookie, хеши и проверка права на конкретный заказ." "Go, HTTP cookie"
-                ordClients = component "Клиенты menu и restaurant" "internal/clients. Проверка меню и получение расписания, зоны и параметров ресторана." "Go, HTTP/JSON"
+                ordClients = component "Клиент menu" "internal/clients. Проверка меню." "Go, HTTP/JSON"
+                ordAvailability = component "Реплика доступности ресторанов" "internal/restaurant. Хранит последние снимки и проверяет их свежесть." "Go, pgx"
                 ordStore = component "Репозиторий заказов" "internal/store. Корзины, заказы, позиции, история, счётчики, гостевые grants и реплики акций и lead time." "Go, pgx"
-                ordConsumer = component "Обработчики входящих событий" "Четыре consumer group. Оплата, позиции производства и lead time, доставка, компактная реплика акций. Inbox, ретраи и DLQ через pkg/kafka." "Go, franz-go"
+                ordConsumer = component "Обработчики входящих событий" "Пять групп потребителей. Оплата, производство, доставка, акции и доступность ресторанов. Inbox, ретраи и DLQ через pkg/kafka." "Go, franz-go"
                 ordOutbox = component "Outbox relay" "Считывает transactional outbox и публикует orders.state и orders.status." "Go, pgx, franz-go"
                 ordJanitor = component "Таймеры заказа" "internal/service/janitor.go. Обрабатывает истечение ожидания оплаты и самовывоз, за которым не пришли." "Go"
                 ordIdem = component "Хранилище идемпотентности HTTP" "pkg/idempotency. Защита повторяемых мутаций и очистка устаревших записей." "Go, pgx"
@@ -159,7 +161,7 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                 pgNotification = component "База notification" "Токены устройств, задания на отправку и inbox." "PostgreSQL"
             }
 
-            kafka = container "Kafka" "Один брокер и контроллер KRaft. Восемь прикладных топиков, DLQ для каждого. Автосоздание топиков отключено." "Apache Kafka 3.9.0, KRaft" "Broker" {
+            kafka = container "Kafka" "Один брокер и контроллер KRaft. Девять прикладных топиков, DLQ для каждого. Автосоздание топиков отключено." "Apache Kafka 3.9.0, KRaft" "Broker" {
                 kBroker = component "Брокер Kafka" "INTERNAL :9092 и EXTERNAL :29092. Хранит журналы топиков и смещения групп потребителей." "Kafka Broker"
                 kController = component "Контроллер KRaft" "Listener :9093, метаданные кластера. В том же процессе, что и брокер." "KRaft"
                 kState = component "orders.state" "Снимок заказа. Издатель orders. Потребители payment, delivery и mock-производство. Три раздела." "Kafka topic"
@@ -170,6 +172,7 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                 kPayLink = component "orders.payments.link" "Ссылка на оплату у курьера. Издатель payment, потребитель delivery. Три раздела." "Kafka topic"
                 kDelivery = component "orders.delivery.status" "Статус доставки. Издатель delivery, потребитель orders. Три раздела." "Kafka topic"
                 kPromo = component "promotions.discount" "Состояние скидки. Издатель loyalty, потребитель orders. Один раздел, cleanup.policy=compact." "Kafka topic"
+                kAvailability = component "restaurants.availability" "Версия доступности и расписание ресторана. Издатель restaurant, потребитель orders." "Kafka topic"
                 kDlq = component "Топики *.dlq" "По одному разделу и 14 дней хранения на каждый DLQ из topics.txt. Публикация через pkg/kafka после исчерпания ретраев обработки." "Kafka topics"
             }
             kafkaInit = container "kafka-init" "Одноразовый job после готовности брокера: kafka-init в Compose, kafka-topics в Kubernetes." "Bash, kafka-topics.sh" {
@@ -237,7 +240,6 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         delivery -> auth "Загружает JWKS" "HTTP"
         notification -> auth "Загружает JWKS" "HTTP"
         orders -> menu "Проверяет позиции, модификаторы и цены корзины" "HTTP"
-        orders -> restaurant "Читает параметры ресторана для заказа, зоны, графика и ETA" "HTTP"
         delivery -> restaurant "Читает сведения о точке забора" "HTTP"
         payment -> orders "Проверяет cookie через /internal/orders/{orderId}/guest-access" "HTTP"
         delivery -> orders "Проверяет cookie через /internal/orders/{orderId}/guest-access" "HTTP"
@@ -251,7 +253,8 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         notification -> postgres "Читает и пишет БД notification" "PostgreSQL :5432"
         delivery -> redis "Читает и обновляет координаты курьера с TTL" "Redis :6379"
         kafkaInit -> kafka "Создаёт прикладные топики и DLQ" "Kafka Admin API :9092"
-        orders -> kafka "Пишет orders.state, orders.status. Читает orders.payments.status, orders.dish.status, production.lead.time, orders.delivery.status, promotions.discount" "Kafka :9092"
+        restaurant -> kafka "Пишет restaurants.availability" "Kafka :9092"
+        orders -> kafka "Пишет orders.state, orders.status. Читает orders.payments.status, orders.dish.status, production.lead.time, orders.delivery.status, promotions.discount, restaurants.availability" "Kafka :9092"
         payment -> kafka "Читает orders.state, orders.status. Пишет orders.payments.status, orders.payments.link" "Kafka :9092"
         loyalty -> kafka "Пишет promotions.discount" "Kafka :9092"
         delivery -> kafka "Читает orders.state, orders.status, orders.payments.link. Пишет orders.delivery.status" "Kafka :9092"
@@ -334,6 +337,8 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         restHttp -> restCatalog "Выполняет поиск или получение ресторана"
         restCatalog -> restGeo "Разрешает адрес в центроид"
         restCatalog -> restStore "Получает рестораны, графики и исключения"
+        restOutbox -> pgRestaurant "Читает и отмечает доставленные записи outbox" "PostgreSQL :5432"
+        restOutbox -> kAvailability "Публикует снимки доступности" "Kafka :9092"
         restStore -> pgRestaurant "Читает и записывает данные" "PostgreSQL :5432"
         restJwt -> authHttp "Загружает JWKS" "HTTP :8081"
 
@@ -349,10 +354,13 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
         ordHttp -> ordGuest "Восстанавливает и проверяет гостевой доступ"
         ordHttp -> ordIdem "Оборачивает мутации с Idempotency-Key"
         ordJwt -> authHttp "Загружает JWKS" "HTTP :8081"
-        ordCart -> ordClients "Запрашивает актуальные цены и условия ресторана"
-        ordLife -> ordClients "Запрашивает условия ресторана и меню для операций заказа"
+        ordCart -> ordClients "Проверяет позиции и цены"
+        ordCart -> ordAvailability "Проверяет график и зону"
+        ordLife -> ordAvailability "Проверяет расписание для слота"
+        ordConsumer -> ordAvailability "Применяет новую версию снимка"
+        ordAvailability -> pgOrders "Читает и обновляет реплику" "PostgreSQL :5432"
+        ordConsumer -> kAvailability "Читает снимки доступности" "Kafka :9092"
         ordClients -> menuHttp "Отправляет запрос валидации" "HTTP :8083"
-        ordClients -> restHttp "Читает параметры ресторана" "HTTP :8082"
         ordCart -> ordStore "Сохраняет корзину и заказ, читает реплики"
         ordLife -> ordStore "Читает и меняет заказ и историю"
         ordGuest -> ordStore "Сохраняет и проверяет хеши доступа"

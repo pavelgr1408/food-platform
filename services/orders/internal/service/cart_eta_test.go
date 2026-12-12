@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
-	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
 )
 
@@ -73,7 +73,7 @@ func TestCartEtaChecksEntireRestaurantSchedule(t *testing.T) {
 	e := newEnv(t)
 	c := e.cartWith(t, "").Cart
 	setHours := func(windows ...restaurantschedule.Interval) {
-		e.rest.Update(c.RestaurantID, func(info *clients.RestaurantInfo) {
+		e.rest.Update(c.RestaurantID, func(info *restaurant.Info) {
 			info.Schedule = &restaurantschedule.Schedule{Location: time.UTC}
 			for _, window := range windows {
 				info.Schedule.Hours = append(info.Schedule.Hours, restaurantschedule.WorkingHours{DayOfWeek: 7, Interval: window})
@@ -94,10 +94,18 @@ func TestCartEtaChecksEntireRestaurantSchedule(t *testing.T) {
 		t.Fatalf("zero-minute fresh estimate: %+v, %v", eta, err)
 	}
 
-	e.rest.Update(c.RestaurantID, func(info *clients.RestaurantInfo) { info.Schedule = nil })
+	e.rest.Update(c.RestaurantID, func(info *restaurant.Info) { info.Schedule = nil })
 	_, err = e.svc.GetCartEta(ctx, "", c.ID)
 	wantCode(t, err, "RESTAURANT_UNAVAILABLE")
+	_, err = e.svc.CreateOrder(ctx, "", service.CreateOrderInput{CartID: c.ID, PaymentMethod: domain.PayPOS}, nil)
+	wantCode(t, err, "RESTAURANT_UNAVAILABLE")
+
+	// Сейчас ресторан открыт, но расчётная готовность приходится на закрытие.
+	setHours(restaurantschedule.Interval{Opens: 540, Closes: 560})
+	e.mustLead(t, c.RestaurantID, 20, e.clock.Now())
+	_, err = e.svc.GetCartEta(ctx, "", c.ID)
+	wantCode(t, err, "PICKUP_ETA_UNAVAILABLE")
 	if _, err := e.svc.CreateOrder(ctx, "", service.CreateOrderInput{CartID: c.ID, PaymentMethod: domain.PayPOS}, nil); err != nil {
-		t.Fatalf("schedule unavailable for ETA blocked checkout: %v", err)
+		t.Fatalf("pickup ETA blocked checkout for an open restaurant: %v", err)
 	}
 }

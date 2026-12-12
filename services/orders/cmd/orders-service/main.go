@@ -20,9 +20,11 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/logging"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
+	"github.com/pavelgr1408/food-platform/pkg/restaurantavailability"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/config"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/httpapi"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
 	"github.com/pavelgr1408/food-platform/services/orders/migrations"
 )
@@ -73,7 +75,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 
 	var wg sync.WaitGroup
 	var waker service.Waker
-	// Outbox relay → Kafka. Без KAFKA_BROKERS заказы работают, события копятся в outbox.
+	// Outbox relay → Kafka. Без KAFKA_BROKERS события копятся, реплики не обновляются.
 	if len(cfg.KafkaBrokers) > 0 {
 		prod, err := kafka.NewProducer(cfg.KafkaBrokers, "orders-service")
 		if err != nil {
@@ -94,18 +96,14 @@ func run(cfg config.Config, log *slog.Logger) error {
 	wg.Add(1)
 	go func() { defer wg.Done(); idem.Run(ctx, log) }()
 
-	// Исходящий клиент: таймаут на попытку, один ретрай, circuit breaker (по экземпляру на upstream).
-	up := func() *httpx.Client {
-		return httpx.NewClient(httpx.ClientConfig{Timeout: cfg.UpstreamTimeout, MaxRetries: 1})
-	}
 	promoTTL := cfg.PromotionCacheTTL
 	if promoTTL == 0 {
 		promoTTL = -1 // 0 в окружении = без кэша
 	}
 	svc := service.New(service.Deps{
 		Pool:        pool,
-		Menu:        &clients.Menu{BaseURL: cfg.MenuURL, HTTP: up()},
-		Restaurants: &clients.Restaurant{BaseURL: cfg.RestaurantURL, HTTP: up()},
+		Menu:        &clients.Menu{BaseURL: cfg.MenuURL, HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.UpstreamTimeout, MaxRetries: 1})},
+		Restaurants: restaurant.Replica{Pool: pool, MaxAge: cfg.AvailabilityMaxAge},
 		Waker:       waker,
 		Log:         log,
 		Metrics:     m,
@@ -131,6 +129,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 			{"orders-service-production", []string{service.TopicDishStatus, service.TopicLeadTime}, svc.HandleProduction},
 			{"orders-service-delivery", []string{service.TopicDeliveryStatus}, svc.HandleDeliveryStatus},
 			{"orders-service-promotions", []string{service.TopicPromotions}, svc.HandlePromotion},
+			{restaurant.ConsumerGroup, []string{restaurantavailability.Topic}, restaurant.Apply},
 		} {
 			cons, err := kafka.NewConsumer(kafka.ConsumerConfig{Brokers: cfg.KafkaBrokers, Group: c.group,
 				Topics: c.topics, Pool: pool, Handler: c.h, Log: log})

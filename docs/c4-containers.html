@@ -260,7 +260,6 @@
         <tr data-components="gateway auth"><td>gateway</td><td>auth</td><td><span class="flow">Проверка JWT, роли и активности для sensitive</span><code class="path">GET /auth/perimeter-access</code></td></tr>
         <tr data-components="loyalty auth"><td>loyalty</td><td>auth</td><td><span class="flow">Проверка полномочий на управление акциями в режиме JWKS</span><code class="path">POST /auth/authorize</code></td></tr>
         <tr data-components="orders menu"><td>orders</td><td>menu</td><td><span class="flow">Валидация корзины по ценам, позициям и стоп-листу</span><code class="path">POST /restaurants/{restaurantId}/menu/validation</code></td></tr>
-        <tr data-components="orders restaurant"><td>orders</td><td>restaurant</td><td><span class="flow">Проверка расписания, зоны и условий выдачи</span><code class="path">GET /restaurants/{restaurantId}</code></td></tr>
         <tr data-components="delivery restaurant"><td>delivery</td><td>restaurant</td><td><span class="flow">Получение координат ресторана для забора заказа</span><code class="path">GET /restaurants/{restaurantId}</code></td></tr>
         <tr data-components="payment delivery orders"><td>payment, delivery</td><td>orders</td><td><span class="flow">Проверка гостевого ключа заказа</span><code class="path">GET /internal/orders/{orderId}/guest-access</code></td></tr>
       </tbody>
@@ -281,6 +280,7 @@
         <tr data-components="Kafka payment orders"><td>payment</td><th scope="row"><code>orders.payments.status</code><span class="path">Статус оплаты или возврата</span></th><td>orders</td></tr>
         <tr data-components="Kafka payment delivery"><td>payment</td><th scope="row"><code>orders.payments.link</code><span class="path">Ссылка для оплаты картой у курьера</span></th><td>delivery</td></tr>
         <tr data-components="Kafka delivery orders"><td>delivery</td><th scope="row"><code>orders.delivery.status</code><span class="path">Снимок статуса доставки</span></th><td>orders</td></tr>
+        <tr data-components="Kafka restaurant orders"><td>restaurant</td><th scope="row"><code>restaurants.availability</code><span class="path">Снимок расписания, активности и зоны доставки</span></th><td>orders</td></tr>
         <tr data-components="Kafka loyalty orders"><td>loyalty</td><th scope="row"><code>promotions.discount</code><span class="path">Версия правил скидки и состояние акции</span></th><td>orders</td></tr>
         <tr data-components="Kafka mock-externals orders"><td>Производство</td><th scope="row"><code>orders.dish.status</code><span class="path">Снимок статусов блюд заказа</span></th><td>orders</td></tr>
         <tr data-components="Kafka mock-externals orders"><td>Производство</td><th scope="row"><code>production.lead.time</code><span class="path">Оценка времени приготовления по ресторану</span></th><td>orders</td></tr>

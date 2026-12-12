@@ -51,7 +51,7 @@ done
 go build -o "$WORK/kfake" ./tools/kfake-broker
 go build -o "$WORK/mocks" ./tools/mock-externals
 
-"$WORK/kfake" -port "$P_KAFKA" -topics "orders.state,orders.status,orders.status.dlq,orders.dish.status,orders.payments.status,orders.payments.link,orders.delivery.status,production.lead.time,promotions.discount" >"$WORK/kfake.log" 2>&1 &
+"$WORK/kfake" -port "$P_KAFKA" -topics "orders.state,orders.status,orders.status.dlq,orders.dish.status,orders.payments.status,orders.payments.link,orders.delivery.status,production.lead.time,promotions.discount,restaurants.availability,restaurants.availability.dlq" >"$WORK/kfake.log" 2>&1 &
 PIDS+=("$!")
 sleep 1
 
@@ -67,7 +67,7 @@ start() { # имя порт [env...]
 }
 start restaurant "$P_RESTAURANT" SEED_ON_START=true
 start menu "$P_MENU" SEED_ON_START=true
-start orders "$P_ORDERS" MENU_URL=http://localhost:$P_MENU RESTAURANT_URL=http://localhost:$P_RESTAURANT
+start orders "$P_ORDERS" MENU_URL=http://localhost:$P_MENU
 start notification "$P_NOTIFICATION" SEND_BACKOFF=500ms \
   PUSH_APNS_URL=http://localhost:$P_PUSH PUSH_FCM_URL=http://localhost:$P_PUSH PUSH_HMS_URL=http://localhost:$P_PUSH
 
@@ -83,6 +83,8 @@ for i in $(seq 1 30); do
   [ "$i" = 30 ] && { echo "мок push не поднялся"; tail -n 30 "$WORK/mocks.log"; exit 1; }
   sleep 1
 done
+
+tools/contract-check/wait-availability.sh "$(dburl orders)" || { tail -n 30 "$WORK"/*.log; exit 1; }
 
 rc=0
 echo "== newman: notification (напрямую, AUTH_MODE=dev)"

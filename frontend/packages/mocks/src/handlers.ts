@@ -164,7 +164,7 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       const owner = ownerOf(request);
       if (!owner && !b.guest) return problem(401, "UNAUTHENTICATED", "Нужен токен или guest=true");
       const r = RESTAURANTS.find((x) => x.id === b.restaurantId);
-      if (!r) return problem(404, "RESTAURANT_NOT_FOUND", "Ресторан не найден");
+      if (!r) return problem(503, "RESTAURANT_UNAVAILABLE", "Данные о ресторане недоступны");
       const cart: Cart = reprice({ id: db.id(), restaurantId: r.id, status: "open", items: [], subtotal: money(0), discountTotal: money(0), total: money(0), appliedPromotions: [] }, r);
       db.carts.set(cart.id, { cart, restaurantId: r.id, owner, contact: b.contact });
       return HttpResponse.json(cart, { status: 201, headers: { Location: `/carts/${cart.id}` } });
@@ -183,7 +183,7 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       if (c.cart.items.length === 0) return problem(422, "CART_EMPTY", "Корзина пуста");
       if (c.cart.fulfillment?.type !== "pickup") return problem(422, "PICKUP_REQUIRED", "Выберите самовывоз");
       const r = RESTAURANTS.find((x) => x.id === c.restaurantId);
-      if (!r) return problem(404, "RESTAURANT_NOT_FOUND", "Ресторан не найден");
+      if (!r) return problem(503, "RESTAURANT_UNAVAILABLE", "Данные о ресторане недоступны");
       const eta: CartEta = { estimateMinutes: 20, approximate: true };
       const from = now();
       if (!r.open || !pickupSlotIsOpen(r.timezone, restaurantSchedule(r.timezone, from), from, from + eta.estimateMinutes * 60_000 + 1)) {
@@ -216,7 +216,8 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       const c = db.carts.get(params.id as string);
       if (!c) return problem(404, "CART_NOT_FOUND", "Корзина не найдена");
       if (c.cart.status === "ordered") return problem(409, "CART_CLOSED", "Корзина уже оформлена");
-      const r = RESTAURANTS.find((x) => x.id === c.restaurantId)!;
+      const r = RESTAURANTS.find((x) => x.id === c.restaurantId);
+      if (!r) return problem(503, "RESTAURANT_UNAVAILABLE", "Данные о ресторане недоступны");
       const b = (await request.json()) as { type: "pickup" | "delivery"; address?: { raw?: string; location?: { lat: number; lon: number } } };
       if (b.type === "delivery") {
         if (!r.deliveryEnabled) return problem(422, "DELIVERY_NOT_AVAILABLE", "Ресторан не доставляет", { hint: "pickup" });
@@ -249,7 +250,8 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       const c = db.carts.get(b.cartId);
       if (!c) return fail(404, "CART_NOT_FOUND", "Корзина не найдена");
       if (c.cart.status === "ordered") return fail(409, "CART_CLOSED", "Корзина уже оформлена");
-      const r = RESTAURANTS.find((x) => x.id === c.restaurantId)!;
+      const r = RESTAURANTS.find((x) => x.id === c.restaurantId);
+      if (!r) return fail(503, "RESTAURANT_UNAVAILABLE", "Данные о ресторане недоступны");
       if (c.cart.items.length === 0) return fail(422, "CART_EMPTY", "Корзина пуста");
       const unavailable = c.cart.items.filter((i) => !i.available);
       if (unavailable.length) return fail(409, "ITEMS_UNAVAILABLE", "Позиции недоступны", { unavailableItems: unavailable.map((i) => ({ menuItemId: i.menuItemId, reasonCode: "ITEM_UNAVAILABLE", reason: "Позиция недоступна" })) });
@@ -347,7 +349,7 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       if (m.order.fulfillment.type !== "pickup" || !(f < t) || f < Date.now() - 60_000 || t - f > 4 * 3600_000 || f > Date.now() + 7 * 86400_000) return problem(422, "INVALID_SLOT", "Недопустимый слот");
       if (!["pending_payment", "accepted"].includes(m.order.status)) return problem(409, "ORDER_STATE_CONFLICT", "Заказ уже готовится");
       const restaurant = RESTAURANTS.find((r) => r.id === m.order.restaurantId);
-      if (!restaurant) return problem(404, "RESTAURANT_NOT_FOUND", "Ресторан не найден");
+      if (!restaurant) return problem(503, "RESTAURANT_UNAVAILABLE", "Данные о ресторане недоступны");
       if (!pickupSlotIsOpen(restaurant.timezone, restaurantSchedule(restaurant.timezone, now()), f, t)) {
         return problem(422, "INVALID_SLOT", "Интервал должен попадать в рабочее время ресторана");
       }
