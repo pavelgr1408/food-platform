@@ -1,5 +1,4 @@
-// restaurant-service: каталог ресторанов (UC-FND-01). Read-only, без Kafka: в S1 сервис
-// ничего не публикует и не потребляет. Эталон слоёв — services/auth.
+// restaurant-service: каталог (UC-FND-01) и источник снимков доступности.
 package main
 
 import (
@@ -7,12 +6,14 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // IANA-зоны в бинаре: distroless-образ не содержит /usr/share/zoneinfo
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/pavelgr1408/food-platform/pkg/kafka"
 	"github.com/pavelgr1408/food-platform/pkg/logging"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
@@ -48,7 +49,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	defer pool.Close()
 
 	// Миграции. В k8s — отдельной Job: `--migrate-only`.
-	if err := pgxutil.Migrate(ctx, pool, log, pgxutil.Source{Module: "restaurant", FS: migrations.FS}); err != nil {
+	if err := pgxutil.Migrate(ctx, pool, log, pgxutil.Source{Module: "restaurant", FS: migrations.FS}, kafka.Migrations()); err != nil {
 		return err
 	}
 	if pgxutil.MigrateOnly(os.Args[1:]) {
@@ -75,7 +76,46 @@ func run(cfg config.Config, log *slog.Logger) error {
 	reg := metrics.New("restaurant")
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 
+	var wg sync.WaitGroup
+	if len(cfg.KafkaBrokers) > 0 {
+		producer, err := kafka.NewProducer(cfg.KafkaBrokers, "restaurant-service")
+		if err != nil {
+			return err
+		}
+		defer producer.Close()
+		reg.MustRegister("restaurant", kafka.OutboxCollectors(pool)...)
+		relay := &kafka.Relay{Pool: pool, Pub: producer, Log: log}
+		wg.Add(2)
+		go func() { defer wg.Done(); _ = relay.Run(ctx) }()
+		go func() {
+			defer wg.Done()
+			runAvailabilityRefresh(ctx, st, cfg.AvailabilityRefreshInterval, log)
+		}()
+	} else {
+		log.Warn("KAFKA_BROKERS is empty: restaurant availability is not published")
+	}
+
 	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Auth: auth, Checks: checks, Catalog: service.New(st)})
 	srv := httpx.NewServer(":"+cfg.HTTPPort, handler)
-	return httpx.Run(ctx, srv, log, 10*time.Second)
+	err = httpx.Run(ctx, srv, log, 10*time.Second)
+	stop()
+	wg.Wait()
+	return err
+}
+
+// Refresh runs independently of the HTTP listener. The source clock throttles refreshes
+// across replicas, while the shorter polling interval avoids missing the next deadline.
+func runAvailabilityRefresh(ctx context.Context, st *store.Store, interval time.Duration, log *slog.Logger) {
+	ticker := time.NewTicker(max(interval/2, time.Millisecond))
+	defer ticker.Stop()
+	for {
+		if err := st.RefreshAvailability(ctx, interval); err != nil && ctx.Err() == nil {
+			log.ErrorContext(ctx, "restaurant availability refresh failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

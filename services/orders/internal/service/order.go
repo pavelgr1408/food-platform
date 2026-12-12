@@ -91,14 +91,15 @@ func (s *Service) CreateOrder(ctx context.Context, userID string, in CreateOrder
 	}
 
 	// E2: ресторан должен быть открыт; доставка — по-прежнему включена.
-	info, err := s.rest.Get(ctx, cart.RestaurantID)
+	checkedAt := s.now()
+	info, err := s.restaurant(ctx, cart.RestaurantID, checkedAt)
 	if err != nil {
-		if errors.Is(err, clients.ErrNotFound) {
-			return domain.Order{}, errRestNotFound
-		}
-		return domain.Order{}, s.upstreamErr("restaurant", err, errRestDown)
+		return domain.Order{}, err
 	}
-	if !info.OpenNow {
+	if info.Schedule == nil {
+		return domain.Order{}, errRestDown
+	}
+	if !info.Schedule.IsOpen(checkedAt) {
 		return domain.Order{}, httpx.NewError(409, "RESTAURANT_CLOSED", "the restaurant is closed now")
 	}
 	if cart.Fulfillment == domain.FulfillmentDelivery && !info.DeliveryEnabled {
@@ -118,11 +119,9 @@ func (s *Service) CreateOrder(ctx context.Context, userID string, in CreateOrder
 	}
 
 	now := s.now()
-	loc := time.UTC
-	if info.Timezone != "" {
-		if l, err := time.LoadLocation(info.Timezone); err == nil {
-			loc = l
-		}
+	loc := info.Schedule.Location
+	if loc == nil {
+		loc = time.UTC
 	}
 	sub := domain.Subtotal(lines)
 	d := s.disc.Apply(ctx, domain.DiscountInput{RestaurantID: cart.RestaurantID, Currency: cart.Currency, Fulfillment: cart.Fulfillment,
@@ -426,12 +425,9 @@ func (s *Service) SetPickupSlot(ctx context.Context, userID, id string, from, to
 	if err := canSetPickupSlot(order); err != nil {
 		return domain.Order{}, err
 	}
-	info, err := s.rest.Get(ctx, order.RestaurantID)
-	if errors.Is(err, clients.ErrNotFound) {
-		return domain.Order{}, errRestNotFound
-	}
+	info, err := s.restaurant(ctx, order.RestaurantID, now)
 	if err != nil {
-		return domain.Order{}, s.upstreamErr("restaurant", err, errRestDown)
+		return domain.Order{}, err
 	}
 	if info.Schedule == nil {
 		return domain.Order{}, errRestDown

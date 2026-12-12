@@ -60,7 +60,7 @@ start() { # имя порт [env...]
 }
 start restaurant "$P_RESTAURANT" SEED_ON_START=true
 start menu "$P_MENU" SEED_ON_START=true
-start orders "$P_ORDERS" MENU_URL=http://localhost:$P_MENU RESTAURANT_URL=http://localhost:$P_RESTAURANT PROMOTION_CACHE_TTL=500ms
+start orders "$P_ORDERS" MENU_URL=http://localhost:$P_MENU PROMOTION_CACHE_TTL=500ms
 start loyalty "$P_LOYALTY"
 
 for port in $P_RESTAURANT $P_MENU $P_ORDERS $P_LOYALTY; do
@@ -70,6 +70,8 @@ for port in $P_RESTAURANT $P_MENU $P_ORDERS $P_LOYALTY; do
     sleep 1
   done
 done
+
+tools/contract-check/wait-availability.sh "$(dburl orders)" || { tail -n 30 "$WORK"/*.log; exit 1; }
 
 rc=0
 $NEW run postman/e2e/e2e.postman_collection.json -e postman/e2e/local.postman_environment.json \

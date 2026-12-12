@@ -208,7 +208,15 @@ func (s *Store) loadSchedules(ctx context.Context, m map[string]*domain.Restaura
 // Upsert идемпотентно записывает рестораны (seed): строка ресторана — upsert по id,
 // режим работы и исключения заменяются целиком. Одна транзакция.
 func (s *Store) Upsert(ctx context.Context, rs []domain.Restaurant) error {
+	if len(rs) == 0 {
+		return nil
+	}
 	return pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var version int64
+		if err := tx.QueryRow(ctx, `UPDATE restaurant_availability_clock
+			SET version = version + 1, refreshed_at = clock_timestamp() RETURNING version`).Scan(&version); err != nil {
+			return err
+		}
 		for _, r := range rs {
 			if _, err := tx.Exec(ctx, `
 INSERT INTO restaurants (id, name, city, address, lat, lon, timezone, delivery_enabled, delivery_radius_m, active, image_url)
@@ -244,6 +252,6 @@ ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, city = EXCLUDED.city, addre
 				}
 			}
 		}
-		return nil
+		return enqueueAvailability(ctx, tx, version)
 	})
 }

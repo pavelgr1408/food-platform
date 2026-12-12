@@ -8,6 +8,7 @@ import (
 
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 )
 
 // ReasonPaymentTimeout — причина автоматической отмены неоплаченного заказа.
@@ -93,6 +94,11 @@ func (s *Service) RunJanitor(ctx context.Context, interval time.Duration) {
 			lastPurge = time.Now()
 			if _, err := s.PurgeCarts(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("purge carts failed", "error", err)
+			}
+			// Old availability events remain harmless after inbox expiry: Apply also compares versions.
+			if _, err := s.pool.Exec(ctx, `DELETE FROM processed_events
+				WHERE consumer = $1 AND processed_at < now() - interval '24 hours'`, restaurant.ConsumerGroup); err != nil && ctx.Err() == nil {
+				s.log.Error("purge restaurant availability inbox failed", "error", err)
 			}
 		}
 		select {

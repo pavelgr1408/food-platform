@@ -166,7 +166,7 @@ def catalog(r, m):
     check(M, "GET", m, f"/restaurants/{R1}/menu", 304, headers={"If-None-Match": etag}, label="GET menu + If-None-Match → 304")
 
 
-def orders(r, m, o):
+def orders(m, o):
     """Ядро заказа (S2): живые ответы orders против orders.yaml. Нужен срез restaurant + menu + orders."""
     import time
     S = "orders.yaml"
@@ -180,7 +180,12 @@ def orders(r, m, o):
     alice = {"X-User-Id": "alice", "X-User-Roles": "CUSTOMER"}
 
     check(S, "POST", o, "/carts", 401, {"restaurantId": R4}, label="createCart: без токена и guest → 401")
-    check(S, "POST", o, "/carts", 404, {"restaurantId": "a1000000-0000-4000-8000-0000000000ff", "guest": True}, label="createCart: нет ресторана → 404")
+    missing = check(S, "POST", o, "/carts", 503, {"restaurantId": "a1000000-0000-4000-8000-0000000000ff", "guest": True}, label="createCart: снимок отсутствует → 503")
+    if (missing or {}).get("code") != "RESTAURANT_UNAVAILABLE":
+        FAILS.append("createCart: отсутствует код RESTAURANT_UNAVAILABLE")
+    inactive = check(S, "POST", o, "/carts", 404, {"restaurantId": "a1000000-0000-4000-8000-000000000006", "guest": True}, label="createCart: неактивный ресторан → 404")
+    if (inactive or {}).get("code") != "RESTAURANT_NOT_FOUND":
+        FAILS.append("createCart: отсутствует код RESTAURANT_NOT_FOUND")
     check(S, "POST", o, "/carts", 400, {"restaurantId": R4, "bogus": 1}, label="createCart: лишнее поле → 400")
     cart = check(S, "POST", o, "/carts", 201, {"restaurantId": R4, "guest": True, "contact": {"phone": "+79990000099"}}, label="createCart")
     cid = cart["id"]
@@ -599,7 +604,7 @@ if __name__ == "__main__":
     elif a.scenario == "gateway":
         gateway(a.gateway)
     elif a.scenario == "orders":
-        orders(a.restaurant, a.menu, a.orders)
+        orders(a.menu, a.orders)
     elif a.scenario == "staff":
         staff(a.restaurant, a.menu, a.orders, a.payment)
     elif a.scenario == "delivery":

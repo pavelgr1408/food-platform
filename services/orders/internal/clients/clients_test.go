@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -126,41 +125,6 @@ func TestMenuValidateTimeoutIsUnavailable(t *testing.T) {
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("must not hang: %v", d)
-	}
-}
-
-func TestRestaurantGet(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/restaurants/"+rest1:
-			_, _ = w.Write([]byte(`{"id":"` + rest1 + `","name":"x","timezone":"Europe/Moscow","deliveryEnabled":true,"openNow":false,"location":{"lat":55.75,"lon":37.61},"deliveryRadiusMeters":3000,"workingHours":[{"dayOfWeek":5,"opensAt":"20:00","closesAt":"02:00"}],"scheduleExceptions":[{"date":"2026-10-24","closed":true}]}`))
-		case strings.HasSuffix(r.URL.Path, "-err"):
-			w.WriteHeader(502)
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer srv.Close()
-	c := &clients.Restaurant{BaseURL: srv.URL + "/", HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: 200 * time.Millisecond, MaxRetries: -1})}
-	info, err := c.Get(context.Background(), rest1)
-	if err != nil || info.Timezone != "Europe/Moscow" || !info.DeliveryEnabled || info.OpenNow {
-		t.Fatalf("%v %+v", err, info)
-	}
-	if !info.HasLocation || info.Lat != 55.75 || info.Lon != 37.61 || info.DeliveryRadiusM != 3000 {
-		t.Fatalf("location and radius must be read: %+v", info)
-	}
-	if info.Schedule == nil || !info.Schedule.IsOpen(time.Date(2026, 10, 23, 20, 0, 0, 0, time.UTC)) || info.Schedule.IsOpen(time.Date(2026, 10, 23, 22, 0, 0, 0, time.UTC)) {
-		t.Fatalf("overnight hours and the local closure must be read: %+v", info.Schedule)
-	}
-	if _, err := c.Get(context.Background(), "ghost"); !errorsIs(err, clients.ErrNotFound) {
-		t.Fatalf("404: %v", err)
-	}
-	if _, err := c.Get(context.Background(), "x-err"); !errorsIs(err, clients.ErrUnavailable) {
-		t.Fatalf("502: %v", err)
-	}
-	srv.Close()
-	if _, err := c.Get(context.Background(), rest1); !errorsIs(err, clients.ErrUnavailable) {
-		t.Fatalf("closed: %v", err)
 	}
 }
 

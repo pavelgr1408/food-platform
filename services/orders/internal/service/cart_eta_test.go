@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
-	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
 )
 
@@ -73,7 +73,7 @@ func TestCartEtaChecksEntireRestaurantSchedule(t *testing.T) {
 	e := newEnv(t)
 	c := e.cartWith(t, "").Cart
 	setHours := func(windows ...restaurantschedule.Interval) {
-		e.rest.Update(c.RestaurantID, func(info *clients.RestaurantInfo) {
+		e.rest.Update(c.RestaurantID, func(info *restaurant.Info) {
 			info.Schedule = &restaurantschedule.Schedule{Location: time.UTC}
 			for _, window := range windows {
 				info.Schedule.Hours = append(info.Schedule.Hours, restaurantschedule.WorkingHours{DayOfWeek: 7, Interval: window})
@@ -94,7 +94,7 @@ func TestCartEtaChecksEntireRestaurantSchedule(t *testing.T) {
 		t.Fatalf("zero-minute fresh estimate: %+v, %v", eta, err)
 	}
 
-	e.rest.Update(c.RestaurantID, func(info *clients.RestaurantInfo) { info.Schedule = nil })
+	e.rest.Update(c.RestaurantID, func(info *restaurant.Info) { info.Schedule = nil })
 	_, err = e.svc.GetCartEta(ctx, "", c.ID)
 	wantCode(t, err, "RESTAURANT_UNAVAILABLE")
 	if _, err := e.svc.CreateOrder(ctx, "", service.CreateOrderInput{CartID: c.ID, PaymentMethod: domain.PayPOS}, nil); err != nil {

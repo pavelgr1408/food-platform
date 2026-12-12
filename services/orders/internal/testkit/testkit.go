@@ -19,6 +19,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/restaurantschedule"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/migrations"
 )
 
@@ -169,7 +170,7 @@ func (m *FakeMenu) Validate(_ context.Context, _ string, lines []clients.MenuLin
 // FakeRestaurants реализует service.RestaurantGetter.
 type FakeRestaurants struct {
 	mu   sync.Mutex
-	info map[string]clients.RestaurantInfo
+	info map[string]restaurant.Info
 	err  error
 }
 
@@ -179,15 +180,17 @@ func NewRestaurants() *FakeRestaurants {
 	for day := 1; day <= 7; day++ {
 		hours = append(hours, restaurantschedule.WorkingHours{DayOfWeek: day, Interval: restaurantschedule.Interval{Closes: restaurantschedule.MinutesPerDay}})
 	}
-	return &FakeRestaurants{info: map[string]clients.RestaurantInfo{
-		Restaurant1: {ID: Restaurant1, Timezone: "Europe/Moscow", DeliveryEnabled: true, OpenNow: true,
-			Lat: 55.7512, Lon: 37.6184, HasLocation: true, DeliveryRadiusM: 5000, Schedule: &restaurantschedule.Schedule{Hours: hours}},
-		Restaurant2: {ID: Restaurant2, Timezone: "Asia/Vladivostok", DeliveryEnabled: false, OpenNow: true, Schedule: &restaurantschedule.Schedule{Hours: hours}},
+	moscow, _ := time.LoadLocation("Europe/Moscow")
+	vladivostok, _ := time.LoadLocation("Asia/Vladivostok")
+	return &FakeRestaurants{info: map[string]restaurant.Info{
+		Restaurant1: {DeliveryEnabled: true,
+			Lat: 55.7512, Lon: 37.6184, HasLocation: true, DeliveryRadiusM: 5000, Schedule: &restaurantschedule.Schedule{Location: moscow, Hours: hours}},
+		Restaurant2: {DeliveryEnabled: false, Schedule: &restaurantschedule.Schedule{Location: vladivostok, Hours: hours}},
 	}}
 }
 
 // Update изменяет карточку ресторана.
-func (r *FakeRestaurants) Update(id string, f func(*clients.RestaurantInfo)) {
+func (r *FakeRestaurants) Update(id string, f func(*restaurant.Info)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i := r.info[id]
@@ -198,16 +201,16 @@ func (r *FakeRestaurants) Update(id string, f func(*clients.RestaurantInfo)) {
 // Fail заставляет Get возвращать ошибку (nil — снять).
 func (r *FakeRestaurants) Fail(err error) { r.mu.Lock(); r.err = err; r.mu.Unlock() }
 
-// Get возвращает карточку или clients.ErrNotFound.
-func (r *FakeRestaurants) Get(_ context.Context, id string) (clients.RestaurantInfo, error) {
+// Get возвращает данные о ресторане или restaurant.ErrInactive.
+func (r *FakeRestaurants) Get(_ context.Context, id string, _ time.Time) (restaurant.Info, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.err != nil {
-		return clients.RestaurantInfo{}, r.err
+		return restaurant.Info{}, r.err
 	}
 	i, ok := r.info[id]
 	if !ok {
-		return clients.RestaurantInfo{}, clients.ErrNotFound
+		return restaurant.Info{}, restaurant.ErrInactive
 	}
 	return i, nil
 }

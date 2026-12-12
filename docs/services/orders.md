@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | Сервис | `services/orders`, порт `8084`, БД `orders` (Postgres) |
-| Контракты | `contracts/openapi/orders.yaml` v1.12.0; события — `contracts/asyncapi/kafka-events.yaml` v1.6.0 |
-| Kafka | публикует `orders.state`, `orders.status` (transactional outbox); потребляет 5 топиков в 4 группах |
+| Контракты | `contracts/openapi/orders.yaml` v1.14.0; события — `contracts/asyncapi/kafka-events.yaml` v1.7.0 |
+| Kafka | публикует `orders.state`, `orders.status` (transactional outbox); потребляет 6 топиков в 5 группах |
 | Идемпотентность | `POST /orders` — обязательный `Idempotency-Key` |
-| Зависимости (синхронно) | `menu` (validateMenuItems), `restaurant` (getRestaurant) |
+| Зависимости (синхронно) | `menu` (validateMenuItems) |
 | Деньги | `bigint` копейки (ADR-13) |
 | Связанные решения | [Владение и зависимости](../architecture.md), [гостевой доступ](../guest-order-access.md), [восстановление](../recovery-runbook.md) |
 
@@ -39,7 +39,7 @@ flowchart LR
   S[web-app-staff] --> GW
   GW --> ORD[orders :8084]
   ORD -->|validateMenuItems| MENU[menu]
-  ORD -->|getRestaurant| REST[restaurant]
+  REST[restaurant] -- restaurants.availability --> K
   ORD -- orders.state / orders.status --> K{{Kafka}}
   K -- orders.state, orders.status --> PAY[payment]
   K -- orders.state --> PROD[производство / mock]
@@ -226,6 +226,7 @@ Idempotency-Key: <uuid>
 | `orders-service-production` | `orders.dish.status`, `production.lead.time` | производство | `HandleDishStatus`, `HandleLeadTime` |
 | `orders-service-delivery` | `orders.delivery.status` | delivery | `HandleDeliveryStatus` |
 | `orders-service-promotions` | `promotions.discount` (читается с начала) | loyalty | `HandlePromotion` |
+| `orders-service-restaurant-availability` | `restaurants.availability` | restaurant | `restaurant.Apply` |
 
 Раздельные группы изолируют «ядовитые» и медленные события: проблема с производством не задерживает оплату. Все обработчики идут через inbox (`processed_events`), ретраи (5 попыток, backoff 200 мс…5 с), затем `<topic>.dlq`.
 
@@ -236,7 +237,8 @@ Idempotency-Key: <uuid>
 | `DATABASE_URL` | обяз. | |
 | `KAFKA_BROKERS` | пусто | пусто — relay и консьюмеры выключены, события копятся в outbox |
 | `AUTH_MODE` и др. | `dev` | `dev|jwks` |
-| `MENU_URL`, `RESTAURANT_URL` | `http://localhost:8083/8082` | |
+| `MENU_URL` | `http://localhost:8083` | HTTP API меню |
+| `RESTAURANT_AVAILABILITY_MAX_AGE` | 2m | Верхняя граница возраста снимка по времени чтения исходной БД |
 | `UPSTREAM_TIMEOUT` | 800ms | на одну попытку; 1 ретрай, circuit breaker |
 | `PAYMENT_TIMEOUT` | 15m | автоотмена неоплаченного |
 | `PAYMENT_UNKNOWN_GRACE` | 1h | добавка к таймауту при `paymentStatus=unknown` |
@@ -288,7 +290,7 @@ stateDiagram-v2
 1. Валидация входа: `cartId` UUID; `channel ∈ {"", online, staff_fax}`; для `staff_fax` актор — персонал; контакты (телефон нормализуется к E.164, e-mail — формат).
 2. Загрузка корзины с проверкой доступа; статус `open`; для факса — доступ к ресторану корзины.
 3. Бизнес-правила: корзина не пуста; способ получения выбран; способ оплаты разрешён матрицей; для факса онлайн-оплата запрещена; гостю и факсу нужен `contact.phone` (контакт корзины сливается с контактом запроса, значения запроса приоритетнее).
-4. `restaurant.Get`: недоступен → `503 RESTAURANT_UNAVAILABLE`; `!openNow` → `409 RESTAURANT_CLOSED`; для доставки: доставка включена и **повторная проверка зоны** (`checkZone`, fail-closed).
+4. Локальный снимок: отсутствует или просрочен → `503 RESTAURANT_UNAVAILABLE`; свежий и неактивный → `404 RESTAURANT_NOT_FOUND`; закрыт по расписанию → `409 RESTAURANT_CLOSED`; для доставки: доставка включена и **повторная проверка зоны** (`checkZone`, fail-closed).
 5. `revalidate` через `menu.Validate` (в ответе — и свежий снимок модификаторов для заказа): недоступное → `409 ITEMS_UNAVAILABLE` (корзина не меняется); цена изменилась → корзина **обновляется** новыми ценами и `409 PRICE_CHANGED`; menu недоступен → `503 MENU_UNAVAILABLE`.
 6. Расчёт скидки (`Discounter.Apply` → `domain.Net`); если задан `expectedTotal` и итог или валюта не совпали → `409 TOTAL_CHANGED`.
 7. Определение статуса: `online_card → pending_payment`, остальные → `accepted`.
@@ -545,7 +547,7 @@ erDiagram
   }
 ```
 
-Реплики `production_lead_time_replica` и `promotions_replica` не связаны внешними ключами (данные чужих сервисов); `orders.restaurant_id` — без FK на `restaurant`.
+Реплики `production_lead_time_replica`, `promotions_replica` и `restaurant_availability_replica` не связаны внешними ключами (данные чужих сервисов); `orders.restaurant_id` — без FK на `restaurant`.
 
 ### 6.2. Ключевые ограничения
 

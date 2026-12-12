@@ -2,12 +2,10 @@ package service
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
-	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/store"
 )
@@ -33,17 +31,14 @@ func (s *Service) GetCartEta(ctx context.Context, userID, id string) (CartEta, e
 		return CartEta{}, unprocessable("PICKUP_REQUIRED", "choose pickup for a preparation estimate")
 	}
 
-	info, err := s.rest.Get(ctx, cart.RestaurantID)
-	if errors.Is(err, clients.ErrNotFound) {
-		return CartEta{}, errRestNotFound
-	}
+	now := s.now()
+	info, err := s.restaurant(ctx, cart.RestaurantID, now)
 	if err != nil {
-		return CartEta{}, s.upstreamErr("restaurant", err, errRestDown)
+		return CartEta{}, err
 	}
 	if info.Schedule == nil {
 		return CartEta{}, errRestDown
 	}
-	now := s.now()
 	eta, err := s.preparationEstimate(ctx, s.pool, cart.RestaurantID, now)
 	if err != nil {
 		return CartEta{}, err

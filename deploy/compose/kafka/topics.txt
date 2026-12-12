@@ -8,6 +8,7 @@ orders.state|3|
 orders.status|3|
 production.lead.time|1|
 promotions.discount|1|cleanup.policy=compact
+restaurants.availability|1|retention.ms=86400000
 orders.delivery.status.dlq|1|retention.ms=1209600000
 orders.dish.status.dlq|1|retention.ms=1209600000
 orders.payments.link.dlq|1|retention.ms=1209600000
@@ -16,3 +17,4 @@ orders.state.dlq|1|retention.ms=1209600000
 orders.status.dlq|1|retention.ms=1209600000
 production.lead.time.dlq|1|retention.ms=1209600000
 promotions.discount.dlq|1|retention.ms=1209600000
+restaurants.availability.dlq|1|retention.ms=1209600000

@@ -9,6 +9,7 @@ replicas: 2
 env:
   APP_ENV: dev
   LOG_LEVEL: info
+  KAFKA_BROKERS: kafka:9092
   AUTH_MODE: jwks # личность — только из JWT, проверенного локально по JWKS (ADR-11)
   AUTH_JWKS_URL: http://auth/auth/.well-known/jwks.json
 existingSecret: restaurant-secrets # ключи: DATABASE_URL

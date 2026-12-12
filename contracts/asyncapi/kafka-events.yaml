@@ -2,7 +2,7 @@ asyncapi: 3.0.0
 
 info:
   title: Система управления заказами — асинхронные взаимодействия
-  version: 1.6.0
+  version: 1.7.0
   description: |
     Асинхронный контракт платформы управления заказами сети кафе.
 
@@ -11,7 +11,7 @@ info:
     остальное — асинхронный обмен, который в OpenAPI не выражается:
 
       * **Kafka** — событийная шина между внутренними сервисами
-        (orders / payment / delivery / loyalty / notification) и общими
+        (restaurant / orders / payment / delivery / loyalty / notification) и общими
         системами (система производства).
       * **Webhook** — входящие асинхронные обратные вызовы от внешних
         систем (платёжный шлюз, кассовая система/POS, курьерская система).
@@ -226,6 +226,28 @@ channels:
     messages:
       promotionDiscount:
         $ref: '#/components/messages/PromotionDiscount'
+
+  restaurantAvailability:
+    address: restaurants.availability
+    title: Доступность ресторана
+    description: |
+      restaurant-service публикует полные снимки по одному ресторану, включая
+      неактивные записи. Снимки существующего каталога публикуются при запуске,
+      затем регулярно обновляются (интервал по умолчанию 30 секунд). Изменения каталога,
+      записанные сервисом, попадают в outbox в той же транзакции.
+    servers:
+      - $ref: '#/servers/kafka'
+    bindings:
+      kafka:
+        partitions: 1
+        replicas: 1
+        topicConfiguration:
+          retention.ms: 86400000
+    x-partition-key: restaurantId
+    x-dlq: restaurants.availability.dlq
+    messages:
+      restaurantAvailability:
+        $ref: '#/components/messages/RestaurantAvailability'
 
   paymentGatewayWebhook:
     address: /webhooks/payments/gateway
@@ -589,6 +611,26 @@ operations:
     messages:
       - $ref: '#/channels/promotionsDiscount/messages/promotionDiscount'
 
+  sendRestaurantAvailability:
+    action: send
+    title: restaurant-service публикует состояние доступности
+    channel:
+      $ref: '#/channels/restaurantAvailability'
+    tags:
+      - name: service:restaurant-service
+    messages:
+      - $ref: '#/channels/restaurantAvailability/messages/restaurantAvailability'
+
+  receiveRestaurantAvailabilityOnOrders:
+    action: receive
+    title: orders-service обновляет локальную реплику доступности
+    channel:
+      $ref: '#/channels/restaurantAvailability'
+    tags:
+      - name: service:orders-service
+    messages:
+      - $ref: '#/channels/restaurantAvailability/messages/restaurantAvailability'
+
   # ---- Webhooks (входящие асинхронные обратные вызовы) ----
   receivePaymentGatewayWebhook:
     action: receive
@@ -786,6 +828,17 @@ components:
         location: $message.payload#/promotionId
       payload:
         $ref: '#/components/schemas/PromotionDiscount'
+
+    RestaurantAvailability:
+      name: RestaurantAvailability
+      title: Снимок доступности (restaurants.availability.v1)
+      contentType: application/json
+      traits:
+        - $ref: '#/components/messageTraits/EventEnvelope'
+      correlationId:
+        location: $message.payload#/restaurantId
+      payload:
+        $ref: '#/components/schemas/RestaurantAvailability'
 
     PaymentGatewayWebhook:
       name: PaymentGatewayWebhook
@@ -1109,6 +1162,54 @@ components:
           type: integer
           minimum: 0
         measuredAt: { type: string, format: date-time }
+
+    RestaurantAvailability:
+      type: object
+      required: [restaurantId, version, observedAt, active, timezone, location, deliveryEnabled, deliveryRadiusMeters, workingHours, scheduleExceptions]
+      description: |
+        Полный снимок. Применяется только при строго большей версии для restaurantId.
+        observedAt — время чтения исходной БД, включая повторные наблюдения неизменившегося
+        расписания. Время получения из Kafka не продлевает срок годности. При отсутствии
+        снимка или отставании на 2 минуты и более (по умолчанию) orders возвращает
+        503 RESTAURANT_UNAVAILABLE. Свежий снимок active=false даёт 404 RESTAURANT_NOT_FOUND.
+        При физическом удалении снимок перестаёт обновляться и становится просроченным.
+        Открытие и закрытие рассчитываются на стороне orders по часовому поясу, без событий
+        на границах интервалов. Начало включительно, конец исключительно. Если конец
+        не позже начала, интервал продолжается на следующие сутки. Исключения полностью
+        заменяют обычное расписание на локальную дату, включая ночной хвост предыдущего дня.
+      properties:
+        restaurantId: { type: string, format: uuid }
+        version: { type: integer, format: int64, minimum: 1 }
+        observedAt: { type: string, format: date-time }
+        active: { type: boolean }
+        timezone: { type: string, description: Имя часового пояса IANA }
+        location:
+          type: object
+          required: [lat, lon]
+          properties:
+            lat: { type: number, minimum: -90, maximum: 90 }
+            lon: { type: number, minimum: -180, maximum: 180 }
+        deliveryEnabled: { type: boolean }
+        deliveryRadiusMeters: { type: integer, minimum: 0 }
+        workingHours:
+          type: array
+          items:
+            type: object
+            required: [dayOfWeek, opensMinute, closesMinute]
+            properties:
+              dayOfWeek: { type: integer, minimum: 1, maximum: 7, description: 1 — понедельник }
+              opensMinute: { type: integer, minimum: 0, maximum: 1439 }
+              closesMinute: { type: integer, minimum: 1, maximum: 1440 }
+        scheduleExceptions:
+          type: array
+          items:
+            type: object
+            required: [date, closed]
+            properties:
+              date: { type: string, format: date }
+              closed: { type: boolean, description: true — полностью закрыто }
+              opensMinute: { type: integer, minimum: 0, maximum: 1439, description: Обязательно при closed=false }
+              closesMinute: { type: integer, minimum: 1, maximum: 1440, description: Обязательно при closed=false }
 
     PromotionDiscount:
       type: object

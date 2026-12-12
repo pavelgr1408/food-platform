@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: orders-service — REST API
-  version: 1.13.0
+  version: 1.14.0
   description: >-
     Корзина, оформление и жизненный цикл заказа: расчёт суммы с учётом акций,
     выбор способа получения, оценка времени готовности (ETA), поиск заказа и
@@ -100,11 +100,10 @@ info:
     **Адрес и зона доставки (S7, долг №10).** Доставка требует координат адреса
     (`address.location`, клиент получает их от карты на своей стороне): без них —
     `422 ADDRESS_LOCATION_REQUIRED`. Расстояние от ресторана до адреса считается по
-    данным `getRestaurant` (`location`, `deliveryRadiusMeters`) и не должно превышать радиус
+    локальной реплике (`location`, `deliveryRadiusMeters`) и не должно превышать радиус
     доставки: иначе `422 ADDRESS_OUT_OF_ZONE` с расширением `distanceMeters`, `radiusMeters` и
     `hint=pickup`. Проверка выполняется при `setCartFulfillment` (раннее сообщение клиенту) и
-    повторно при `createOrder` (ресторан мог изменить радиус); недоступность restaurant-service
-    — `503 RESTAURANT_UNAVAILABLE` (fail-closed).
+    повторно при `createOrder` (ресторан мог изменить радиус); при отсутствии или просрочке снимка — `503 RESTAURANT_UNAVAILABLE` (fail-closed).
 
 
     **История заказов (долг №80).** `listOrders` (`GET /orders`) возвращает заказы аутентифицированного
@@ -177,12 +176,12 @@ paths:
         '400': { $ref: '_common.yaml#/components/responses/BadRequest' }
         '401': { $ref: '_common.yaml#/components/responses/Unauthorized' }
         '404':
-          description: Ресторан не найден или не активен (`RESTAURANT_NOT_FOUND`)
+          description: Свежий снимок помечает ресторан неактивным (`RESTAURANT_NOT_FOUND`)
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
         '503':
-          description: restaurant-service недоступен (`RESTAURANT_UNAVAILABLE`)
+          description: Снимок ресторана отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`)
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
@@ -235,7 +234,7 @@ paths:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
         '503':
-          description: Расписание ресторана недоступно (RESTAURANT_UNAVAILABLE)
+          description: Снимок расписания отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`)
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
@@ -324,7 +323,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/OutOfZoneProblem' }
         '503':
-          description: restaurant-service недоступен (`RESTAURANT_UNAVAILABLE`)
+          description: Снимок ресторана отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`)
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
@@ -432,7 +431,7 @@ paths:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
         '404':
-          description: Корзина не найдена (`CART_NOT_FOUND`)
+          description: Корзина не найдена (`CART_NOT_FOUND`) или ресторан неактивен (`RESTAURANT_NOT_FOUND`)
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
@@ -455,7 +454,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/OutOfZoneProblem' }
         '503':
-          description: menu-/restaurant-service недоступны (`MENU_UNAVAILABLE`, `RESTAURANT_UNAVAILABLE`); корзина сохранена
+          description: Меню недоступно или отсутствует свежий снимок ресторана (`MENU_UNAVAILABLE`, `RESTAURANT_UNAVAILABLE`); корзина сохранена
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
@@ -651,7 +650,7 @@ paths:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
         '422': { $ref: '_common.yaml#/components/responses/UnprocessableEntity' }
         '503':
-          description: Расписание ресторана недоступно (`RESTAURANT_UNAVAILABLE`)
+          description: Снимок расписания отсутствует или просрочен (`RESTAURANT_UNAVAILABLE`)
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }

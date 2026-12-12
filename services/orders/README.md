@@ -9,7 +9,7 @@
 | БД | `orders` (`postgres://orders:orders@localhost:5432/orders`) |
 | Контракт | `contracts/openapi/orders.yaml` (1.5.0); события — `contracts/asyncapi/kafka-events.yaml` (публикует `orders.state`, `orders.status`; потребляет `orders.payments.status`, `orders.dish.status`, `production.lead.time`) |
 | Probes | `GET /health/`, `GET /actuator/health`, `GET /metrics` |
-| Env | `DATABASE_URL` (обяз.), `HTTP_PORT`, `APP_ENV`, `LOG_LEVEL`, `AUTH_MODE`, `KAFKA_BROKERS` (пусто — relay выключен, события копятся в outbox), `MENU_URL`, `RESTAURANT_URL`, `UPSTREAM_TIMEOUT` (800ms), `PAYMENT_TIMEOUT` (15m), `PAYMENT_UNKNOWN_GRACE`, `LEAD_TIME_TTL` (15m), `CART_TTL` (168h), `JANITOR_INTERVAL` (30s), `NOT_RECEIVED_AFTER` (2h: готовый заказ на самовывоз без выдачи → `not_received`), `ETA_PREP_MINUTES`, `ETA_DELIVERY_MINUTES` |
+| Env | `DATABASE_URL` (обяз.), `HTTP_PORT`, `APP_ENV`, `LOG_LEVEL`, `AUTH_MODE`, `KAFKA_BROKERS` (пусто — relay и консьюмеры выключены, реплики не обновляются), `MENU_URL`, `RESTAURANT_AVAILABILITY_MAX_AGE` (2m), `UPSTREAM_TIMEOUT` (800ms), `PAYMENT_TIMEOUT` (15m), `PAYMENT_UNKNOWN_GRACE`, `LEAD_TIME_TTL` (15m), `CART_TTL` (168h), `JANITOR_INTERVAL` (30s), `NOT_RECEIVED_AFTER` (2h: готовый заказ на самовывоз без выдачи → `not_received`), `ETA_PREP_MINUTES`, `ETA_DELIVERY_MINUTES` |
 
 ## Запуск
 ```bash

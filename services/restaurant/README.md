@@ -1,7 +1,7 @@
 # restaurant-service
 
 Каталог ресторанов сети (UC-FND-01): поиск по геопозиции/адресу, карточка ресторана, режим работы.
-Read-only: данные загружаются seed'ом при старте, CRUD-API нет. Kafka не используется.
+CRUD-API нет, данные загружаются seed-ом. Сервис публикует снимки доступности через Kafka.
 
 | | |
 |---|---|
@@ -9,7 +9,7 @@ Read-only: данные загружаются seed'ом при старте, CR
 | БД | `restaurant` (`postgres://restaurant:restaurant@localhost:5432/restaurant`) |
 | Контракт | `contracts/openapi/restaurant.yaml` (1.2.0) |
 | Probes | `GET /health/` (liveness), `GET /actuator/health` (readiness с пингом БД), `GET /metrics` |
-| Env | `DATABASE_URL` (обяз.), `HTTP_PORT`, `APP_ENV`, `LOG_LEVEL`, `AUTH_MODE`, `SEED_ON_START` (`true` в dev-срезе) |
+| Env | `DATABASE_URL` (обяз.), `HTTP_PORT`, `APP_ENV`, `LOG_LEVEL`, `AUTH_MODE`, `SEED_ON_START` (`true` в dev-срезе), `KAFKA_BROKERS`, `AVAILABILITY_REFRESH_INTERVAL` (30s) |
 
 ## Запуск
 ```bash
@@ -19,7 +19,7 @@ make newman SERVICE=restaurant
 Быстрый цикл:
 ```bash
 make up
-DATABASE_URL='postgres://restaurant:restaurant@localhost:5432/restaurant?sslmode=disable' SEED_ON_START=true \
+DATABASE_URL='postgres://restaurant:restaurant@localhost:5432/restaurant?sslmode=disable' SEED_ON_START=true KAFKA_BROKERS=localhost:29092 \
   go run ./services/restaurant/cmd/restaurant-service
 ```
 

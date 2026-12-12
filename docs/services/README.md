@@ -18,7 +18,7 @@
 
 `tools/mock-externals` имитирует платёжный шлюз, кассу, производство, курьерскую систему и push для разработки и сквозной приёмки.
 
-AsyncAPI — версия 1.6.0.
+AsyncAPI — версия 1.7.0.
 
 ## Структура каждого документа
 
@@ -45,10 +45,10 @@ flowchart TB
   GW --> DEL[delivery]
   GW --> NTF[notification]
   ORD -->|validation| MENU
-  ORD -->|ресторан: расписание, зона| REST
   LOY -->|authorize| AUTH
   DEL -->|координаты ресторана| REST
   ORD ==>|orders.state, orders.status| K{{Kafka}}
+  REST ==>|restaurants.availability| K
   LOY ==>|promotions.discount| K
   PAY ==>|orders.payments.status, .link| K
   DEL ==>|orders.delivery.status| K
@@ -73,9 +73,10 @@ flowchart TB
 | `orders.payments.link` | payment | delivery |
 | `orders.delivery.status` | delivery | orders |
 | `promotions.discount` | loyalty | orders |
+| `restaurants.availability` | restaurant | orders |
 | `orders.dish.status`, `production.lead.time` | внешняя система производства (в dev — mock) | orders |
 
-Топики производства публикует внешняя система (не сервис платформы); подробности — `orders.md`. Restaurant и menu orders вызывает синхронно по HTTP.
+Топики производства публикует внешняя система (не сервис платформы); подробности — `orders.md`. Orders вызывает menu синхронно по HTTP и читает доступность ресторана из локальной реплики.
 
 ## Сквозной сценарий «заказ → доставка»
 

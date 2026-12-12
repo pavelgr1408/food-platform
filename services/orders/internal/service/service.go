@@ -1,6 +1,6 @@
 // Package service — сценарии orders-service: корзина, оформление заказа, автомат статусов.
 //
-// Внешние вызовы (menu, restaurant) выполняются ВНЕ транзакций БД; транзакция оформления
+// HTTP-вызовы menu выполняются ВНЕ транзакций БД; транзакция оформления
 // заказа атомарно пишет заказ, историю, события (outbox) и ответ под Idempotency-Key.
 package service
 
@@ -16,6 +16,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/domain"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/store"
 )
 
@@ -24,9 +25,9 @@ type MenuValidator interface {
 	Validate(ctx context.Context, restaurantID string, lines []clients.MenuLineInput) (clients.MenuResult, error)
 }
 
-// RestaurantGetter — restaurant-service.getRestaurant.
+// RestaurantGetter читает доступность из локальной реплики.
 type RestaurantGetter interface {
-	Get(ctx context.Context, id string) (clients.RestaurantInfo, error)
+	Get(ctx context.Context, id string, now time.Time) (restaurant.Info, error)
 }
 
 // Waker будит outbox-relay сразу после коммита (снижает задержку публикации).
@@ -138,7 +139,7 @@ var (
 	errCartClosed    = httpx.NewError(http.StatusConflict, "CART_CLOSED", "cart is already ordered and cannot be changed")
 	errCartChanged   = httpx.NewError(http.StatusConflict, "CART_CHANGED", "cart was changed concurrently, reload it and retry")
 	errMenuDown      = httpx.NewError(http.StatusServiceUnavailable, "MENU_UNAVAILABLE", "menu service is unavailable, the cart is kept; retry later")
-	errRestDown      = httpx.NewError(http.StatusServiceUnavailable, "RESTAURANT_UNAVAILABLE", "restaurant service is unavailable, retry later")
+	errRestDown      = httpx.NewError(http.StatusServiceUnavailable, "RESTAURANT_UNAVAILABLE", "restaurant availability data is unavailable, retry later")
 	errUnauth        = httpx.NewError(http.StatusUnauthorized, "UNAUTHENTICATED", "authentication is required unless guest=true")
 )
 
@@ -169,6 +170,18 @@ func (s *Service) upstreamErr(name string, err error, down *httpx.Error) error {
 	}
 	s.log.Warn("upstream call failed", "upstream", name, "error", err)
 	return down
+}
+
+func (s *Service) restaurant(ctx context.Context, id string, now time.Time) (restaurant.Info, error) {
+	info, err := s.rest.Get(ctx, id, now)
+	if errors.Is(err, restaurant.ErrInactive) {
+		return restaurant.Info{}, errRestNotFound
+	}
+	if err != nil {
+		s.log.WarnContext(ctx, "restaurant replica read failed", "restaurant_id", id, "error", err)
+		return restaurant.Info{}, errRestDown
+	}
+	return info, nil
 }
 
 func badParam(detail string) error {

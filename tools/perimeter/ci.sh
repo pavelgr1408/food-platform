@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Сквозная проверка периметра (S5, S7, S8) с NGINX в Docker: auth + restaurant + menu + orders + payment + delivery + loyalty (в режиме jwks)
 # + gateway на реальных бинарниках и Postgres; затем newman: коллекции auth (напрямую) и gateway (через периметр).
-# Kafka нет: orders/payment работают без relay; сценарии периметра её не требуют.
+# kfake передаёт снимки доступности из restaurant в orders.
 #   DB_ADMIN_URL — админский URL Postgres (по умолчанию postgres://postgres:postgres@localhost:5432/postgres)
 #   NEWMAN       — команда запуска newman (по умолчанию: newman, иначе npx -y newman@6)
 #   HOLD=1       — не запускать newman, оставить стенд поднятым (отладка), остановить по Ctrl+C
@@ -35,6 +35,11 @@ for svc in auth restaurant menu orders payment delivery loyalty; do
   go build -o "$WORK/$svc" "./services/$svc/cmd/$svc-service"
 done
 
+go build -o "$WORK/kfake" ./tools/kfake-broker
+BROKER=127.0.0.1:19092
+"$WORK/kfake" -port 19092 >"$WORK/kfake.log" 2>&1 &
+PIDS+=("$!")
+
 JWKS=http://localhost:8081/auth/.well-known/jwks.json
 start() { # имя порт [env...]
   local name=$1 port=$2; shift 2
@@ -44,12 +49,14 @@ start() { # имя порт [env...]
 }
 
 start auth 8081 SEED_ON_START=true BCRYPT_COST=10 JWT_PRIVATE_KEY_PATH="$WORK/private.pem" JWT_PUBLIC_KEY_PATH="$WORK/public.pem" JWT_KEY_ID=ci-key
+AUTH_PID=$!
 for entry in "restaurant 8082" "menu 8083" "orders 8084" "payment 8085" "delivery 8087" "loyalty 8086"; do
   set -- $entry
   extra=()
   case $1 in
-    restaurant|menu) extra=(SEED_ON_START=true) ;;
-    orders) extra=(MENU_URL=http://localhost:8083 RESTAURANT_URL=http://localhost:8082) ;;
+    restaurant) extra=(SEED_ON_START=true KAFKA_BROKERS="$BROKER") ;;
+    menu) extra=(SEED_ON_START=true) ;;
+    orders) extra=(MENU_URL=http://localhost:8083 KAFKA_BROKERS="$BROKER") ;;
     payment) extra=(GATEWAY_URL=http://localhost:9091) ;;
     delivery) extra=(RESTAURANT_URL=http://localhost:8082) ;;
     loyalty) extra=(AUTH_URL=http://localhost:8081) ;;
@@ -78,6 +85,7 @@ for port in 8081 8082 8083 8084 8085 8086 8186 8087 8080; do
     sleep 1
   done
 done
+tools/contract-check/wait-availability.sh "$(dburl orders)" || { tail -n 30 "$WORK"/*.log; exit 1; }
 echo "стенд поднят: gateway :8080 → auth :8081, restaurant :8082, menu :8083, orders :8084, payment :8085, loyalty :8086, delivery :8087"
 
 if [ "${HOLD:-}" = 1 ]; then
@@ -145,7 +153,7 @@ c=$(code "$G/auth/me" -H "Authorization: Bearer $T")
 echo "== chaos: auth недоступен (fail-closed для JWT, гость и каталог доступны)"
 T=$(login +79990000000 123456)
 $NEW run postman/gateway/gateway.postman_collection.json -e postman/gateway/local.postman_environment.json --folder "5. Ограничения" || rc=$?
-kill "${PIDS[0]}" 2>/dev/null || true
+kill "$AUTH_PID" 2>/dev/null || true
 sleep 1
 c=$(code -X POST "$G/orders" -H "Authorization: Bearer $T" -H "Idempotency-Key: chaos-$RANDOM" -H "$JSON" -d "$ORDER")
 [ "$c" = 503 ] && echo "ok: 503 AUTH_UNAVAILABLE" || fail "sensitive with auth down: want 503, got $c"
