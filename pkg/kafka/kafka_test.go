@@ -113,6 +113,47 @@ func TestRelayDeliversAfterProducerCrash(t *testing.T) {
 	}
 }
 
+func TestRelayPreservesKeyOrderAcrossLocksAndRetries(t *testing.T) {
+	ctx, pool := setup(t)
+	first := mustEvent(t, "promotions.discount", "a", 1)
+	second := mustEvent(t, first.Topic, first.Key, 2)
+	other := mustEvent(t, first.Topic, "b", 1)
+	for _, ev := range []kafka.Event{first, second, other} {
+		if err := kafka.Enqueue(ctx, pool, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Другая реплика уже выбрала первую версию и держит её до подтверждения Kafka.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, `SELECT id FROM outbox WHERE event_id = $1 FOR UPDATE`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	pub := &fakePub{}
+	relay := &kafka.Relay{Pool: pool, Pub: pub, PreserveKeyOrder: true}
+	if n, err := relay.Flush(ctx); err != nil || n != 1 || pub.got[0].ID != other.ID {
+		t.Fatalf("only the independent key can progress: n=%d err=%v events=%v", n, err, pub.got)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	pub.fail.Store(true)
+	if n, err := relay.Flush(ctx); err == nil || n != 0 {
+		t.Fatalf("expected publish error: n=%d err=%v", n, err)
+	}
+	pub.fail.Store(false)
+	for i, want := range []kafka.Event{first, second} {
+		if n, err := relay.Flush(ctx); err != nil || n != 1 || pub.got[i+1].ID != want.ID {
+			t.Fatalf("expected version %d only: n=%d err=%v events=%v", i+1, n, err, pub.got)
+		}
+	}
+}
+
 func TestConcurrentRelaysNoDuplicates(t *testing.T) {
 	ctx, pool := setup(t)
 	for i := 0; i < 200; i++ {

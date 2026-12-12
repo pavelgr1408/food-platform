@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Сквозная проверка S8 без Docker: loyalty → Kafka (kfake, in-memory) → orders → скидка в корзине и заказе.
 # Реальные бинарники restaurant, menu, orders, loyalty (AUTH_MODE=dev) на Postgres + tools/kfake-broker; затем newman:
-# папка «12. S8» коллекции postman/e2e.
+# папка «12. S8» коллекции postman/e2e и проверка срока при остановке loyalty (Python 3).
 #   DB_ADMIN_URL — админский URL Postgres (по умолчанию postgres://postgres:postgres@localhost:5432/postgres)
 #   NEWMAN       — команда запуска newman (по умолчанию: newman, иначе npx -y newman@6)
 set -euo pipefail
@@ -62,6 +62,7 @@ start restaurant "$P_RESTAURANT" SEED_ON_START=true
 start menu "$P_MENU" SEED_ON_START=true
 start orders "$P_ORDERS" MENU_URL=http://localhost:$P_MENU PROMOTION_CACHE_TTL=500ms
 start loyalty "$P_LOYALTY"
+loyalty_pid=$!
 
 for port in $P_RESTAURANT $P_MENU $P_ORDERS $P_LOYALTY; do
   for i in $(seq 1 60); do
@@ -76,5 +77,9 @@ tools/contract-check/wait-availability.sh "$(dburl orders)" || { tail -n 30 "$WO
 rc=0
 $NEW run postman/e2e/e2e.postman_collection.json -e postman/e2e/local.postman_environment.json \
   --folder "12. S8: акция → скидка в корзине и заказе (loyalty → Kafka → orders)" || rc=$?
+if [ "$rc" = 0 ]; then
+  python3 tools/loyalty-e2e/expiry.py "http://localhost:$P_LOYALTY" "http://localhost:$P_MENU" \
+    "http://localhost:$P_ORDERS" "$loyalty_pid" || rc=$?
+fi
 [ "$rc" = 0 ] || { echo "--- логи сервисов"; tail -n 40 "$WORK"/*.log; }
 exit "$rc"

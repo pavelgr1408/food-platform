@@ -129,21 +129,26 @@ func TestPromotionVersionsStaleDuplicateCompleted(t *testing.T) {
 }
 
 func TestPromotionValidityWindow(t *testing.T) {
-	e := promoEnv(t)
+	e := newEnv(t) // с кэшем: время проверяется даже для уже загруженных снимков
 	p := percent15(promoA, 1, "active")
-	p["validFrom"] = "2026-10-18T10:00:00Z" // через час после «сейчас»
+	p["validFrom"] = "2026-10-18T10:00:00Z"
 	p["validTo"] = "2026-10-18T12:00:00Z"
 	e.mustFeed(t, p)
+	e.clock.Advance(time.Hour - time.Second)
 	if v := e.cartWith(t, ""); v.DiscountTotal != 0 {
-		t.Fatalf("not started yet: %d", v.DiscountTotal)
+		t.Fatalf("before validFrom: %d", v.DiscountTotal)
 	}
-	e.clock.Advance(90 * time.Minute)
+	e.clock.Advance(time.Second)
 	if v := e.cartWith(t, ""); v.DiscountTotal != 15075 {
-		t.Fatalf("in window: %d", v.DiscountTotal)
+		t.Fatalf("at validFrom: %d", v.DiscountTotal)
 	}
-	e.clock.Advance(3 * time.Hour)
+	e.clock.Advance(2*time.Hour - time.Second)
+	if v := e.cartWith(t, ""); v.DiscountTotal != 15075 {
+		t.Fatalf("before validTo: %d", v.DiscountTotal)
+	}
+	e.clock.Advance(time.Second)
 	if v := e.cartWith(t, ""); v.DiscountTotal != 0 {
-		t.Fatalf("expired by validTo: %d", v.DiscountTotal)
+		t.Fatalf("at validTo: %d", v.DiscountTotal)
 	}
 }
 
