@@ -28,12 +28,6 @@ function routeFor(r, path) {
     return routes.find(route => route.method === method && route.match.test(path));
 }
 
-function authLimitKey(r) {
-    const path = requestPath(r);
-    const route = path && routeFor(r, path);
-    return route && route.limit === 'auth' ? r.variables.remote_addr : '';
-}
-
 const errors = {
     401: ['UNAUTHORIZED', 'Authentication required or invalid token'],
     403: ['FORBIDDEN', 'Insufficient permissions'],
@@ -126,10 +120,13 @@ async function dispatch(r) {
         }
         r.variables.verified_subject = subject;
     }
+    if (route.limit === 'auth') {
+        r.variables.auth_limit_key = r.variables.remote_addr;
+    }
     r.variables.upstream_service = route.upstream;
     const uri = r.variables.request_uri;
     r.variables.upstream_uri = r.variables.edge_spa ? uri.slice(4) : uri;
     r.internalRedirect('@backend');
 }
 
-export default { authLimitKey, dispatch, nginxError };
+export default { dispatch, nginxError };

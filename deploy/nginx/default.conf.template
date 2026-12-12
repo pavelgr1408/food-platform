@@ -35,7 +35,7 @@ js_var $upstream_service;
 js_var $upstream_uri;
 js_var $verified_subject;
 js_var $problem_status;
-js_set $auth_limit_key edge.authLimitKey;
+js_var $auth_limit_key;
 
 map $verified_subject $api_limit_key {
     "" ip:$remote_addr;
@@ -47,6 +47,8 @@ limit_req_zone $auth_limit_key zone=auth_ip:1m rate=30r/m;
 limit_req_zone $api_limit_key zone=api:10m rate=50r/s;
 limit_req_zone $binary_remote_addr zone=webhooks:1m rate=20r/s;
 limit_req_status 429;
+limit_conn_zone $binary_remote_addr zone=entry_connections:10m;
+limit_conn_status 429;
 
 server {
     listen 8080;
@@ -70,8 +72,7 @@ server {
     error_page 504 = @upstream_timeout;
 
     location / {
-        limit_req zone=entry_ip burst=199 nodelay;
-        limit_req zone=auth_ip burst=29 nodelay;
+        limit_conn entry_connections 64;
         js_content edge.dispatch;
     }
 
@@ -92,6 +93,8 @@ server {
     }
 
     location @backend {
+        limit_req zone=entry_ip burst=199 nodelay;
+        limit_req zone=auth_ip burst=29 nodelay;
         limit_req zone=api burst=99 nodelay;
         include /etc/nginx/proxy.conf;
         proxy_pass http://$edge_upstream$upstream_uri;

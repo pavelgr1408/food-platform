@@ -1,9 +1,9 @@
-FROM nginx:1.28-alpine
+FROM nginx:1.30-alpine
 
 COPY deploy/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/nginx/proxy.conf deploy/nginx/perimeter.js deploy/nginx/routes.json /etc/nginx/
-RUN chown nginx:nginx /etc/nginx/conf.d
+RUN rm /etc/nginx/conf.d/default.conf && chown nginx:nginx /etc/nginx/conf.d
 ENV NGINX_ENVSUBST_FILTER="^EDGE_" \
     EDGE_RESOLVER=127.0.0.11 \
     EDGE_AUTH_ADDR=auth:8081 EDGE_RESTAURANT_ADDR=restaurant:8082 EDGE_MENU_ADDR=menu:8083 \

@@ -6,7 +6,7 @@
 
 ## Сбор и панели
 
-В 12:24 UTC Prometheus подтвердил `UP` для всех девяти целей: `auth`, `delivery`, `gateway`, `loyalty`, `menu`, `notification`, `orders`, `payment` и `restaurant`. Scrape добавляет `job="food-platform"` и `component` из адреса цели. Бизнес- и RED-метрики также несут `service` из реестра приложения. Gateway отдаёт метрики на 9100, остальные цели используют порты своих HTTP-сервисов. [Scrape-конфигурация](../deploy/compose/monitoring/prometheus.yml) · [HTTP-коллектор](../pkg/metrics/metrics.go) · [Gateway](../services/gateway/cmd/gateway-service/main.go)
+В 12:24 UTC Prometheus подтвердил `UP` для всех девяти целей: `auth`, `delivery`, `gateway`, `loyalty`, `menu`, `notification`, `orders`, `payment` и `restaurant`. Scrape добавляет `job="food-platform"` и `component` из адреса цели. Бизнес- и RED-метрики также несут `service` из реестра приложения. Gateway отдаёт метрики на 9100, остальные цели используют порты своих HTTP-сервисов. [Scrape-конфигурация](../deploy/compose/monitoring/prometheus.yml) · [HTTP-коллектор](../pkg/metrics/metrics.go) · [Gateway](https://github.com/pavelgr1408/food-platform/blob/b6029c4f22365d247922ad6b9153f5f8bf301da2/services/gateway/cmd/gateway-service/main.go)
 
 Для четырёх дашбордов сверены выражения в репозитории и ответы Grafana API. Каждый запрос панели выполнен через datasource `food-prometheus` за интервал 2026-12-08 12:25:16 — 2026-12-09 12:25:16 UTC с шагом 60 с. Для детализации проверены все девять значений `component`. [Provisioning datasource](../deploy/compose/monitoring/grafana/provisioning/datasources/prometheus.yml) · [Дашборды](../deploy/compose/monitoring/grafana/dashboards)
 

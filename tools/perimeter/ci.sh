@@ -15,7 +15,7 @@ PIDS=()
 EDGE_CONTAINER=""
 
 cleanup() {
-  if [ -n "$EDGE_CONTAINER" ]; then docker stop "$EDGE_CONTAINER" >/dev/null || true; fi
+  if [ -n "$EDGE_CONTAINER" ]; then docker stop "$EDGE_CONTAINER" >/dev/null 2>&1 || true; docker rm "$EDGE_CONTAINER" >/dev/null; fi
   for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
   wait 2>/dev/null || true
   rm -rf "$WORK"
@@ -60,8 +60,9 @@ done
 cp "$WORK/loyalty" "$WORK/loyalty_dev"
 start loyalty_dev 8186 AUTH_MODE=dev
 docker build -q -f deploy/nginx/Dockerfile -t food/gateway:perimeter-check .
+docker run --rm food/gateway:perimeter-check nginx -t
 # Linux host networking works on CI. On Docker Desktop it requires enabling host networking.
-EDGE_CONTAINER=$(docker run --rm -d --network host \
+EDGE_CONTAINER=$(docker run -d --network host \
   -e EDGE_AUTH_ADDR=127.0.0.1:8081 -e EDGE_RESTAURANT_ADDR=127.0.0.1:8082 \
   -e EDGE_MENU_ADDR=127.0.0.1:8083 -e EDGE_ORDERS_ADDR=127.0.0.1:8084 \
   -e EDGE_PAYMENT_ADDR=127.0.0.1:8085 -e EDGE_LOYALTY_ADDR=127.0.0.1:8086 \
