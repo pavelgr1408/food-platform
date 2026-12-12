@@ -86,8 +86,21 @@ test("гость: от поиска до оплаченного заказа", a
   await expect(page.getByText(/Выбрано: самовывоз/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Около 20 мин после принятия заказа (типовое время)." })).toBeVisible();
   await page.getByRole("radio", { name: "Картой онлайн" }).check({ force: true });
-  await page.getByLabel(/Телефон \(обязательно\)/).fill("8 999 123 45 67");
-  await page.getByRole("button", { name: /Оформить заказ/ }).click();
+  const phone = page.getByLabel("Телефон (обязательно)");
+  const place = page.getByRole("button", { name: /Оформить заказ/ });
+  await expect(phone).toHaveAccessibleDescription("+7");
+  await expect(place).toBeDisabled();
+  await phone.pressSequentially("8999123456");
+  await expect(phone).toHaveValue("999123456");
+  await expect(phone).toHaveAttribute("aria-invalid", "true");
+  await expect(place).toBeDisabled();
+  await phone.pressSequentially("7");
+  await expect(phone).toHaveValue("9991234567");
+  const orderRequest = page.waitForRequest((request) =>
+    request.method() === "POST" && new URL(request.url()).pathname === "/api/orders",
+  );
+  await place.click();
+  expect((await orderRequest).postDataJSON().contact.phone).toBe("+79991234567");
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/R1-\d{6}-\d{4}/);
   await page.getByRole("button", { name: /Оплатить 299/ }).click();

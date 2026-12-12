@@ -62,22 +62,25 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string | null;
   hint?: string;
   icon?: IconName;
+  prefix?: string;
   hideLabel?: boolean;
 }
 
 export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
-  { label, error, hint, icon, hideLabel, className, id: customId, "aria-describedby": describedBy, ...props }, ref,
+  { label, error, hint, icon, prefix, hideLabel, className, id: customId, "aria-describedby": describedBy, ...props }, ref,
 ) {
   const generatedId = useId();
   const id = customId ?? generatedId;
   const messageId = error || hint ? `${id}-message` : undefined;
+  const prefixId = prefix ? `${id}-prefix` : undefined;
   return (
     <div className={cx("min-w-0", className)}>
       <label htmlFor={id} className={hideLabel ? "sr-only" : "mb-1.5 block text-sm font-semibold"}>{label}</label>
       <div className="relative">
-        {icon ? <Icon name={icon} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" /> : null}
+        {prefix ? <span id={prefixId} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">{prefix}</span>
+          : icon ? <Icon name={icon} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" /> : null}
         <input ref={ref} id={id} {...props} aria-invalid={error ? true : props["aria-invalid"]}
-          aria-describedby={cx(describedBy, messageId) || undefined} className={cx("fp-control", icon && "ps-10")} />
+          aria-describedby={cx(describedBy, prefixId, messageId) || undefined} className={cx("fp-control", (prefix || icon) && "ps-10")} />
       </div>
       {error ? <p id={messageId} role="alert" className="mt-1 text-sm font-medium text-error-strong">{error}</p>
         : hint ? <p id={messageId} className="mt-1 text-sm text-muted">{hint}</p> : null}

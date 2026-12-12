@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isApiError, type ApiError, type Cart as CartT, type PaymentMethodType, type UnavailableItem } from "@fp/api";
-import { formatMoney, isE164, normalizePhone } from "@fp/shared";
+import { formatMoney } from "@fp/shared";
 import { useApi } from "../app/api-context";
 import { useAuth } from "../app/auth";
 import { Button, Empty, Field, Notice, Price, QtyStepper, RadioOption, Skeleton, StickyActionBar, Surface, buttonStyle } from "../components/ui";
@@ -268,6 +268,24 @@ function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 /* ---------------- Контакты, оплата, оформление ---------------- */
+const PHONE_PREFIX = "+7";
+const PHONE_LENGTH = 10;
+
+function nationalPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, "");
+  const hasPlus = raw.trimStart().startsWith("+");
+  if (hasPlus && !digits.startsWith("7")) return null;
+  if (hasPlus || (digits.length === PHONE_LENGTH + 1 && /^[78]/.test(digits))) {
+    return digits.slice(1);
+  }
+  return digits;
+}
+
+function prefilledPhone(raw: string): string {
+  const digits = nationalPhone(raw);
+  return digits !== null && digits.length <= PHONE_LENGTH ? digits : "";
+}
+
 function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
   cart: CartT; isAuthed: boolean; defaultPhone?: string; onDone: (o: import("@fp/api").Order) => void; onUnavailable: (i: UnavailableItem[]) => void;
 }) {
@@ -275,10 +293,10 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
   const qc = useQueryClient();
   const nav = useNavigate();
   const saved = useMemo(() => localContact.get(), []);
-  const [phone, setPhone] = useState(defaultPhone ?? saved.phone ?? "");
+  const [phone, setPhone] = useState(() => prefilledPhone(defaultPhone ?? saved.phone ?? ""));
   const [name, setName] = useState(saved.name ?? "");
   const [email, setEmail] = useState(saved.email ?? "");
-  useEffect(() => { if (defaultPhone && !phone) setPhone(defaultPhone); }, [defaultPhone]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (defaultPhone && !phone) setPhone(prefilledPhone(defaultPhone)); }, [defaultPhone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fType = cart.fulfillment?.type;
   const allowed = fType ? PAY_BY[fType] : [];
@@ -286,8 +304,8 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
   // UC-ORD-01: при смене способа получения выбор сбрасывается
   useEffect(() => { setMethod((m) => (m && allowed.includes(m) ? m : null)); }, [fType]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const normPhone = normalizePhone(phone);
-  const phoneErr = phone && !isE164(normPhone) ? "Формат: +79991234567" : null;
+  const normPhone = phone.length === PHONE_LENGTH ? PHONE_PREFIX + phone : "";
+  const phoneErr = phone && !normPhone ? "Введите 10 цифр после +7" : null;
   const emailErr = email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "Проверьте адрес почты" : null;
 
   /** Idempotency-Key живёт для одного и того же запроса; после любого 4xx или смены тела нужен новый (UC-ORD-08). */
@@ -323,8 +341,8 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
   });
   const error = place.error as ApiError | null;
 
-  const ready = !!fType && !!method && (isAuthed || isE164(normPhone)) && !phoneErr && !emailErr && cart.items.every((i) => i.available);
-  const missing = !fType ? "Выберите способ получения" : !method ? "Выберите способ оплаты" : !isAuthed && !isE164(normPhone) ? "Укажите телефон" : null;
+  const ready = !!fType && !!method && (isAuthed || !!normPhone) && !phoneErr && !emailErr && cart.items.every((i) => i.available);
+  const missing = !fType ? "Выберите способ получения" : !method ? "Выберите способ оплаты" : !isAuthed && !phone ? "Укажите телефон" : null;
 
   // CART_CLOSED: корзина уже оформлена — открываем заказ
   useEffect(() => {
@@ -336,8 +354,30 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
       <Surface>
         <StepTitle n={2}>Контакты</StepTitle>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label={isAuthed ? "Телефон" : "Телефон (обязательно)"} type="tel" inputMode="tel" autoComplete="tel" aria-required={!isAuthed || undefined} value={phone} onChange={(e) => setPhone(e.target.value)}
-            onBlur={() => setPhone(normalizePhone(phone))} error={phoneErr ?? (error?.code === "CONTACT_REQUIRED" ? errorText(error) : null)} placeholder="+7 999 123-45-67" />
+          <Field label={isAuthed ? "Телефон" : "Телефон (обязательно)"} prefix={PHONE_PREFIX} type="tel" inputMode="numeric" autoComplete="tel-national"
+            aria-required={!isAuthed || undefined} value={phone} placeholder="9991234567"
+            onChange={(e) => {
+              const raw = e.currentTarget.value;
+              const { inputType, data } = e.nativeEvent as InputEvent;
+              const typed = inputType === "insertText" && data?.length === 1;
+              // При наборе с пустого поля 7 и 8 считаются попыткой ввести префикс.
+              if (!phone && /^[78]$/.test(raw)) return;
+              const digits = typed ? raw.replace(/\D/g, "") : nationalPhone(raw);
+              if (digits !== null && digits.length <= PHONE_LENGTH) setPhone(digits);
+            }}
+            onPaste={(e) => {
+              e.preventDefault();
+              const digits = nationalPhone(e.clipboardData.getData("text"));
+              if (!digits) return;
+              const input = e.currentTarget;
+              const start = input.selectionStart ?? phone.length;
+              const end = input.selectionEnd ?? start;
+              const next = phone.slice(0, start) + digits + phone.slice(end);
+              if (next.length > PHONE_LENGTH) return;
+              input.setRangeText(digits, start, end, "end");
+              setPhone(next);
+            }}
+            error={phoneErr ?? (error?.code === "CONTACT_REQUIRED" ? errorText(error) : null)} />
           <Field label="Имя" autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} hint="Необязательно" />
           <Field label="Почта" type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} error={emailErr} hint="Необязательно. Письма пока не отправляем." className="md:col-span-2" />
         </div>
@@ -356,7 +396,7 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
       {error && !dialog ? <Notice>{errorText(error)}{error.code === "IDEMPOTENCY_IN_PROGRESS" ? " Нажмите ещё раз через пару секунд." : ""}</Notice> : null}
       <StickyActionBar>
         {missing ? <p className="text-center text-sm text-muted" role="status">{missing}</p> : null}
-        <Button variant="primary" cta className="w-full" disabled={!ready} loading={place.isPending} onClick={() => { if (placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>
+        <Button variant="primary" cta className="w-full" disabled={!ready} loading={place.isPending} onClick={() => { if (!ready || placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>
           {place.isPending ? "Оформляем…" : `Оформить заказ · ${formatMoney(cart.total.amount, cart.total.currency)}`}
         </Button>
       </StickyActionBar>
@@ -368,7 +408,7 @@ function Checkout({ cart, isAuthed, defaultPhone, onDone, onUnavailable }: {
             Новая сумма заказа — <strong>{formatMoney(cart.total.amount, cart.total.currency)}</strong>. Заказ ещё не создан.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => { setDialog(null); if (placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>Подтвердить</Button>
+            <Button variant="primary" onClick={() => { setDialog(null); if (!ready || placeBusy.current) return; placeBusy.current = true; place.mutate(); }}>Подтвердить</Button>
             <Button variant="outline" onClick={() => setDialog(null)}>Вернуться</Button>
           </div>
         </Modal>
