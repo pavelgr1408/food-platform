@@ -62,7 +62,10 @@ start loyalty_dev 8186 AUTH_MODE=dev
 docker build -q -f deploy/nginx/Dockerfile -t food/gateway:perimeter-check .
 docker run --rm food/gateway:perimeter-check nginx -t
 # Linux host networking works on CI. On Docker Desktop it requires enabling host networking.
-EDGE_CONTAINER=$(docker run -d --network host \
+# Run with the UID and writable directories declared by the Kubernetes chart.
+EDGE_CONTAINER=$(docker run -d --network host --read-only --user 65532:65532 \
+  --tmpfs /tmp:uid=65532,gid=65532 \
+  --tmpfs /etc/nginx/conf.d:uid=65532,gid=65532,mode=0755 \
   -e EDGE_AUTH_ADDR=127.0.0.1:8081 -e EDGE_RESTAURANT_ADDR=127.0.0.1:8082 \
   -e EDGE_MENU_ADDR=127.0.0.1:8083 -e EDGE_ORDERS_ADDR=127.0.0.1:8084 \
   -e EDGE_PAYMENT_ADDR=127.0.0.1:8085 -e EDGE_LOYALTY_ADDR=127.0.0.1:8086 \

@@ -500,13 +500,13 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                     containerInstance staffApp
                 }
                 deploymentNode "Compose bridge · Compose" "Полный профиль make up. IP контейнеров условны. Сервисы обнаруживаются по DNS-имени Compose." "Docker Compose" {
-                    deploymentNode "web-app · 192.0.2.10" "HTTP 3000. Хост :3000 → :3000." "nginx-unprivileged 1.27 Alpine · хост :3000 → :3000" {
+                    deploymentNode "web-app · 192.0.2.10" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance customerHost
                     }
-                    deploymentNode "web-app-staff · 192.0.2.11" "HTTP 3000. Хост :3001 → :3000." "nginx-unprivileged 1.27 Alpine · хост :3001 → :3000" {
+                    deploymentNode "web-app-staff · 192.0.2.11" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance staffHost
                     }
-                    deploymentNode "gateway · 192.0.2.20" "Локальные входы API и обоих SPA." "NGINX / Docker" {
+                    deploymentNode "gateway · 192.0.2.20" "Loopback :8080 для API, :3000 и :3001 для двух SPA." "NGINX / Docker" {
                         containerInstance gateway
                     }
                     deploymentNode "auth · 192.0.2.21" "HTTP 8081. Хост :8081 → :8081." "Go / Docker · :8081" {
@@ -564,10 +564,10 @@ workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platf
                     containerInstance staffApp
                 }
                 deploymentNode "Compose bridge · Observe" "Полный профиль make observe-up. IP контейнеров условны. Сервисы обнаруживаются по DNS-имени Compose." "Docker Compose" {
-                    deploymentNode "web-app · 198.51.100.10" "HTTP 3000. 127.0.0.1:3080 → :3000." "nginx-unprivileged 1.27 Alpine · 127.0.0.1:3080 → :3000" {
+                    deploymentNode "web-app · 198.51.100.10" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance customerHost
                     }
-                    deploymentNode "web-app-staff · 198.51.100.11" "HTTP 3000. 127.0.0.1:3081 → :3000." "nginx-unprivileged 1.27 Alpine · 127.0.0.1:3081 → :3000" {
+                    deploymentNode "web-app-staff · 198.51.100.11" "Внутренний HTTP :3000." "nginx-unprivileged 1.27 Alpine · :3000" {
                         containerInstance staffHost
                     }
                     deploymentNode "gateway · 198.51.100.20" "Публикует :3080 и :3081 для двух SPA и API." "NGINX / Docker" {
