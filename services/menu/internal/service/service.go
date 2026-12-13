@@ -6,14 +6,14 @@ import (
 	"errors"
 
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
-	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"github.com/pavelgr1408/food-platform/services/menu/internal/store"
 )
 
 // Repository — то, что сервису нужно от хранилища.
 type Repository interface {
-	GetMenu(ctx context.Context, restaurantID string) (domain.Menu, error)
-	LoadItems(ctx context.Context, restaurantID string, itemIDs []string) (int64, string, map[string]domain.Item, error)
+	GetMenu(ctx context.Context, restaurantID string) (menucatalog.Menu, error)
+	LoadItems(ctx context.Context, restaurantID string, itemIDs []string) (int64, string, map[string]menucatalog.Item, error)
 }
 
 // Service — сценарии меню.
@@ -25,23 +25,23 @@ func New(repo Repository) *Service { return &Service{Repo: repo} }
 var errNoMenu = httpx.NewError(404, "MENU_NOT_FOUND", "menu not found for restaurant")
 
 // Menu возвращает меню ресторана.
-func (s *Service) Menu(ctx context.Context, restaurantID string) (domain.Menu, error) {
+func (s *Service) Menu(ctx context.Context, restaurantID string) (menucatalog.Menu, error) {
 	m, err := s.Repo.GetMenu(ctx, restaurantID)
 	if errors.Is(err, store.ErrNotFound) {
-		return domain.Menu{}, errNoMenu
+		return menucatalog.Menu{}, errNoMenu
 	}
 	return m, err
 }
 
 // Validation — результат проверки с версией и валютой меню.
 type Validation struct {
-	domain.Result
+	menucatalog.Result
 	MenuVersion int64
 	Currency    string
 }
 
 // Validate проверяет строки против актуального меню одной выборкой из БД.
-func (s *Service) Validate(ctx context.Context, restaurantID string, lines []domain.Line) (Validation, error) {
+func (s *Service) Validate(ctx context.Context, restaurantID string, lines []menucatalog.Line) (Validation, error) {
 	seen := make(map[string]struct{}, len(lines))
 	ids := make([]string, 0, len(lines))
 	for _, l := range lines {
@@ -57,5 +57,5 @@ func (s *Service) Validate(ctx context.Context, restaurantID string, lines []dom
 	if err != nil {
 		return Validation{}, err
 	}
-	return Validation{Result: domain.Validate(items, lines), MenuVersion: ver, Currency: cur}, nil
+	return Validation{Result: menucatalog.Validate(items, lines), MenuVersion: ver, Currency: cur}, nil
 }

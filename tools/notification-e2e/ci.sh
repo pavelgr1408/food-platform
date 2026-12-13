@@ -51,7 +51,7 @@ done
 go build -o "$WORK/kfake" ./tools/kfake-broker
 go build -o "$WORK/mocks" ./tools/mock-externals
 
-"$WORK/kfake" -port "$P_KAFKA" -topics "orders.state,orders.status,orders.status.dlq,orders.dish.status,orders.payments.status,orders.payments.link,orders.delivery.status,production.lead.time,promotions.discount,restaurants.availability,restaurants.availability.dlq" >"$WORK/kfake.log" 2>&1 &
+"$WORK/kfake" -port "$P_KAFKA" -topics "orders.state,orders.status,orders.status.dlq,orders.dish.status,orders.payments.status,orders.payments.link,orders.delivery.status,production.lead.time,promotions.discount,restaurants.availability,restaurants.availability.dlq,menus.snapshot,menus.snapshot.dlq" >"$WORK/kfake.log" 2>&1 &
 PIDS+=("$!")
 sleep 1
 
@@ -67,7 +67,7 @@ start() { # имя порт [env...]
 }
 start restaurant "$P_RESTAURANT" SEED_ON_START=true
 start menu "$P_MENU" SEED_ON_START=true
-start orders "$P_ORDERS" MENU_URL=http://localhost:$P_MENU
+start orders "$P_ORDERS"
 start notification "$P_NOTIFICATION" SEND_BACKOFF=500ms \
   PUSH_APNS_URL=http://localhost:$P_PUSH PUSH_FCM_URL=http://localhost:$P_PUSH PUSH_HMS_URL=http://localhost:$P_PUSH
 

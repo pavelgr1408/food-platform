@@ -109,6 +109,26 @@ func (s *Service) reconcileInit(ctx context.Context, p domain.Payment) string {
 		s.log.ErrorContext(ctx, "reconcile: order replica is missing", "payment_id", p.ID, "error", err)
 		return "error"
 	}
+	if p.Method == domain.MethodCourierCard && !p.MenuChecked {
+		reason, err := s.orderPaymentClosure(ctx, p)
+		if err != nil {
+			return "error"
+		}
+		if reason != "" || o.Method != p.Method {
+			return s.settle(ctx, p, domain.StatusDeclined, nonEmpty(reason, "fulfillment_changed"), "")
+		}
+		if _, err := s.reserveMenu(ctx, o); err != nil {
+			var unavailable *ItemsUnavailableError
+			if errors.As(err, &unavailable) {
+				return s.settle(ctx, p, domain.StatusDeclined, "items_unavailable", "")
+			}
+			return "error"
+		}
+		if err := s.st.MarkMenuChecked(ctx, s.pool, p.ID); err != nil {
+			return "error"
+		}
+	}
+
 	res, err := s.gwCreate(ctx, p, o.Number)
 	switch {
 	case err == nil:

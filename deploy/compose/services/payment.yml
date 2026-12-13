@@ -8,6 +8,7 @@ services:
         TARGET: ./services/payment/cmd/payment-service
     environment:
       APP_ENV: dev
+      MENU_URL: http://menu:8083
       HTTP_PORT: "8085"
       DATABASE_URL: postgres://payment:payment@postgres:5432/payment?sslmode=disable
       KAFKA_BROKERS: kafka:9092

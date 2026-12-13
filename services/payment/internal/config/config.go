@@ -27,6 +27,8 @@ type Config struct {
 	Auth         authclient.Options // AUTH_MODE (dev|jwks), AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE
 	KafkaBrokers []string
 	OrdersURL    string
+	MenuURL      string
+	MenuTimeout  time.Duration
 
 	GatewayURL     string        // платёжный шлюз (в dev — mock-externals)
 	GatewayAPIKey  string        // ключ API шлюза (секрет)
@@ -57,6 +59,8 @@ func Load() (Config, error) {
 		Base:              config.LoadBase(r, "payment", "8085", true),
 		KafkaBrokers:      r.List("KAFKA_BROKERS", nil),
 		OrdersURL:         r.String("ORDERS_URL", "http://localhost:8084"),
+		MenuURL:           r.String("MENU_URL", "http://localhost:8083"),
+		MenuTimeout:       r.Duration("MENU_TIMEOUT", 3*time.Second),
 		GatewayURL:        r.String("GATEWAY_URL", "http://localhost:9091"),
 		GatewayTimeout:    r.Duration("GATEWAY_TIMEOUT", 5*time.Second),
 		POSURL:            r.String("POS_URL", "http://localhost:9093"),
@@ -89,7 +93,7 @@ func Load() (Config, error) {
 
 	err := r.Err()
 	var bad []error
-	for k, v := range map[string]string{"GATEWAY_URL": c.GatewayURL, "POS_URL": c.POSURL, "DEFAULT_RETURN_URL": c.DefaultReturnURL, "ORDERS_URL": c.OrdersURL} {
+	for k, v := range map[string]string{"GATEWAY_URL": c.GatewayURL, "POS_URL": c.POSURL, "DEFAULT_RETURN_URL": c.DefaultReturnURL, "ORDERS_URL": c.OrdersURL, "MENU_URL": c.MenuURL} {
 		if u, e := url.Parse(v); e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			bad = append(bad, errors.New(k+" must be an http(s) URL"))
 		}
@@ -106,7 +110,7 @@ func Load() (Config, error) {
 			}
 		}
 	}
-	for k, v := range map[string]time.Duration{"GATEWAY_TIMEOUT": c.GatewayTimeout, "WEBHOOK_WAIT": c.WebhookWait,
+	for k, v := range map[string]time.Duration{"GATEWAY_TIMEOUT": c.GatewayTimeout, "MENU_TIMEOUT": c.MenuTimeout, "WEBHOOK_WAIT": c.WebhookWait,
 		"PENDING_EXPIRY": c.PendingExpiry, "COURIER_PAYMENT_TTL": c.CourierExpiry, "RECONCILE_BACKOFF_MIN": c.PollMin, "RECONCILE_BACKOFF_MAX": c.PollMax,
 		"RECONCILE_INTERVAL": c.ReconcileInterval} {
 		if v <= 0 {

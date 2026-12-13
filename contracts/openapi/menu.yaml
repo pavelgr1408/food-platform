@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: menu-service — REST API
-  version: 1.5.1
+  version: 1.6.0
   description: >-
     Меню и актуальные цены ресторана, проверка доступности позиций. Хранилище —
     menu-db. (UC-ORD-01/02/03)
@@ -13,7 +13,7 @@ info:
     (ADR-13, `Money`). Недоступная позиция (`available=false`, стоп-лист) остаётся в
     меню и помечается флагом. Каждое изменение меню увеличивает `menuVersion`; версия
     лежит в основе `ETag`. Данные загружаются при старте (seed), CRUD-API нет.
-    `validateMenuItems` — синхронный контракт для orders-service (целевой p99 ≲ 50 мс):
+    `validateMenuItems` — публичная проверка без резерва:
     одна выборка по индексам, без обращений к другим сервисам.
 
 servers:
@@ -101,6 +101,46 @@ paths:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
         '404':
           description: Для ресторана нет меню
+          content:
+            application/problem+json:
+              schema: { $ref: '_common.yaml#/components/schemas/Problem' }
+
+  /internal/restaurants/{restaurantId}/menu/reservations/{orderId}:
+    put:
+      tags: [menu-service]
+      operationId: reserveMenuItems
+      x-internal: true
+      summary: Проверить и зарезервировать позиции заказа
+      description: >-
+        Внутренний маршрут payment → menu, отсутствует в gateway. Проверяет
+        все позиции и модификаторы атомарно. Успех создаёт или продлевает
+        один резерв на заказ на 2 минуты по умолчанию. Недоступность любой
+        строки отменяет резерв целиком. Результаты упорядочены как запрос.
+      servers:
+        - url: http://menu
+      security: [{}]
+      parameters:
+        - { $ref: '_common.yaml#/components/parameters/RestaurantId' }
+        - { $ref: '_common.yaml#/components/parameters/OrderId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MenuValidationRequest' }
+      responses:
+        '200':
+          description: Проверка всех строк. expiresAt присутствует при успешном резерве.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/MenuValidationResult'
+                  - type: object
+                    properties:
+                      expiresAt: { type: string, format: date-time }
+        '400': { $ref: '_common.yaml#/components/responses/BadRequest' }
+        '404':
+          description: Меню ресторана отсутствует
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }

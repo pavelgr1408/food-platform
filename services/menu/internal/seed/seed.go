@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/pavelgr1408/food-platform/pkg/imageurl"
-	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 )
 
 //go:embed menus.json
@@ -49,15 +49,15 @@ func ID(restaurantID, kind, key string) string {
 }
 
 // Menus разбирает и валидирует встроенный справочник.
-func Menus() ([]domain.Menu, error) { return Parse(menusJSON) }
+func Menus() ([]menucatalog.Menu, error) { return Parse(menusJSON) }
 
 // Parse разбирает JSON справочника (экспортирована для тестов).
-func Parse(data []byte) ([]domain.Menu, error) {
+func Parse(data []byte) ([]menucatalog.Menu, error) {
 	var f file
 	if err := json.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("seed: %w", err)
 	}
-	var out []domain.Menu
+	var out []menucatalog.Menu
 	for _, r := range f.Restaurants {
 		if _, err := uuid.Parse(r.RestaurantID); err != nil {
 			return nil, fmt.Errorf("seed: bad restaurantId %q: %w", r.RestaurantID, err)
@@ -71,9 +71,9 @@ func Parse(data []byte) ([]domain.Menu, error) {
 			off[k] = true
 		}
 		used := map[string]bool{}
-		m := domain.Menu{RestaurantID: r.RestaurantID, Currency: "RUB"}
+		m := menucatalog.Menu{RestaurantID: r.RestaurantID, Currency: "RUB"}
 		for _, c := range tpl {
-			cat := domain.Category{ID: ID(r.RestaurantID, "category", c.Category), Name: c.Category}
+			cat := menucatalog.Category{ID: ID(r.RestaurantID, "category", c.Category), Name: c.Category}
 			for _, it := range c.Items {
 				if it.Price < 0 {
 					return nil, fmt.Errorf("seed %s: item %q has negative price", r.RestaurantID, it.Key)
@@ -82,14 +82,14 @@ func Parse(data []byte) ([]domain.Menu, error) {
 					return nil, fmt.Errorf("seed %s: item %q: %w", r.RestaurantID, it.Key, err)
 				}
 				used[it.Key] = true
-				item := domain.Item{ID: ID(r.RestaurantID, "item", it.Key), Name: it.Name, Description: it.Description, ImageURL: it.ImageURL,
+				item := menucatalog.Item{ID: ID(r.RestaurantID, "item", it.Key), Name: it.Name, Description: it.Description, ImageURL: it.ImageURL,
 					Price: it.Price, Available: !off[it.Key]}
 				for _, md := range it.Modifiers {
 					if md.Price < 0 {
 						return nil, fmt.Errorf("seed %s: modifier %q has negative price", r.RestaurantID, md.Key)
 					}
 					used[md.Key] = true
-					item.Modifiers = append(item.Modifiers, domain.Modifier{
+					item.Modifiers = append(item.Modifiers, menucatalog.Modifier{
 						ID: ID(r.RestaurantID, "modifier", it.Key+"/"+md.Key), Name: md.Name, Price: md.Price, Available: !off[md.Key]})
 				}
 				cat.Items = append(cat.Items, item)

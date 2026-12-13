@@ -7,6 +7,7 @@ image:
 port: 8085
 replicas: 2
 env:
+  MENU_URL: http://menu
   APP_ENV: dev
   LOG_LEVEL: info
   AUTH_MODE: jwks # личность — только из JWT, проверенного локально по JWKS (ADR-11)

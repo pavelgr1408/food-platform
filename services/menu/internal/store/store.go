@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
-	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
 )
 
 // ErrNotFound — у ресторана нет меню.
@@ -26,8 +26,16 @@ type Store struct{ pool *pgxpool.Pool }
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 // GetMenu возвращает меню целиком: категории и позиции в порядке `position`.
-func (s *Store) GetMenu(ctx context.Context, restaurantID string) (domain.Menu, error) {
-	rows, err := s.pool.Query(ctx, `
+func (s *Store) GetMenu(ctx context.Context, restaurantID string) (menucatalog.Menu, error) {
+	return getMenu(ctx, s.pool, restaurantID)
+}
+
+type querier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func getMenu(ctx context.Context, db querier, restaurantID string) (menucatalog.Menu, error) {
+	rows, err := db.Query(ctx, `
 SELECT mn.version, mn.currency,
        c.id::text, c.name,
        i.id::text, i.name, i.description, i.image_url, i.price, i.available,
@@ -39,11 +47,11 @@ LEFT JOIN modifiers md ON md.item_id = i.id
 WHERE mn.restaurant_id = $1
 ORDER BY c.position, c.id, i.position, i.id, md.position, md.id`, restaurantID)
 	if err != nil {
-		return domain.Menu{}, err
+		return menucatalog.Menu{}, err
 	}
 	defer rows.Close()
 
-	m := domain.Menu{RestaurantID: restaurantID}
+	m := menucatalog.Menu{RestaurantID: restaurantID, Categories: []menucatalog.Category{}}
 	found := false
 	for rows.Next() {
 		var (
@@ -53,32 +61,32 @@ ORDER BY c.position, c.id, i.position, i.id, md.position, md.id`, restaurantID)
 		)
 		if err := rows.Scan(&m.Version, &m.Currency, &cID, &cName, &iID, &iName, &iDesc, &iImg, &iPrice, &iAvail,
 			&mID, &mName, &mPrice, &mAvail); err != nil {
-			return domain.Menu{}, err
+			return menucatalog.Menu{}, err
 		}
 		found = true
 		if cID == nil {
 			continue // меню без категорий
 		}
 		if n := len(m.Categories); n == 0 || m.Categories[n-1].ID != *cID {
-			m.Categories = append(m.Categories, domain.Category{ID: *cID, Name: *cName})
+			m.Categories = append(m.Categories, menucatalog.Category{ID: *cID, Name: *cName, Items: []menucatalog.Item{}})
 		}
 		cat := &m.Categories[len(m.Categories)-1]
 		if iID == nil {
 			continue
 		}
 		if n := len(cat.Items); n == 0 || cat.Items[n-1].ID != *iID {
-			cat.Items = append(cat.Items, domain.Item{ID: *iID, Name: *iName, Description: *iDesc, ImageURL: deref(iImg), Price: *iPrice, Available: *iAvail})
+			cat.Items = append(cat.Items, menucatalog.Item{ID: *iID, Name: *iName, Description: *iDesc, ImageURL: deref(iImg), Price: *iPrice, Available: *iAvail, Modifiers: []menucatalog.Modifier{}})
 		}
 		it := &cat.Items[len(cat.Items)-1]
 		if mID != nil {
-			it.Modifiers = append(it.Modifiers, domain.Modifier{ID: *mID, Name: *mName, Price: *mPrice, Available: *mAvail})
+			it.Modifiers = append(it.Modifiers, menucatalog.Modifier{ID: *mID, Name: *mName, Price: *mPrice, Available: *mAvail})
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return domain.Menu{}, err
+		return menucatalog.Menu{}, err
 	}
 	if !found {
-		return domain.Menu{}, ErrNotFound
+		return menucatalog.Menu{}, ErrNotFound
 	}
 	return m, nil
 }
@@ -92,8 +100,12 @@ func deref(s *string) string {
 
 // LoadItems — горячий путь validateMenuItems: одна выборка позиций ресторана по списку id
 // вместе со всеми их модификаторами, версией и валютой меню. Ненайденные id в map отсутствуют.
-func (s *Store) LoadItems(ctx context.Context, restaurantID string, itemIDs []string) (version int64, currency string, items map[string]domain.Item, err error) {
-	rows, err := s.pool.Query(ctx, `
+func (s *Store) LoadItems(ctx context.Context, restaurantID string, itemIDs []string) (int64, string, map[string]menucatalog.Item, error) {
+	return loadItems(ctx, s.pool, restaurantID, itemIDs)
+}
+
+func loadItems(ctx context.Context, db querier, restaurantID string, itemIDs []string) (version int64, currency string, items map[string]menucatalog.Item, err error) {
+	rows, err := db.Query(ctx, `
 SELECT mn.version, mn.currency,
        i.id::text, i.name, i.price, i.available,
        md.id::text, md.name, md.price, md.available
@@ -107,7 +119,7 @@ ORDER BY i.id, md.position, md.id`, restaurantID, itemIDs)
 	}
 	defer rows.Close()
 
-	items = make(map[string]domain.Item, len(itemIDs))
+	items = make(map[string]menucatalog.Item, len(itemIDs))
 	found := false
 	for rows.Next() {
 		var (
@@ -124,10 +136,10 @@ ORDER BY i.id, md.position, md.id`, restaurantID, itemIDs)
 		}
 		it, ok := items[*iID]
 		if !ok {
-			it = domain.Item{ID: *iID, Name: *iName, Price: *iPrice, Available: *iAvail}
+			it = menucatalog.Item{ID: *iID, Name: *iName, Price: *iPrice, Available: *iAvail}
 		}
 		if mID != nil {
-			it.Modifiers = append(it.Modifiers, domain.Modifier{ID: *mID, Name: *mName, Price: *mPrice, Available: *mAvail})
+			it.Modifiers = append(it.Modifiers, menucatalog.Modifier{ID: *mID, Name: *mName, Price: *mPrice, Available: *mAvail})
 		}
 		items[*iID] = it
 	}
@@ -141,12 +153,39 @@ ORDER BY i.id, md.position, md.id`, restaurantID, itemIDs)
 }
 
 // hash — стабильный отпечаток содержимого меню (без версии).
-func hash(m domain.Menu) (string, error) {
-	type view struct {
-		Currency   string
-		Categories []domain.Category
+func hash(m menucatalog.Menu) (string, error) {
+	// Keep the seed hash representation compatible with existing menus.
+	type modifier struct {
+		ID, Name  string
+		Price     int64
+		Available bool
 	}
-	b, err := json.Marshal(view{m.Currency, m.Categories})
+	type item struct {
+		ID, Name, Description, ImageURL string
+		Price                           int64
+		Available                       bool
+		Modifiers                       []modifier
+	}
+	type category struct {
+		ID, Name string
+		Items    []item
+	}
+	view := struct {
+		Currency   string
+		Categories []category
+	}{Currency: m.Currency}
+	for _, c := range m.Categories {
+		cat := category{ID: c.ID, Name: c.Name}
+		for _, i := range c.Items {
+			dish := item{ID: i.ID, Name: i.Name, Description: i.Description, ImageURL: i.ImageURL, Price: i.Price, Available: i.Available}
+			for _, md := range i.Modifiers {
+				dish.Modifiers = append(dish.Modifiers, modifier(md))
+			}
+			cat.Items = append(cat.Items, dish)
+		}
+		view.Categories = append(view.Categories, cat)
+	}
+	b, err := json.Marshal(view)
 	if err != nil {
 		return "", err
 	}
@@ -157,13 +196,16 @@ func hash(m domain.Menu) (string, error) {
 // Upsert идемпотентно записывает меню (seed). Если содержимое не изменилось (по content_hash) —
 // ничего не трогает и версию не увеличивает; иначе заменяет категории/позиции/модификаторы и
 // увеличивает version. Одна транзакция на меню.
-func (s *Store) Upsert(ctx context.Context, menus []domain.Menu) error {
+func (s *Store) Upsert(ctx context.Context, menus []menucatalog.Menu) error {
 	for _, m := range menus {
 		h, err := hash(m)
 		if err != nil {
 			return err
 		}
 		err = pgxutil.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))`, m.RestaurantID); err != nil {
+				return err
+			}
 			var old string
 			err := tx.QueryRow(ctx, `SELECT content_hash FROM menus WHERE restaurant_id = $1 FOR UPDATE`, m.RestaurantID).Scan(&old)
 			switch {
@@ -204,7 +246,7 @@ func (s *Store) Upsert(ctx context.Context, menus []domain.Menu) error {
 					}
 				}
 			}
-			return nil
+			return enqueueSnapshot(ctx, tx, m.RestaurantID)
 		})
 		if err != nil {
 			return fmt.Errorf("upsert menu %s: %w", m.RestaurantID, err)

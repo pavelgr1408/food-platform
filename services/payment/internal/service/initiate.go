@@ -216,6 +216,9 @@ func (s *Service) startAttempt(ctx context.Context, orderID string, allowed func
 				return &ConflictError{"PAYMENT_IN_PROGRESS", "the order has a payment in progress", x.ID}
 			}
 		}
+		if _, err := s.reserveMenu(ctx, o); err != nil {
+			return err
+		}
 		now := s.now()
 		next := now.Add(s.cfg.WebhookWait)
 		p = domain.Payment{ID: uuid.NewString(), OrderID: orderID, Attempt: attempt, Method: o.Method, Status: domain.StatusPending,

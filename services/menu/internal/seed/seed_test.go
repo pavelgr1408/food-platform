@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 )
 
 func TestEmbeddedSeed(t *testing.T) {
@@ -16,7 +16,7 @@ func TestEmbeddedSeed(t *testing.T) {
 		t.Fatalf("menus: %d", len(ms))
 	}
 	ids := map[string]bool{}
-	byRestaurant := map[string]map[string]domain.Item{}
+	byRestaurant := map[string]map[string]menucatalog.Item{}
 	markID := func(id string) {
 		t.Helper()
 		if ids[id] {
@@ -28,7 +28,7 @@ func TestEmbeddedSeed(t *testing.T) {
 		if len(m.Categories) < 8 || len(m.Categories) > 9 || m.Currency != "RUB" {
 			t.Fatalf("%s: категории=%d, валюта=%s", m.RestaurantID, len(m.Categories), m.Currency)
 		}
-		items := make(map[string]domain.Item)
+		items := make(map[string]menucatalog.Item)
 		for _, c := range m.Categories {
 			markID(c.ID)
 			if len(c.Items) < 5 || len(c.Items) > 10 {
@@ -62,7 +62,7 @@ func TestEmbeddedSeed(t *testing.T) {
 	}
 	burger := ID(tverskaya, "item", "blt-classic")
 	bacon := ID(tverskaya, "modifier", "blt-classic/extra-bacon")
-	good := domain.Validate(byRestaurant[tverskaya], []domain.Line{
+	good := menucatalog.Validate(byRestaurant[tverskaya], []menucatalog.Line{
 		{MenuItemID: burger, Quantity: 2, ModifierIDs: []string{bacon}},
 	})
 	if !good.Valid || good.Total != 87600 {
@@ -70,18 +70,18 @@ func TestEmbeddedSeed(t *testing.T) {
 	}
 	brownie := ID(tverskaya, "item", "brownie")
 	arbatBrownie := ID(arbat, "item", "brownie")
-	bad := domain.Validate(byRestaurant[tverskaya], []domain.Line{
+	bad := menucatalog.Validate(byRestaurant[tverskaya], []menucatalog.Line{
 		{MenuItemID: brownie, Quantity: 1},
 		{MenuItemID: arbatBrownie, Quantity: 1},
 	})
-	if bad.Valid || bad.Lines[0].ReasonCode != domain.ReasonItemUnavailable || bad.Lines[1].ReasonCode != domain.ReasonItemNotFound {
+	if bad.Valid || bad.Lines[0].ReasonCode != menucatalog.ReasonItemUnavailable || bad.Lines[1].ReasonCode != menucatalog.ReasonItemNotFound {
 		t.Fatalf("стоп-лист и чужая позиция: %+v", bad)
 	}
 	if !byRestaurant[arbat][arbatBrownie].Available {
 		t.Error("стоп-лист Тверской повлиял на Арбат")
 	}
-	for _, point := range []struct{ id, reason string }{{arbat, domain.ReasonModifierUnavailable}, {nevsky, ""}} {
-		cheeseBurger := domain.Validate(byRestaurant[point.id], []domain.Line{{
+	for _, point := range []struct{ id, reason string }{{arbat, menucatalog.ReasonModifierUnavailable}, {nevsky, ""}} {
+		cheeseBurger := menucatalog.Validate(byRestaurant[point.id], []menucatalog.Line{{
 			MenuItemID: ID(point.id, "item", "blt-classic"), Quantity: 1,
 			ModifierIDs: []string{ID(point.id, "modifier", "blt-classic/cheddar")},
 		}})

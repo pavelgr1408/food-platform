@@ -27,6 +27,7 @@
   {"pattern": "PUT /orders/{orderId}/fulfillment",                "upstream": "orders",     "access": "optional"},
   {"pattern": "POST /orders/{orderId}/issuance",                  "upstream": "orders",     "access": "required", "roles": ["STAFF", "FRANCHISE_OWNER", "HQ_STAFF"]},
   {"pattern": "POST /orders/{orderId}/cancellation",              "upstream": "orders",     "access": "required", "roles": ["STAFF", "FRANCHISE_OWNER", "HQ_STAFF"], "sensitive": true},
+  {"pattern": "POST /orders/{orderId}/payment-reservation",       "upstream": "payment",    "access": "optional"},
   {"pattern": "GET /orders/{orderId}/payment-methods",            "upstream": "payment",    "access": "optional"},
   {"pattern": "POST /orders/{orderId}/payments",                  "upstream": "payment",    "access": "optional", "sensitive": true},
   {"pattern": "POST /orders/{orderId}/payments/pos",              "upstream": "payment",    "access": "required", "roles": ["STAFF", "FRANCHISE_OWNER", "HQ_STAFF"], "sensitive": true},

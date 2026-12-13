@@ -55,8 +55,8 @@ for entry in "restaurant 8082" "menu 8083" "orders 8084" "payment 8085" "deliver
   extra=()
   case $1 in
     restaurant) extra=(SEED_ON_START=true KAFKA_BROKERS="$BROKER") ;;
-    menu) extra=(SEED_ON_START=true) ;;
-    orders) extra=(MENU_URL=http://localhost:8083 KAFKA_BROKERS="$BROKER") ;;
+    menu) extra=(SEED_ON_START=true KAFKA_BROKERS="$BROKER") ;;
+    orders) extra=(KAFKA_BROKERS="$BROKER") ;;
     payment) extra=(GATEWAY_URL=http://localhost:9091) ;;
     delivery) extra=(RESTAURANT_URL=http://localhost:8082) ;;
     loyalty) extra=(AUTH_URL=http://localhost:8081) ;;

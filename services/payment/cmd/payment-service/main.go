@@ -108,12 +108,13 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 
 	svc = service.New(service.Deps{Pool: pool, Gateway: gw, POS: posGW, Waker: waker, Log: log, Metrics: m, GuestVerifier: guestaccess.NewVerifier(cfg.OrdersURL),
+		Menu: &service.MenuClient{BaseURL: cfg.MenuURL, HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.MenuTimeout, MaxRetries: -1})},
 		Config: service.Config{GatewayTimeout: cfg.GatewayTimeout, WebhookWait: cfg.WebhookWait, PendingExpiry: cfg.PendingExpiry, CourierExpiry: cfg.CourierExpiry,
 			PollMin: cfg.PollMin, PollMax: cfg.PollMax, DefaultReturnURL: cfg.DefaultReturnURL, AllowedReturnOrigins: cfg.AllowedReturnOrigins,
 			OrderReplicaWait: replicaWait(cfg.OrderReplicaWait)}})
 
 	if len(cfg.KafkaBrokers) > 0 {
-		consumer, err = kafka.NewConsumer(kafka.ConsumerConfig{Brokers: cfg.KafkaBrokers, Group: "payment-service",
+		consumer, err = kafka.NewConsumer(kafka.ConsumerConfig{Brokers: cfg.KafkaBrokers, Group: "payment-service-v2",
 			Topics: service.Topics(), Pool: pool, Handler: svc.HandleEvent, Log: log})
 		if err != nil {
 			return err

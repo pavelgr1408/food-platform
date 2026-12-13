@@ -20,6 +20,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{orderId}/payment-reservation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Создать или продлить резерв для онлайн-оплаты
+         * @description Владелец заказа или гость с cookie заказа проверяет и резервирует текущий состав заказа. Активный клиент повторяет запрос каждые 30 секунд на странице неоплаченного заказа. Запрос не создаёт платёж.
+         */
+        post: operations["renewPaymentReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{orderId}/payments": {
         parameters: {
             query?: never;
@@ -31,7 +51,7 @@ export interface paths {
         put?: never;
         /**
          * Инициировать платёж
-         * @description Создаёт попытку оплаты заказа. **Онлайн-оплата (UC-PAY-02, S3):** платёж записывается в БД (`pending`), затем — вне транзакции — создаётся оплата в шлюзе; в ответе платёжная ссылка (`paymentUrl`). Итог приходит вебхуком шлюза либо запрашивается reconciler-ом. Статусы публикуются в `orders.payments.status` (orders принимает заказ после `paid`).
+         * @description Создаёт попытку оплаты заказа. **Онлайн-оплата (UC-PAY-02, S3):** платёж записывается в БД (`pending`), затем — вне транзакции — создаётся оплата в шлюзе; в ответе платёжная ссылка (`paymentUrl`). Итог приходит вебхуком шлюза либо запрашивается reconciler-ом. Статусы публикуются в `orders.payments.status` (orders принимает заказ после `paid`). Перед созданием попытки весь состав проверяется и резервируется в menu одним запросом. При отказе оплата не запускается, `409 ITEMS_UNAVAILABLE` содержит проблемные строки (lineIndex — индекс с нуля).
          *
          *     `Idempotency-Key` **обязателен**: повтор с тем же ключом и телом возвращает тот же ответ (`Idempotent-Replay: true`) после проверки актуального доступа к заказу; тот же ключ с другим телом — `422 IDEMPOTENCY_KEY_REUSED`.
          *
@@ -192,6 +212,13 @@ export interface components {
              * @description Текущая попытка (`PAYMENT_IN_PROGRESS`, `PAYMENT_STATUS_UNKNOWN`, `ALREADY_PAID`).
              */
             paymentId?: string;
+            unavailableItems?: {
+                lineIndex: number;
+                /** Format: uuid */
+                menuItemId: string;
+                reason?: string;
+                reasonCode: string;
+            }[];
         };
         PaymentInitRequest: {
             method: components["schemas"]["PaymentMethodType"];
@@ -306,6 +333,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description MENU_UNAVAILABLE при сбое проверки или отсутствии состава заказа в реплике, ORDERS_UNAVAILABLE при сбое проверки гостя, POS_UNAVAILABLE при недоступности кассы */
+        MenuUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Заказ не найден или чужой (`ORDER_NOT_FOUND`); также — событие `orders.state` ещё не обработано (в ответе `Retry-After: 1`). `initiatePayment` перед таким ответом ждёт реплику до `ORDER_REPLICA_WAIT`; `getPaymentMethods` отвечает сразу — клиенту следует повторить запрос через `Retry-After`. */
         OrderNotFound: {
             headers: {
@@ -370,6 +406,42 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    renewPaymentReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Срок действия резерва */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        expiresAt: string;
+                    };
+                };
+            };
+            404: components["responses"]["OrderNotFound"];
+            /** @description ORDER_NOT_PAYABLE или ITEMS_UNAVAILABLE с проблемными строками */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PaymentConflictProblem"];
+                };
+            };
+            503: components["responses"]["MenuUnavailable"];
         };
     };
     initiatePayment: {
@@ -440,6 +512,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            503: components["responses"]["MenuUnavailable"];
         };
     };
     getPayment: {
@@ -544,6 +617,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            503: components["responses"]["MenuUnavailable"];
         };
     };
     onPaymentGatewayStatus: {

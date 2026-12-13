@@ -47,10 +47,10 @@ start() { # имя порт [env...]
 
 start restaurant 8082 SEED_ON_START=true KAFKA_BROKERS="$BROKER" AVAILABILITY_REFRESH_INTERVAL=2s
 RESTAURANT_PID=$!
-start menu 8083 SEED_ON_START=true
-start orders 8084 MENU_URL=http://localhost:8083 KAFKA_BROKERS="$BROKER"
+start menu 8083 SEED_ON_START=true KAFKA_BROKERS="$BROKER"
+start orders 8084 KAFKA_BROKERS="$BROKER"
 
-start payment 8085 GATEWAY_URL=http://localhost:9091 POS_URL=http://localhost:9093 RECONCILE_BACKOFF_MIN=1s
+start payment 8085 KAFKA_BROKERS="$BROKER" GATEWAY_URL=http://localhost:9091 POS_URL=http://localhost:9093 RECONCILE_BACKOFF_MIN=1s
 start delivery 8087 RESTAURANT_URL=http://localhost:8082
 env MOCKS=payment,pos MOCK_DELAY=1s MOCK_PAYMENT_WEBHOOK_URL=http://localhost:8085/webhooks/payments/gateway \
   MOCK_POS_WEBHOOK_URL=http://localhost:8085/webhooks/payments/pos "$WORK/mock" >"$WORK/mock.log" 2>&1 &
@@ -69,17 +69,20 @@ done
 read -r guest_key guest_hash < <("$PY" -c 'import base64, hashlib, secrets; key = secrets.token_bytes(32); print(base64.urlsafe_b64encode(key).decode().rstrip("="), hashlib.sha256(key).hexdigest())')
 psql "$(dburl orders)" -v ON_ERROR_STOP=1 -qc "INSERT INTO orders
   (id, number, cart_id, restaurant_id, status, payment_method, fulfillment_type, currency, subtotal, total, guest_access_hash, guest_access_until)
-  SELECT oid::uuid, number, gen_random_uuid(), 'a1000000-0000-4000-8000-000000000004', 'accepted', 'online_card', fulfillment,
+  SELECT oid::uuid, number, gen_random_uuid(), 'a1000000-0000-4000-8000-000000000004', 'accepted', method, fulfillment,
          'RUB', 34900, 34900, decode('$guest_hash', 'hex'), now() + interval '1 hour'
   FROM (VALUES
-    ('a1000000-0000-4000-8000-0000000000a1', 'R1-CI-0001', 'pickup'),
-    ('a1000000-0000-4000-8000-0000000000b1', 'R4-CI-0003', 'delivery'),
-    ('a1000000-0000-4000-8000-0000000000b2', 'R4-CI-0004', 'delivery')
-  ) AS seed(oid, number, fulfillment)"
+    ('a1000000-0000-4000-8000-0000000000a1', 'R1-CI-0001', 'pickup', 'online_card'),
+    ('a1000000-0000-4000-8000-0000000000a2', 'R4-CI-0002', 'pickup', 'pos'),
+    ('a1000000-0000-4000-8000-0000000000b1', 'R4-CI-0003', 'delivery', 'online_card'),
+    ('a1000000-0000-4000-8000-0000000000b2', 'R4-CI-0004', 'delivery', 'online_card')
+  ) AS seed(oid, number, fulfillment, method)"
 
-psql "$(dburl payment)" -qc "INSERT INTO payment_orders (order_id, revision, order_number, restaurant_id, fulfillment, method, amount, currency)
-  VALUES ('a1000000-0000-4000-8000-0000000000a1', 1, 'R1-CI-0001', 'a1000000-0000-4000-8000-000000000004', 'pickup', 'online_card', 34900, 'RUB'),
-         ('a1000000-0000-4000-8000-0000000000a2', 1, 'R4-CI-0002', 'a1000000-0000-4000-8000-000000000004', 'pickup', 'pos', 34900, 'RUB')"
+menu_item=$(psql "$(dburl menu)" -XAtqc "SELECT id FROM items WHERE restaurant_id = 'a1000000-0000-4000-8000-000000000004' AND name = 'BLT Классик'")
+[ -n "$menu_item" ]
+psql "$(dburl payment)" -v ON_ERROR_STOP=1 -qc "INSERT INTO payment_orders (order_id, revision, order_number, restaurant_id, fulfillment, method, amount, currency, items)
+  VALUES ('a1000000-0000-4000-8000-0000000000a1', 1, 'R1-CI-0001', 'a1000000-0000-4000-8000-000000000004', 'pickup', 'online_card', 34900, 'RUB', '[{\"menuItemId\":\"$menu_item\",\"quantity\":1}]'),
+         ('a1000000-0000-4000-8000-0000000000a2', 1, 'R4-CI-0002', 'a1000000-0000-4000-8000-000000000004', 'pickup', 'pos', 34900, 'RUB', '[{\"menuItemId\":\"$menu_item\",\"quantity\":1}]')"
 
 # Доставки для сценария delivery: курьер назначен / доставлено (контакты курьера после вручения не отдаются)
 psql "$(dburl delivery)" -qc "INSERT INTO deliveries (id, order_id, order_number, restaurant_id, revision, status, address, dest_lat, dest_lon, contact_name, contact_phone,
@@ -113,6 +116,7 @@ set_restaurant_active true
 set_restaurant_active false
 
 rc=0
+"$PY" tools/contract-check/menu_reservation.py "$(dburl menu)" "$(dburl orders)" "$(dburl payment)" || rc=$?
 for scenario in catalog payment staff delivery orders; do
   if [ "$scenario" = orders ]; then
     # Orders and pickup slot checks must use the persisted local state with the source offline.

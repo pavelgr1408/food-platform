@@ -130,6 +130,36 @@ paths:
         '404': { $ref: '#/components/responses/OrderNotFound' }
         '503': { description: ORDERS_UNAVAILABLE при недоступности проверки ключа }
 
+  /orders/{orderId}/payment-reservation:
+    post:
+      tags: [payment-service]
+      operationId: renewPaymentReservation
+      x-status: implemented
+      summary: Создать или продлить резерв для онлайн-оплаты
+      description: >-
+        Владелец заказа или гость с cookie заказа проверяет и резервирует текущий
+        состав заказа. Активный клиент повторяет запрос каждые 30 секунд
+        на странице неоплаченного заказа. Запрос не создаёт платёж.
+      parameters:
+        - { $ref: '_common.yaml#/components/parameters/OrderId' }
+      responses:
+        '200':
+          description: Срок действия резерва
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expiresAt]
+                properties:
+                  expiresAt: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/OrderNotFound' }
+        '409':
+          description: ORDER_NOT_PAYABLE или ITEMS_UNAVAILABLE с проблемными строками
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/PaymentConflictProblem' }
+        '503': { $ref: '#/components/responses/MenuUnavailable' }
+
   /orders/{orderId}/payments:
     post:
       tags: [payment-service]
@@ -141,7 +171,10 @@ paths:
         записывается в БД (`pending`), затем — вне транзакции — создаётся оплата в шлюзе;
         в ответе платёжная ссылка (`paymentUrl`). Итог приходит вебхуком шлюза либо
         запрашивается reconciler-ом. Статусы публикуются в `orders.payments.status`
-        (orders принимает заказ после `paid`).
+        (orders принимает заказ после `paid`). Перед созданием попытки весь состав
+        проверяется и резервируется в menu одним запросом. При отказе оплата
+        не запускается, `409 ITEMS_UNAVAILABLE` содержит проблемные строки
+        (lineIndex — индекс с нуля).
 
 
         `Idempotency-Key` **обязателен**: повтор с тем же ключом и телом возвращает тот же
@@ -224,6 +257,8 @@ paths:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
 
+        '503': { $ref: '#/components/responses/MenuUnavailable' }
+
   /orders/{orderId}/payments/pos:
     post:
       tags: [payment-service]
@@ -286,6 +321,8 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '_common.yaml#/components/schemas/Problem' }
+
+        '503': { $ref: '#/components/responses/MenuUnavailable' }
 
   /orders/{orderId}/payments/{paymentId}:
     get:
@@ -425,6 +462,11 @@ components:
       schema: { type: string, minLength: 1, maxLength: 128 }
 
   responses:
+    MenuUnavailable:
+      description: MENU_UNAVAILABLE при сбое проверки или отсутствии состава заказа в реплике, ORDERS_UNAVAILABLE при сбое проверки гостя, POS_UNAVAILABLE при недоступности кассы
+      content:
+        application/problem+json:
+          schema: { $ref: '_common.yaml#/components/schemas/Problem' }
     OrderNotFound:
       description: >-
         Заказ не найден или чужой (`ORDER_NOT_FOUND`); также — событие `orders.state`
@@ -532,6 +574,16 @@ components:
               type: string
               format: uuid
               description: Текущая попытка (`PAYMENT_IN_PROGRESS`, `PAYMENT_STATUS_UNKNOWN`, `ALREADY_PAID`).
+            unavailableItems:
+              type: array
+              items:
+                type: object
+                required: [lineIndex, menuItemId, reasonCode]
+                properties:
+                  lineIndex: { type: integer, minimum: 0 }
+                  menuItemId: { type: string, format: uuid }
+                  reasonCode: { type: string }
+                  reason: { type: string }
     PaymentStatusCallback:
       type: object
       required: [eventId, orderId, paymentId, status]

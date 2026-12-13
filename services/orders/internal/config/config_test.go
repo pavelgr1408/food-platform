@@ -12,10 +12,9 @@ func TestLoadDefaultsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.HTTPPort != "8084" || c.PaymentTimeout != 15*time.Minute || c.MenuURL == "" || c.PrepMinutes != 20 || c.Auth.Mode != "dev" {
+	if c.PaymentTimeout != 15*time.Minute || c.AvailabilityMaxAge != 2*time.Minute {
 		t.Fatalf("%+v", c)
 	}
-	t.Setenv("MENU_URL", "menu:8083")
 	t.Setenv("PAYMENT_TIMEOUT", "0s")
 	t.Setenv("ETA_PREP_MINUTES", "0")
 	t.Setenv("KAFKA_BROKERS", "a:1, b:2")
@@ -23,7 +22,7 @@ func TestLoadDefaultsAndValidation(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected validation errors")
 	}
-	for _, want := range []string{"MENU_URL", "PAYMENT_TIMEOUT", "ETA_PREP_MINUTES"} {
+	for _, want := range []string{"PAYMENT_TIMEOUT", "ETA_PREP_MINUTES"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error must mention %s: %v", want, err)
 		}

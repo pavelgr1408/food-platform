@@ -14,7 +14,6 @@ services:
       # dev — личность из X-User-* (срезы без auth); за gateway: AUTH_MODE=jwks make up SLICE="… auth gateway"
       AUTH_MODE: ${AUTH_MODE:-dev}
       AUTH_JWKS_URL: http://auth:8081/auth/.well-known/jwks.json
-      MENU_URL: http://menu:8083
       PAYMENT_TIMEOUT: 15m
       LEAD_TIME_TTL: 15m
       # готовый заказ на самовывоз, который не забрали, → not_received (S6); для проверки таймера: NOT_RECEIVED_AFTER=10s JANITOR_INTERVAL=2s

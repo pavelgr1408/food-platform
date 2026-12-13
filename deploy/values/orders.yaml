@@ -12,8 +12,6 @@ env:
   AUTH_MODE: jwks # личность — только из JWT, проверенного локально по JWKS (ADR-11)
   AUTH_JWKS_URL: http://auth/auth/.well-known/jwks.json
   KAFKA_BROKERS: kafka:9092
-  MENU_URL: http://menu
-  UPSTREAM_TIMEOUT: 800ms
   PAYMENT_TIMEOUT: 15m
   LEAD_TIME_TTL: 15m # срок годности production.lead.time для ETA (S4)
   CART_TTL: 168h

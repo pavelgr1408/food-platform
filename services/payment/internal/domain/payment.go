@@ -4,6 +4,7 @@ package domain
 
 import (
 	"encoding/json"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"time"
 )
 
@@ -117,6 +118,7 @@ type Order struct {
 	Currency    string
 	OwnerUserID string // пусто — гость
 	UpdatedAt   time.Time
+	Items       []menucatalog.Line
 }
 
 // Payment — попытка оплаты заказа.
@@ -140,6 +142,7 @@ type Payment struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	PaidAt        *time.Time
+	MenuChecked   bool
 
 	// Возврат (S6).
 	RefundStatus      RefundStatus

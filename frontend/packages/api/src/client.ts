@@ -134,6 +134,8 @@ export function createApi(cfg: ApiConfig) {
   };
 
   const payments = {
+    renewReservation: (orderId: string, signal?: AbortSignal) =>
+      http.request<{ expiresAt: string }>("POST", `/orders/${orderId}/payment-reservation`, { signal }).then((r) => r.data),
     methods: (orderId: string) => get<T.PaymentMethod[]>(`/orders/${orderId}/payment-methods`),
     initiate: (orderId: string, returnUrl: string | undefined, idempotencyKey: string) =>
       http.request<T.Payment_>("POST", `/orders/${orderId}/payments`, { body: { method: "online_card", returnUrl }, idempotencyKey }).then((r) => ({ payment: r.data, status: r.status })),

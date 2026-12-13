@@ -49,7 +49,7 @@ func newEnv(t *testing.T) *env { return newEnvWait(t, -1) }
 func newEnvWait(t *testing.T, wait time.Duration) *env {
 	t.Helper()
 	e := &env{pool: testkit.Pool(t), gw: testkit.NewGateway(), clock: testkit.NewClock(), m: service.NewMetrics()}
-	e.svc = service.New(service.Deps{Pool: e.pool, Gateway: e.gw, Log: testkit.Log(), Clock: e.clock.Now, Metrics: e.m,
+	e.svc = service.New(service.Deps{Menu: testkit.MenuOK{}, Pool: e.pool, Gateway: e.gw, Log: testkit.Log(), Clock: e.clock.Now, Metrics: e.m,
 		Config: service.Config{WebhookWait: 10 * time.Second, PendingExpiry: 10 * time.Minute, PollMin: 5 * time.Second, PollMax: time.Minute, OrderReplicaWait: wait}})
 	return e
 }

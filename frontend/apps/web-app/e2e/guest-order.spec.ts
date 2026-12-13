@@ -60,7 +60,7 @@ test("гость выбирает самовывоз для неоплаченн
 
 // Сквозной сценарий гостя на мок-бэкенде: поиск → меню → корзина → самовывоз → онлайн-оплата → мок-шлюз → заказ принят.
 test("гость: от поиска до оплаченного заказа", async ({ page }) => {
-  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
+  await page.clock.install({ time: new Date("2026-11-30T12:00:00Z") });
   await page.goto("/");
   const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
   const cover = 'img[src="/demo-catalog/tverskaya.webp"]';
@@ -99,10 +99,19 @@ test("гость: от поиска до оплаченного заказа", a
   const orderRequest = page.waitForRequest((request) =>
     request.method() === "POST" && new URL(request.url()).pathname === "/api/orders",
   );
+  const firstReservation = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/payment-reservation") && response.ok(),
+  );
   await place.click();
   expect((await orderRequest).postDataJSON().contact.phone).toBe("+79991234567");
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/R1-\d{6}-\d{4}/);
+  const initialExpiry = (await (await firstReservation).json()).expiresAt;
+  const renewal = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/payment-reservation") && response.ok(),
+  );
+  await page.clock.runFor(31_000);
+  expect(Date.parse((await (await renewal).json()).expiresAt)).toBeGreaterThan(Date.parse(initialExpiry));
   await page.getByRole("button", { name: /Оплатить 299/ }).click();
 
   // мок-шлюз банка → успех → возврат на страницу заказа

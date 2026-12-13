@@ -5,6 +5,7 @@ package testkit
 import (
 	"context"
 	"errors"
+	"github.com/pavelgr1408/food-platform/services/payment/internal/domain"
 	"io"
 	"log/slog"
 	"strconv"
@@ -206,4 +207,11 @@ func (g *FakeGateway) Method(key string) string {
 		return op.Method
 	}
 	return ""
+}
+
+// MenuOK isolates payment state and gateway tests from the menu service.
+type MenuOK struct{}
+
+func (MenuOK) Reserve(context.Context, domain.Order) (time.Time, error) {
+	return time.Now().Add(2 * time.Minute), nil
 }

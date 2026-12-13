@@ -12,8 +12,8 @@ import (
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
-	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/menu/internal/service"
 	"github.com/pavelgr1408/food-platform/services/menu/internal/store"
 )
@@ -27,18 +27,18 @@ const (
 var errNotFound = store.ErrNotFound
 
 // memRepo — in-memory репозиторий: HTTP-слой тестируется вместе с настоящим service.Service, без БД.
-type memRepo struct{ items map[string]domain.Item }
+type memRepo struct{ items map[string]menucatalog.Item }
 
-func (m memRepo) GetMenu(_ context.Context, id string) (domain.Menu, error) {
+func (m memRepo) GetMenu(_ context.Context, id string) (menucatalog.Menu, error) {
 	if id != rid {
-		return domain.Menu{}, errNotFound
+		return menucatalog.Menu{}, errNotFound
 	}
 	it := m.items[item]
-	return domain.Menu{RestaurantID: rid, Version: 7, Currency: "RUB",
-		Categories: []domain.Category{{ID: "e1000000-0000-4000-8000-000000000001", Name: "Бургеры", Items: []domain.Item{it}}}}, nil
+	return menucatalog.Menu{RestaurantID: rid, Version: 7, Currency: "RUB",
+		Categories: []menucatalog.Category{{ID: "e1000000-0000-4000-8000-000000000001", Name: "Бургеры", Items: []menucatalog.Item{it}}}}, nil
 }
 
-func (m memRepo) LoadItems(_ context.Context, id string, _ []string) (int64, string, map[string]domain.Item, error) {
+func (m memRepo) LoadItems(_ context.Context, id string, _ []string) (int64, string, map[string]menucatalog.Item, error) {
 	if id != rid {
 		return 0, "", nil, errNotFound
 	}
@@ -46,8 +46,8 @@ func (m memRepo) LoadItems(_ context.Context, id string, _ []string) (int64, str
 }
 
 func newHandler() http.Handler {
-	repo := memRepo{items: map[string]domain.Item{
-		item: {ID: item, Name: "BLT", Price: 34900, Available: true, Modifiers: []domain.Modifier{{ID: mod, Name: "Бекон", Price: 8900, Available: true}}},
+	repo := memRepo{items: map[string]menucatalog.Item{
+		item: {ID: item, Name: "BLT", Price: 34900, Available: true, Modifiers: []menucatalog.Modifier{{ID: mod, Name: "Бекон", Price: 8900, Available: true}}},
 	}}
 	return New(Deps{Log: slog.New(slog.NewJSONHandler(io.Discard, nil)), Metrics: metrics.New("menu"),
 		Auth: authclient.DevAuthenticator{}, Catalog: service.New(repo)})
@@ -200,7 +200,7 @@ func TestValidateRequestLimits(t *testing.T) {
 }
 
 func TestImageURLInDTO(t *testing.T) {
-	m := domain.Menu{RestaurantID: rid, Version: 1, Currency: "RUB", Categories: []domain.Category{{ID: "e1", Name: "c", Items: []domain.Item{
+	m := menucatalog.Menu{RestaurantID: rid, Version: 1, Currency: "RUB", Categories: []menucatalog.Category{{ID: "e1", Name: "c", Items: []menucatalog.Item{
 		{ID: "i1", Name: "с фото", Price: 1, Available: true, ImageURL: "https://cdn.example.com/a.jpg"},
 		{ID: "i2", Name: "без фото", Price: 1, Available: true},
 	}}}}

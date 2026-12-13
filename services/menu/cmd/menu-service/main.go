@@ -1,5 +1,4 @@
-// menu-service: меню и актуальные цены, проверка позиций для orders (UC-ORD-01/02/03).
-// Read-only, без Kafka: в S1 сервис ничего не публикует и не потребляет. Эталон слоёв — services/auth.
+// menu-service: каталог, Kafka-снимки и пакетный резерв перед оплатой.
 package main
 
 import (
@@ -7,11 +6,13 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/pavelgr1408/food-platform/pkg/kafka"
 	"github.com/pavelgr1408/food-platform/pkg/logging"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
@@ -47,7 +48,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	defer pool.Close()
 
 	// Миграции. В k8s — отдельной Job: `--migrate-only`.
-	if err := pgxutil.Migrate(ctx, pool, log, pgxutil.Source{Module: "menu", FS: migrations.FS}); err != nil {
+	if err := pgxutil.Migrate(ctx, pool, log, pgxutil.Source{Module: "menu", FS: migrations.FS}, kafka.Migrations()); err != nil {
 		return err
 	}
 	if pgxutil.MigrateOnly(os.Args[1:]) {
@@ -74,7 +75,24 @@ func run(cfg config.Config, log *slog.Logger) error {
 	reg := metrics.New("menu")
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 
-	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Auth: auth, Checks: checks, Catalog: service.New(st)})
+	var wg sync.WaitGroup
+	if len(cfg.KafkaBrokers) > 0 {
+		producer, err := kafka.NewProducer(cfg.KafkaBrokers, "menu-service")
+		if err != nil {
+			return err
+		}
+		defer producer.Close()
+		reg.MustRegister("menu", kafka.OutboxCollectors(pool)...)
+		checks = append(checks, httpx.Check{Name: "kafka", Fn: producer.Ping})
+		relay := &kafka.Relay{Pool: pool, Pub: producer, Log: log, PreserveKeyOrder: true}
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = relay.Run(ctx) }()
+	}
+	wg.Add(1)
+	go func() { defer wg.Done(); st.RunMaintenance(ctx, log, len(cfg.KafkaBrokers) > 0) }()
+	defer func() { stop(); wg.Wait() }()
+
+	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Auth: auth, Checks: checks, Catalog: service.New(st), Reservations: st, ReservationTTL: cfg.ReservationTTL})
 	srv := httpx.NewServer(":"+cfg.HTTPPort, handler)
 	return httpx.Run(ctx, srv, log, 10*time.Second)
 }

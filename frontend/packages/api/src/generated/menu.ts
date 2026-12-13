@@ -1,5 +1,25 @@
 /* Сгенерировано scripts/gen.mjs из contracts/openapi. НЕ РЕДАКТИРОВАТЬ. */
 export interface paths {
+    "/internal/restaurants/{restaurantId}/menu/reservations/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Проверить и зарезервировать позиции заказа
+         * @description Внутренний маршрут payment → menu, отсутствует в gateway. Проверяет все позиции и модификаторы атомарно. Успех создаёт или продлевает один резерв на заказ на 2 минуты по умолчанию. Недоступность любой строки отменяет резерв целиком. Результаты упорядочены как запрос.
+         */
+        put: operations["reserveMenuItems"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/restaurants/{restaurantId}/menu": {
         parameters: {
             query?: never;
@@ -167,8 +187,19 @@ export interface components {
          */
         ValidationReasonCode: "ITEM_NOT_FOUND" | "ITEM_UNAVAILABLE" | "MODIFIER_NOT_FOUND" | "MODIFIER_UNAVAILABLE";
     };
-    responses: never;
+    responses: {
+        /** @description Некорректный запрос */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
     parameters: {
+        OrderId: string;
         RestaurantId: string;
     };
     requestBodies: never;
@@ -177,6 +208,46 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    reserveMenuItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+                restaurantId: components["parameters"]["RestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuValidationRequest"];
+            };
+        };
+        responses: {
+            /** @description Проверка всех строк. expiresAt присутствует при успешном резерве. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuValidationResult"] & {
+                        /** Format: date-time */
+                        expiresAt?: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Меню ресторана отсутствует */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getMenu: {
         parameters: {
             query?: never;
