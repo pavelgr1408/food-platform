@@ -18,7 +18,7 @@ make contract-check SCENARIO=payment
 Без Docker: `make contract-check-ci` (Kafka нет — заказ для payment засевается в БД скриптом).
 
 ## Как это устроено
-- **Заказ приходит событием.** `orders.state` (ревизия заказа, сумма в копейках) и `orders.status` потребляются в `payment_orders` / `order_statuses` через inbox (`kafka.ProcessOnce`). Пока событие не дошло, API отвечает `404 ORDER_NOT_FOUND` с `Retry-After: 1`.
+- **Заказ приходит событием.** `orders.state` (ревизия заказа, сумма в копейках) и `orders.status` потребляются в `payment_orders` / `order_statuses` через inbox (`kafka.ProcessOnce`). `getPaymentMethods` и `initiatePayment` ждут реплику до `ORDER_REPLICA_WAIT`. Если реплика не появилась, API отвечает `404 ORDER_NOT_FOUND` с `Retry-After: 1`.
 - **Платёж в БД до вызова шлюза.** `initiatePayment` (обязателен `Idempotency-Key`) пишет попытку `pending` в транзакции, затем вызывает шлюз **вне** транзакции; Create шлюза идемпотентен по ключу = `paymentId`. Один живой платёж на заказ и один успешный — уникальные частичные индексы.
 - **Автомат** `pending → authorized → paid | declined | unknown`; `paid` и `declined` финальны, смена статуса — только в `applyFiscalTx` (под `FOR UPDATE`). Отказ открывает новую попытку (`attempt+1`), `unknown` блокирует повторную оплату до выяснения.
 - **Три источника истины сходятся в одном месте:** ответ шлюза, вебхук (`POST /webhooks/payments/gateway`, HMAC `X-Signature: t=<unix>,v1=<hex>`, окно replay, дедупликация по `eventId`, сверка суммы) и reconciler (опрос шлюза с арендой `SKIP LOCKED`, backoff, истечение `PENDING_EXPIRY`).
@@ -28,7 +28,7 @@ make contract-check SCENARIO=payment
 - **Деньги — только int64 копейки** (ADR-13).
 
 ## Конфигурация (env)
-`DATABASE_URL`, `KAFKA_BROKERS`, `GATEWAY_URL`, `GATEWAY_API_KEY`, `GATEWAY_TIMEOUT` (5s), `GATEWAY_WEBHOOK_SECRET`, `POS_URL` (кассовая система, dev: mock :9093), `POS_API_KEY`, `POS_WEBHOOK_SECRET`, `WEBHOOK_WAIT` (10s), `PENDING_EXPIRY` (10m), `RECONCILE_BACKOFF_MIN/MAX` (5s/5m), `RECONCILE_INTERVAL` (2s), `DEFAULT_RETURN_URL`, `ORDER_REPLICA_WAIT` (3s; сколько `initiatePayment` ждёт реплику только что созданного заказа, 0 — не ждать), `ALLOWED_RETURN_ORIGINS` (origin'ы для `returnUrl`; вне dev обязательны, только https).
+`DATABASE_URL`, `KAFKA_BROKERS`, `GATEWAY_URL`, `GATEWAY_API_KEY`, `GATEWAY_TIMEOUT` (5s), `GATEWAY_WEBHOOK_SECRET`, `POS_URL` (кассовая система, dev: mock :9093), `POS_API_KEY`, `POS_WEBHOOK_SECRET`, `WEBHOOK_WAIT` (10s), `PENDING_EXPIRY` (10m), `RECONCILE_BACKOFF_MIN/MAX` (5s/5m), `RECONCILE_INTERVAL` (2s), `DEFAULT_RETURN_URL`, `ORDER_REPLICA_WAIT` (3s; сколько `getPaymentMethods` и `initiatePayment` ждут реплику только что созданного заказа, 0 — не ждать), `ALLOWED_RETURN_ORIGINS` (origin'ы для `returnUrl`; вне dev обязательны, только https).
 Секреты вне `APP_ENV=dev` обязательны, не короче 16 символов и не равны dev-значениям; в k8s — из Secret.
 
 ## Mock шлюза (`tools/mock-externals`, модуль `payment`, :9091)

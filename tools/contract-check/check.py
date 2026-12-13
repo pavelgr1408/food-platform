@@ -283,15 +283,9 @@ def payment(r, m, o, p):
         check("orders.yaml", "PUT", o, f"/carts/{cart['id']}/fulfillment", 200, {"type": "pickup"}, label="[подготовка] setCartFulfillment")
         order = check("orders.yaml", "POST", o, "/orders", 201, {"cartId": cart["id"], "paymentMethod": "online_card"}, headers={"Idempotency-Key": "pc-" + run}, label="[подготовка] createOrder")
         oid, amount = order["id"], order["total"]["amount"]
-        for _ in range(30):  # ждём orders.state в payment
-            try:
-                urllib.request.urlopen(p + f"/orders/{oid}/payment-methods")
-                break
-            except urllib.error.HTTPError:
-                time.sleep(0.5)
+    check(S, "GET", p, f"/orders/{oid}/payment-methods", 200, label="getPaymentMethods: сразу после создания заказа")
     ghost = "a1000000-0000-4000-8000-0000000000ff"
     check(S, "GET", p, f"/orders/{ghost}/payment-methods", 404, label="getPaymentMethods: заказ не найден → 404")
-    check(S, "GET", p, f"/orders/{oid}/payment-methods", 200, label="getPaymentMethods")
     body = {"method": "online_card"}
     check(S, "POST", p, f"/orders/{oid}/payments", 400, body, label="initiatePayment: без Idempotency-Key → 400")
     check(S, "POST", p, f"/orders/{ghost}/payments", 404, body, headers={"Idempotency-Key": "pc-" + run + "-g"}, label="initiatePayment: заказ не найден → 404")

@@ -15,7 +15,7 @@ func TestGuestPaymentRequiresCurrentOrderAccess(t *testing.T) {
 	account := e.order(t, "online", "customer-fixture", 54990)
 	result := guestaccess.ErrDenied
 	verifications := 0
-	svc := service.New(service.Deps{Pool: e.pool, GuestVerifier: func(_ context.Context, id string) error {
+	svc := service.New(service.Deps{Pool: e.pool, Config: service.Config{OrderReplicaWait: -1}, GuestVerifier: func(_ context.Context, id string) error {
 		if id != guest {
 			t.Fatal("account order was sent to the guest verifier")
 		}

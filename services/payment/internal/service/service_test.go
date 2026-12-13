@@ -794,6 +794,34 @@ func TestCourierCardIsNotInitiatedByClient(t *testing.T) {
 	wantCode(t, err, "PAYMENT_METHOD_NOT_SUPPORTED")
 }
 
+func TestMethodsWaitForOrderReplica(t *testing.T) {
+	e := newEnvWait(t, 3*time.Second)
+	id := uuid.NewString()
+	type result struct {
+		methods []domain.MethodView
+		err     error
+	}
+	res := make(chan result, 1)
+	go func() {
+		methods, err := e.svc.Methods(ctx, "u1", id)
+		res <- result{methods, err}
+	}()
+	select {
+	case got := <-res:
+		t.Fatalf("methods returned before the replica arrived: %v", got)
+	case <-time.After(200 * time.Millisecond):
+	}
+	e.state(t, id, 1, "online", "u1", 1000, "pickup")
+	select {
+	case got := <-res:
+		if got.err != nil || len(got.methods) != 2 || got.methods[0].Type != domain.MethodOnlineCard || !got.methods[0].Enabled {
+			t.Fatalf("methods after the replica arrived: %+v, %v", got.methods, got.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("getPaymentMethods did not notice the replica")
+	}
+}
+
 // ТД-QA-2 (долг №92): заказ, созданный миг назад, ещё не доехал по Kafka — initiatePayment ждёт реплику, а не отвечает 404.
 func TestInitiateWaitsForOrderReplica(t *testing.T) {
 	e := newEnvWait(t, 5*time.Second)

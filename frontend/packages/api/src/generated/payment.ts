@@ -9,7 +9,7 @@ export interface paths {
         };
         /**
          * Доступные способы оплаты
-         * @description Способы оплаты для способа получения заказа: самовывоз — `online_card`, `pos`; доставка — `online_card`, `courier_card`. `enabled=true` — только способ, выбранный при оформлении заказа, и только пока его можно оплатить: для `online_card` заказ должен быть в `pending_payment` (не отменён, не оплачен); `courier_card` и `pos` всегда `enabled=false`: курьерский платёж создаёт система (S7), кассовый — персонал. Способ оплаты меняется пересозданием заказа; смена способа у существующего заказа не поддерживается. Платёжный сервис знает о заказе из события `orders.state`. (UC-PAY-01) Гостевой доступ к оплате проверяется по cookie заказа через orders-service.
+         * @description Способы оплаты для способа получения заказа: самовывоз — `online_card`, `pos`; доставка — `online_card`, `courier_card`. `enabled=true` — только способ, выбранный при оформлении заказа, и только пока его можно оплатить: для `online_card` заказ должен быть в `pending_payment` (не отменён, не оплачен); `courier_card` и `pos` всегда `enabled=false`: курьерский платёж создаёт система (S7), кассовый — персонал. Способ оплаты меняется пересозданием заказа; смена способа у существующего заказа не поддерживается. Платёжный сервис ждёт реплику из `orders.state` до `ORDER_REPLICA_WAIT` (по умолчанию 3 с). (UC-PAY-01) Гостевой доступ к оплате проверяется по cookie заказа через orders-service.
          */
         get: operations["getPaymentMethods"];
         put?: never;
@@ -342,7 +342,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Заказ не найден или чужой (`ORDER_NOT_FOUND`); также — событие `orders.state` ещё не обработано (в ответе `Retry-After: 1`). `initiatePayment` перед таким ответом ждёт реплику до `ORDER_REPLICA_WAIT`; `getPaymentMethods` отвечает сразу — клиенту следует повторить запрос через `Retry-After`. */
+        /** @description Заказ не найден или чужой (`ORDER_NOT_FOUND`); также — событие `orders.state` ещё не обработано (в ответе `Retry-After: 1`). `getPaymentMethods` и `initiatePayment` перед таким ответом ждут реплику до `ORDER_REPLICA_WAIT`. Клиенту следует повторить запрос через `Retry-After`. */
         OrderNotFound: {
             headers: {
                 /** @description Секунды до повтора. */
