@@ -24,6 +24,7 @@ import (
 type Payments interface {
 	AuthorizeCustomerOrder(ctx context.Context, userID, orderID string) error
 	Methods(ctx context.Context, userID, orderID string) ([]domain.MethodView, error)
+	RenewReservation(ctx context.Context, userID, orderID string) (time.Time, error)
 	Initiate(ctx context.Context, userID, orderID string, in service.InitiateInput) (domain.Payment, error)
 	GetAs(ctx context.Context, a service.Actor, orderID, paymentID string) (domain.Payment, error)
 	InitiatePos(ctx context.Context, a service.Actor, orderID string, tender domain.Tender) (domain.Payment, error)
@@ -66,6 +67,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /metrics", d.Metrics.Handler())
 
 	mux.HandleFunc("GET /orders/{orderId}/payment-methods", h.methods)
+	mux.HandleFunc("POST /orders/{orderId}/payment-reservation", h.renewReservation)
 	var initiate http.Handler = http.HandlerFunc(h.initiate)
 	if d.Idempotency != nil {
 		initiate = d.Idempotency.Middleware(idempotency.Options{
@@ -126,10 +128,22 @@ func actor(r *http.Request) service.Actor {
 // conflictProblem — Problem с расширением paymentId (payment.yaml: PaymentConflictProblem).
 type conflictProblem struct {
 	httpx.Problem
-	PaymentID string `json:"paymentId,omitempty"`
+	PaymentID        string                    `json:"paymentId,omitempty"`
+	UnavailableItems []service.UnavailableItem `json:"unavailableItems,omitempty"`
 }
 
 func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var unavailable *service.ItemsUnavailableError
+	if errors.As(err, &unavailable) {
+		w.Header().Set("Content-Type", httpx.ContentTypeProblem)
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(conflictProblem{
+			Problem: httpx.Problem{Type: "about:blank", Title: http.StatusText(http.StatusConflict), Status: http.StatusConflict,
+				Detail: unavailable.Error(), Instance: r.URL.Path, Code: "ITEMS_UNAVAILABLE"},
+			UnavailableItems: unavailable.Items,
+		})
+		return
+	}
 	var ce *service.ConflictError
 	if errors.As(err, &ce) {
 		w.Header().Set("Content-Type", httpx.ContentTypeProblem)
@@ -145,6 +159,18 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("Retry-After", "1") // событие orders.state могло ещё не дойти
 	}
 	httpx.HandleError(w, r, h.log, err)
+}
+
+func (h *handlers) renewReservation(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("orderId")
+	expiresAt, err := h.svc.RenewReservation(guestaccess.WithCookie(r, id), userID(r), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, struct {
+		ExpiresAt time.Time `json:"expiresAt"`
+	}{expiresAt})
 }
 
 func (h *handlers) methods(w http.ResponseWriter, r *http.Request) {

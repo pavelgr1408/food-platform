@@ -60,7 +60,7 @@ start() { # имя порт [env...]
 }
 start restaurant "$P_RESTAURANT" SEED_ON_START=true
 start menu "$P_MENU" SEED_ON_START=true
-start orders "$P_ORDERS" MENU_URL=http://localhost:$P_MENU PROMOTION_CACHE_TTL=500ms
+start orders "$P_ORDERS" PROMOTION_CACHE_TTL=500ms
 start loyalty "$P_LOYALTY"
 loyalty_pid=$!
 

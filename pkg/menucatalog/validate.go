@@ -1,4 +1,4 @@
-package domain
+package menucatalog
 
 // Коды причин недоступности (contracts/openapi/menu.yaml: ValidationReasonCode).
 const (
@@ -17,9 +17,9 @@ var reasonText = map[string]string{
 
 // Line — запрошенная строка заказа.
 type Line struct {
-	MenuItemID  string
-	Quantity    int
-	ModifierIDs []string
+	MenuItemID  string   `json:"menuItemId"`
+	Quantity    int      `json:"quantity"`
+	ModifierIDs []string `json:"modifierIds,omitempty"`
 }
 
 // ModifierSnap — выбранный модификатор, найденный у позиции (снимок для orders, долг №81).

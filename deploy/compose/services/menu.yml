@@ -8,6 +8,7 @@ services:
         TARGET: ./services/menu/cmd/menu-service
     environment:
       APP_ENV: dev
+      KAFKA_BROKERS: kafka:9092
       HTTP_PORT: "8083"
       DATABASE_URL: postgres://menu:menu@postgres:5432/menu?sslmode=disable
       SEED_ON_START: "true"
@@ -17,6 +18,8 @@ services:
     ports:
       - "8083:8083"
     depends_on:
+      kafka-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     mem_limit: 64m

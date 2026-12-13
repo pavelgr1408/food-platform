@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"github.com/pavelgr1408/food-platform/services/menu/internal/service"
 )
 
@@ -44,7 +44,7 @@ type menuDTO struct {
 	Categories   []categoryDTO `json:"categories"`
 }
 
-func toMenu(m domain.Menu) menuDTO {
+func toMenu(m menucatalog.Menu) menuDTO {
 	out := menuDTO{RestaurantID: m.RestaurantID, MenuVersion: m.Version, Categories: make([]categoryDTO, 0, len(m.Categories))}
 	for _, c := range m.Categories {
 		cd := categoryDTO{ID: c.ID, Name: c.Name, Items: make([]itemDTO, 0, len(c.Items))}
@@ -71,11 +71,11 @@ type validationRequest struct {
 
 // lines проверяет запрос по лимитам контракта и переводит в доменные строки.
 // Второе значение — описание первой найденной ошибки (пусто, если всё корректно).
-func (v validationRequest) lines() ([]domain.Line, string) {
+func (v validationRequest) lines() ([]menucatalog.Line, string) {
 	if n := len(v.Items); n < 1 || n > maxLines {
 		return nil, fmt.Sprintf("items must contain 1..%d lines", maxLines)
 	}
-	out := make([]domain.Line, 0, len(v.Items))
+	out := make([]menucatalog.Line, 0, len(v.Items))
 	for i, it := range v.Items {
 		if _, err := uuid.Parse(it.MenuItemID); err != nil {
 			return nil, fmt.Sprintf("items[%d].menuItemId must be a UUID", i)
@@ -96,7 +96,7 @@ func (v validationRequest) lines() ([]domain.Line, string) {
 			}
 			seen[m] = true
 		}
-		out = append(out, domain.Line{MenuItemID: it.MenuItemID, Quantity: it.Quantity, ModifierIDs: it.ModifierIDs})
+		out = append(out, menucatalog.Line{MenuItemID: it.MenuItemID, Quantity: it.Quantity, ModifierIDs: it.ModifierIDs})
 	}
 	return out, ""
 }

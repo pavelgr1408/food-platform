@@ -27,7 +27,7 @@ func newPOSEnv(t *testing.T) (*env, *testkit.FakeGateway) {
 	t.Helper()
 	e := newEnv(t)
 	pos := testkit.NewGateway()
-	e.svc = service.New(service.Deps{Pool: e.pool, Gateway: e.gw, POS: pos, Log: testkit.Log(), Clock: e.clock.Now, Metrics: e.m,
+	e.svc = service.New(service.Deps{Menu: testkit.MenuOK{}, Pool: e.pool, Gateway: e.gw, POS: pos, Log: testkit.Log(), Clock: e.clock.Now, Metrics: e.m,
 		Config: service.Config{WebhookWait: 10 * time.Second, PendingExpiry: 10 * time.Minute, PollMin: 5 * time.Second, PollMax: time.Minute, OrderReplicaWait: -1}})
 	return e, pos
 }
@@ -455,11 +455,13 @@ func TestPickupAfterNoCourierReconcilesBeforePOS(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		linkIssued   bool
+		menuChecked  bool
 		paidOnCancel bool
 	}{
 		{name: "cancel existing courier payment", linkIssued: true},
 		{name: "count a payment completed during cancellation", linkIssued: true, paidOnCancel: true},
-		{name: "recover and cancel without publishing a new link"},
+		{name: "recover and cancel without publishing a new link", menuChecked: true},
+		{name: "do not create a courier payment after fulfillment changes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, pos := newPOSEnv(t)
@@ -471,6 +473,12 @@ func TestPickupAfterNoCourierReconcilesBeforePOS(t *testing.T) {
 				}
 			}
 			courier := e.paymentOf(t, o)
+			if tc.menuChecked {
+				// The process may have reached the gateway, but the operation reference was never stored.
+				if err := e.svc.Store().MarkMenuChecked(ctx, e.pool, courier.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
 			links := len(e.outbox(t, service.TopicPaymentLink, o))
 			e.state(t, o, 2, "restaurant", "", 77700, "pickup")
 			e.state(t, o, 1, "courier", "", 77700, "delivery") // запоздавший снимок
@@ -488,7 +496,13 @@ func TestPickupAfterNoCourierReconcilesBeforePOS(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if e.gw.Calls.Cancel != 1 || len(e.outbox(t, service.TopicPaymentLink, o)) != links {
+			expectedCancels := 0
+			if tc.linkIssued || tc.menuChecked {
+				expectedCancels = 1
+			} else if e.gw.Operations() != 0 {
+				t.Fatal("gateway called for a cancelled, unstarted courier payment")
+			}
+			if e.gw.Calls.Cancel != expectedCancels || len(e.outbox(t, service.TopicPaymentLink, o)) != links {
 				t.Fatalf("cancel calls: %d, courier link count changed", e.gw.Calls.Cancel)
 			}
 			payment, err := e.svc.InitiatePos(ctx, staff1, o, domain.TenderCard)

@@ -2,7 +2,7 @@ asyncapi: 3.0.0
 
 info:
   title: Система управления заказами — асинхронные взаимодействия
-  version: 1.7.0
+  version: 1.8.0
   description: |
     Асинхронный контракт платформы управления заказами сети кафе.
 
@@ -70,6 +70,28 @@ servers:
       - name: kind:push-provider
 
 channels:
+
+  menusSnapshot:
+    address: menus.snapshot
+    title: Полный снимок меню ресторана
+    description: >-
+      Первичная загрузка, обновление и периодическое подтверждение актуальности.
+      Снимок заменяет всё меню ресторана. Отсутствие позиции означает удаление,
+      available=false означает стоп-лист. Старая версия игнорируется, та же
+      версия с более новым observedAt подтверждает актуальность без замены содержимого.
+    servers:
+      - $ref: '#/servers/kafka'
+    bindings:
+      kafka:
+        partitions: 3
+        replicas: 1
+        topicConfiguration:
+          cleanup.policy: [compact]
+    x-partition-key: restaurantId
+    x-dlq: menus.snapshot.dlq
+    messages:
+      menuSnapshot:
+        $ref: '#/components/messages/MenuSnapshot'
 
   ordersState:
     address: orders.state
@@ -331,6 +353,22 @@ channels:
         $ref: '#/components/messages/PushNotification'
 
 operations:
+
+  publishMenuSnapshot:
+    action: send
+    summary: menu публикует полный снимок меню
+    channel:
+      $ref: '#/channels/menusSnapshot'
+    messages:
+      - $ref: '#/channels/menusSnapshot/messages/menuSnapshot'
+
+  consumeMenuSnapshot:
+    action: receive
+    summary: orders обновляет локальную реплику меню
+    channel:
+      $ref: '#/channels/menusSnapshot'
+    messages:
+      - $ref: '#/channels/menusSnapshot/messages/menuSnapshot'
 
   # ---- orders.state ----
   sendOrderState:
@@ -744,6 +782,13 @@ components:
 
   messages:
 
+    MenuSnapshot:
+      name: menus.snapshot.v1
+      title: Версионированный снимок меню
+      traits:
+        - $ref: '#/components/messageTraits/EventEnvelope'
+      payload:
+        $ref: '#/components/schemas/MenuSnapshot'
     OrderState:
       name: OrderState
       title: Заказ передан в обработку
@@ -878,6 +923,47 @@ components:
         $ref: '#/components/schemas/PushNotification'
 
   schemas:
+
+    MenuSnapshot:
+      type: object
+      required: [restaurantId, version, observedAt, currency, categories]
+      properties:
+        restaurantId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        observedAt: { type: string, format: date-time }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        categories:
+          type: array
+          items:
+            type: object
+            required: [id, name, items]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              items:
+                type: array
+                items: { $ref: '#/components/schemas/MenuSnapshotItem' }
+
+    MenuSnapshotItem:
+      type: object
+      required: [id, name, price, available, modifiers]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        imageUrl: { type: string }
+        price: { type: integer, minimum: 0, maximum: 10000000000 }
+        available: { type: boolean }
+        modifiers:
+          type: array
+          items:
+            type: object
+            required: [id, name, price, available]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              price: { type: integer, minimum: 0, maximum: 10000000000 }
+              available: { type: boolean }
 
     OrderState:
       type: object

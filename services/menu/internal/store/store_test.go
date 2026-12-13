@@ -5,9 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/pavelgr1408/food-platform/pkg/kafka"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil/pgtest"
-	"github.com/pavelgr1408/food-platform/services/menu/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/menu/internal/seed"
 	"github.com/pavelgr1408/food-platform/services/menu/migrations"
 )
@@ -21,10 +22,10 @@ const (
 	unknown = "a1000000-0000-4000-8000-0000000000ff"
 )
 
-func newStore(t *testing.T) (*Store, []domain.Menu) {
+func newStore(t *testing.T) (*Store, []menucatalog.Menu) {
 	t.Helper()
 	pool := pgtest.New(t)
-	if err := pgxutil.Migrate(ctx, pool, nil, pgxutil.Source{Module: "menu", FS: migrations.FS}); err != nil {
+	if err := pgxutil.Migrate(ctx, pool, nil, pgxutil.Source{Module: "menu", FS: migrations.FS}, kafka.Migrations()); err != nil {
 		t.Fatal(err)
 	}
 	ms, err := seed.Menus()
@@ -73,7 +74,7 @@ func TestGetMenuMatchesSeedAndKeepsOrder(t *testing.T) {
 	}
 }
 
-func find(m domain.Menu, name string) domain.Item {
+func find(m menucatalog.Menu, name string) menucatalog.Item {
 	for _, c := range m.Categories {
 		for _, it := range c.Items {
 			if it.Name == name {
@@ -98,13 +99,13 @@ func TestLoadItemsAndValidateEndToEnd(t *testing.T) {
 	if ver != 1 || cur != "RUB" || len(items) != 2 || len(items[burger.ID].Modifiers) != 3 {
 		t.Fatalf("ver=%d cur=%s items=%+v", ver, cur, items)
 	}
-	res := domain.Validate(items, []domain.Line{
+	res := menucatalog.Validate(items, []menucatalog.Line{
 		{MenuItemID: burger.ID, Quantity: 2, ModifierIDs: []string{burger.Modifiers[0].ID}},
 		{MenuItemID: brownie.ID, Quantity: 1},
 		{MenuItemID: ghost, Quantity: 1},
 	})
-	if res.Valid || res.Lines[0].ReasonCode != "" || res.Lines[1].ReasonCode != domain.ReasonItemUnavailable ||
-		res.Lines[2].ReasonCode != domain.ReasonItemNotFound {
+	if res.Valid || res.Lines[0].ReasonCode != "" || res.Lines[1].ReasonCode != menucatalog.ReasonItemUnavailable ||
+		res.Lines[2].ReasonCode != menucatalog.ReasonItemNotFound {
 		t.Fatalf("%+v", res)
 	}
 	if res.Total != 2*(34900+8900) {
@@ -145,10 +146,10 @@ func TestUpsertBumpsVersionOnlyOnChange(t *testing.T) {
 	}
 	// изменение цены: версия +1, содержимое заменено
 	changed := ms[0]
-	changed.Categories = append([]domain.Category(nil), changed.Categories...)
-	changed.Categories[0].Items = append([]domain.Item(nil), changed.Categories[0].Items...)
+	changed.Categories = append([]menucatalog.Category(nil), changed.Categories...)
+	changed.Categories[0].Items = append([]menucatalog.Item(nil), changed.Categories[0].Items...)
 	changed.Categories[0].Items[0].Price = 35900
-	if err := s.Upsert(ctx, []domain.Menu{changed}); err != nil {
+	if err := s.Upsert(ctx, []menucatalog.Menu{changed}); err != nil {
 		t.Fatal(err)
 	}
 	m, _ = s.GetMenu(ctx, r1)
@@ -157,7 +158,7 @@ func TestUpsertBumpsVersionOnlyOnChange(t *testing.T) {
 	}
 	// стоп-лист тоже меняет версию (ETag клиентов инвалидируется)
 	changed.Categories[0].Items[0].Available = false
-	if err := s.Upsert(ctx, []domain.Menu{changed}); err != nil {
+	if err := s.Upsert(ctx, []menucatalog.Menu{changed}); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ = s.GetMenu(ctx, r1); m.Version != 3 || m.Categories[0].Items[0].Available {
@@ -169,9 +170,9 @@ func TestMoneyConstraints(t *testing.T) {
 	pool := pgtest.New(t)
 	_ = pgxutil.Migrate(ctx, pool, nil, pgxutil.Source{Module: "menu", FS: migrations.FS})
 	s := New(pool)
-	bad := domain.Menu{RestaurantID: r1, Currency: "RUB", Categories: []domain.Category{{ID: "c1000000-0000-4000-8000-000000000001", Name: "c",
-		Items: []domain.Item{{ID: "d1000000-0000-4000-8000-000000000001", Name: "i", Price: -1, Available: true}}}}}
-	if err := s.Upsert(ctx, []domain.Menu{bad}); err == nil {
+	bad := menucatalog.Menu{RestaurantID: r1, Currency: "RUB", Categories: []menucatalog.Category{{ID: "c1000000-0000-4000-8000-000000000001", Name: "c",
+		Items: []menucatalog.Item{{ID: "d1000000-0000-4000-8000-000000000001", Name: "i", Price: -1, Available: true}}}}}
+	if err := s.Upsert(ctx, []menucatalog.Menu{bad}); err == nil {
 		t.Fatal("negative price must be rejected by CHECK")
 	}
 }
@@ -188,10 +189,10 @@ func TestImageURLRoundTripETagAndConstraint(t *testing.T) {
 
 	// смена картинки меняет version (на нём построен ETag) — иначе 304 отдаст старое фото
 	changed := ms[0]
-	changed.Categories = append([]domain.Category(nil), changed.Categories...)
-	changed.Categories[0].Items = append([]domain.Item(nil), changed.Categories[0].Items...)
+	changed.Categories = append([]menucatalog.Category(nil), changed.Categories...)
+	changed.Categories[0].Items = append([]menucatalog.Item(nil), changed.Categories[0].Items...)
 	changed.Categories[0].Items[0].ImageURL = "https://cdn.example.com/new.jpg"
-	if err := s.Upsert(ctx, []domain.Menu{changed}); err != nil {
+	if err := s.Upsert(ctx, []menucatalog.Menu{changed}); err != nil {
 		t.Fatal(err)
 	}
 	m, _ = s.GetMenu(ctx, r1)
@@ -200,7 +201,7 @@ func TestImageURLRoundTripETagAndConstraint(t *testing.T) {
 	}
 	// удаление картинки (пустая строка → NULL) — тоже новая версия
 	changed.Categories[0].Items[0].ImageURL = ""
-	if err := s.Upsert(ctx, []domain.Menu{changed}); err != nil {
+	if err := s.Upsert(ctx, []menucatalog.Menu{changed}); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ = s.GetMenu(ctx, r1); m.Version != 3 || m.Categories[0].Items[0].ImageURL != "" {
@@ -210,15 +211,15 @@ func TestImageURLRoundTripETagAndConstraint(t *testing.T) {
 
 func TestImageURLConstraint(t *testing.T) {
 	pool := pgtest.New(t)
-	if err := pgxutil.Migrate(ctx, pool, nil, pgxutil.Source{Module: "menu", FS: migrations.FS}); err != nil {
+	if err := pgxutil.Migrate(ctx, pool, nil, pgxutil.Source{Module: "menu", FS: migrations.FS}, kafka.Migrations()); err != nil {
 		t.Fatal(err)
 	}
 	s := New(pool)
 	for _, bad := range []string{"http://cdn.example.com/a.jpg", "javascript:alert(1)", "https://cdn.example.com/a b.jpg",
 		"https://cdn.example.com/" + repeat("a", 2100)} {
-		m := domain.Menu{RestaurantID: r1, Currency: "RUB", Categories: []domain.Category{{ID: "c1000000-0000-4000-8000-000000000001", Name: "c",
-			Items: []domain.Item{{ID: "d1000000-0000-4000-8000-000000000001", Name: "i", Price: 1, Available: true, ImageURL: bad}}}}}
-		if err := s.Upsert(ctx, []domain.Menu{m}); err == nil {
+		m := menucatalog.Menu{RestaurantID: r1, Currency: "RUB", Categories: []menucatalog.Category{{ID: "c1000000-0000-4000-8000-000000000001", Name: "c",
+			Items: []menucatalog.Item{{ID: "d1000000-0000-4000-8000-000000000001", Name: "i", Price: 1, Available: true, ImageURL: bad}}}}}
+		if err := s.Upsert(ctx, []menucatalog.Menu{m}); err == nil {
 			t.Errorf("imageUrl %.40q must be rejected by CHECK", bad)
 		}
 	}

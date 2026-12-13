@@ -3,7 +3,6 @@ package config
 
 import (
 	"errors"
-	"net/url"
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/authclient"
@@ -16,9 +15,7 @@ type Config struct {
 	Auth         authclient.Options // AUTH_MODE (dev|jwks), AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE
 	KafkaBrokers []string
 
-	MenuURL            string        // menu-service
 	AvailabilityMaxAge time.Duration // maximum age of a restaurant snapshot
-	UpstreamTimeout    time.Duration // на одну попытку вызова menu
 
 	PaymentTimeout  time.Duration // неоплаченный заказ отменяется через это время
 	UnknownGrace    time.Duration // доп. срок для заказов с неизвестным итогом оплаты
@@ -41,9 +38,7 @@ func Load() (Config, error) {
 	c := Config{
 		Base:               config.LoadBase(r, "orders", "8084", true),
 		KafkaBrokers:       r.List("KAFKA_BROKERS", nil),
-		MenuURL:            r.String("MENU_URL", "http://localhost:8083"),
 		AvailabilityMaxAge: r.Duration("RESTAURANT_AVAILABILITY_MAX_AGE", 2*time.Minute),
-		UpstreamTimeout:    r.Duration("UPSTREAM_TIMEOUT", 800*time.Millisecond),
 		PaymentTimeout:     r.Duration("PAYMENT_TIMEOUT", 15*time.Minute),
 		UnknownGrace:       r.Duration("PAYMENT_UNKNOWN_GRACE", time.Hour),
 		CartTTL:            r.Duration("CART_TTL", 7*24*time.Hour),
@@ -59,10 +54,7 @@ func Load() (Config, error) {
 	}
 	err := r.Err()
 	var bad []error
-	if u, e := url.Parse(c.MenuURL); e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		bad = append(bad, errors.New("MENU_URL must be an http(s) URL"))
-	}
-	for k, v := range map[string]time.Duration{"RESTAURANT_AVAILABILITY_MAX_AGE": c.AvailabilityMaxAge, "UPSTREAM_TIMEOUT": c.UpstreamTimeout, "PAYMENT_TIMEOUT": c.PaymentTimeout, "PAYMENT_UNKNOWN_GRACE": c.UnknownGrace,
+	for k, v := range map[string]time.Duration{"RESTAURANT_AVAILABILITY_MAX_AGE": c.AvailabilityMaxAge, "PAYMENT_TIMEOUT": c.PaymentTimeout, "PAYMENT_UNKNOWN_GRACE": c.UnknownGrace,
 		"CART_TTL": c.CartTTL, "JANITOR_INTERVAL": c.JanitorInterval, "LEAD_TIME_TTL": c.LeadTimeTTL, "DELIVERY_ETA_TTL": c.DeliveryEtaTTL, "NOT_RECEIVED_AFTER": c.NotReceivedAfter} {
 		if v <= 0 {
 			bad = append(bad, errors.New(k+" must be positive"))

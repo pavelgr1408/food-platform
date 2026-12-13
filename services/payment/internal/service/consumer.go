@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/pavelgr1408/food-platform/pkg/kafka"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"github.com/pavelgr1408/food-platform/services/payment/internal/domain"
 	"github.com/pavelgr1408/food-platform/services/payment/internal/store"
 )
@@ -29,6 +30,11 @@ type orderStatePayload struct {
 		Amount   int64  `json:"amount"`
 		Currency string `json:"currency"`
 	} `json:"totalAmount"`
+	Items []struct {
+		DishID    string   `json:"dishId"`
+		Quantity  int      `json:"quantity"`
+		Modifiers []string `json:"modifiers"`
+	} `json:"items"`
 	PaymentMethod string    `json:"paymentMethod"`
 	CreatedAt     time.Time `json:"createdAt"`
 }
@@ -59,9 +65,13 @@ func (s *Service) HandleEvent(ctx context.Context, tx pgx.Tx, ev kafka.Event) er
 		if err := s.st.LockOrderPayments(ctx, tx, p.OrderID); err != nil {
 			return err
 		}
+		var items []menucatalog.Line
+		for _, line := range p.Items {
+			items = append(items, menucatalog.Line{MenuItemID: line.DishID, Quantity: line.Quantity, ModifierIDs: line.Modifiers})
+		}
 		changed, err := s.st.UpsertOrder(ctx, tx, domain.Order{ID: p.OrderID, Revision: p.Revision, Number: p.OrderNumber,
 			Restaurant: p.RestaurantID, Fulfillment: p.FulfillmentType, Method: m, Amount: p.TotalAmount.Amount,
-			Currency: p.TotalAmount.Currency, OwnerUserID: p.Customer.UserID, UpdatedAt: s.now()})
+			Currency: p.TotalAmount.Currency, OwnerUserID: p.Customer.UserID, UpdatedAt: s.now(), Items: items})
 		if err != nil {
 			return err
 		}

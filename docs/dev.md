@@ -114,7 +114,7 @@ make up SLICE="restaurant menu orders"
 make newman SERVICE=orders
 make contract-check SCENARIO=orders
 ```
-`orders` вызывает `menu` по HTTP (`MENU_URL`) и читает расписание и зону из своей БД. `restaurant` передаёт их через `restaurants.availability`. Дождитесь начальных снимков перед оформлением заказа. [Порядок обновления стенда](services/restaurant.md#5-события-kafka).
+`orders` читает меню, расписание и зону из своей БД. Каталог приходит через `menus.snapshot`, расписание и зона — через `restaurants.availability`. `payment` использует `MENU_URL` для пакетного резерва перед оплатой. Дождитесь начальных снимков перед оформлением заказа. [Порядок обновления стенда](services/restaurant.md#5-события-kafka).
 
 События `orders.state` / `orders.status` уходят в Kafka через outbox. Сценарий Postman идёт по ресторану №4 (Невский, 24/7), поэтому
 не зависит от времени суток. Событие в Kafka (нужен срез с Kafka):

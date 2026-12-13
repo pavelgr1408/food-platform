@@ -57,7 +57,7 @@ func posFixture(t *testing.T) (*fixture, *testkit.FakeGateway) {
 	t.Helper()
 	pool := testkit.Pool(t)
 	gw, pos := testkit.NewGateway(), testkit.NewGateway()
-	svc := service.New(service.Deps{Pool: pool, Gateway: gw, POS: pos, Log: testkit.Log()})
+	svc := service.New(service.Deps{Menu: testkit.MenuOK{}, Pool: pool, Gateway: gw, POS: pos, Log: testkit.Log()})
 	h := httpapi.New(httpapi.Deps{Log: testkit.Log(), Metrics: metrics.New("payment"), Auth: authclient.DevAuthenticator{},
 		Idempotency: idempotency.NewStore(pool), Payments: svc, GatewayWebhookSecret: gwSecret, POSWebhookSecret: posSecret})
 	srv := httptest.NewServer(h)

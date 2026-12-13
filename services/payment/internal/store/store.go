@@ -34,12 +34,12 @@ type Store struct{}
 // New создаёт Store.
 func New() *Store { return &Store{} }
 
-const orderCols = `order_id, revision, order_number, restaurant_id, fulfillment, method, amount, currency, owner_user_id, updated_at`
+const orderCols = `order_id, revision, order_number, restaurant_id, fulfillment, method, amount, currency, owner_user_id, updated_at, items`
 
 func scanOrder(row pgx.Row) (domain.Order, error) {
 	var o domain.Order
 	var m string
-	err := row.Scan(&o.ID, &o.Revision, &o.Number, &o.Restaurant, &o.Fulfillment, &m, &o.Amount, &o.Currency, &o.OwnerUserID, &o.UpdatedAt)
+	err := row.Scan(&o.ID, &o.Revision, &o.Number, &o.Restaurant, &o.Fulfillment, &m, &o.Amount, &o.Currency, &o.OwnerUserID, &o.UpdatedAt, &o.Items)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrNotFound
 	}
@@ -51,13 +51,14 @@ func scanOrder(row pgx.Row) (domain.Order, error) {
 // Возвращает true, если реплика изменилась.
 func (s *Store) UpsertOrder(ctx context.Context, db DBTX, o domain.Order) (bool, error) {
 	tag, err := db.Exec(ctx, `INSERT INTO payment_orders (`+orderCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
 		ON CONFLICT (order_id) DO UPDATE SET revision = EXCLUDED.revision, order_number = EXCLUDED.order_number,
 			restaurant_id = EXCLUDED.restaurant_id, fulfillment = EXCLUDED.fulfillment, method = EXCLUDED.method,
 			amount = EXCLUDED.amount, currency = EXCLUDED.currency, owner_user_id = EXCLUDED.owner_user_id,
-			updated_at = EXCLUDED.updated_at
-		WHERE payment_orders.revision < EXCLUDED.revision`,
-		o.ID, o.Revision, o.Number, o.Restaurant, o.Fulfillment, string(o.Method), o.Amount, o.Currency, o.OwnerUserID, o.UpdatedAt)
+			updated_at = EXCLUDED.updated_at, items = COALESCE(EXCLUDED.items, payment_orders.items)
+		WHERE payment_orders.revision < EXCLUDED.revision
+		   OR (payment_orders.revision = EXCLUDED.revision AND payment_orders.items IS NULL AND EXCLUDED.items IS NOT NULL)`,
+		o.ID, o.Revision, o.Number, o.Restaurant, o.Fulfillment, string(o.Method), o.Amount, o.Currency, o.OwnerUserID, o.UpdatedAt, o.Items)
 	return tag.RowsAffected() > 0, err
 }
 
@@ -105,7 +106,7 @@ func (s *Store) PaymentOrderStatus(ctx context.Context, db DBTX, paymentID strin
 const payCols = `id, order_id, attempt, method, status, amount, currency, COALESCE(gateway_ref, ''), payment_url, return_url,
 	decline_reason, refund_required, poll_attempts, next_poll_at, created_at, updated_at, paid_at,
 	tender, COALESCE(fiscal_data::text, ''), refund_status, COALESCE(refund_ref, ''), refund_reason,
-	refund_requested_at, refunded_at, refund_attempts`
+	refund_requested_at, refunded_at, refund_attempts, menu_checked`
 
 func scanPayment(row pgx.Row) (domain.Payment, error) {
 	var p domain.Payment
@@ -113,7 +114,7 @@ func scanPayment(row pgx.Row) (domain.Payment, error) {
 	var tender, refund *string
 	err := row.Scan(&p.ID, &p.OrderID, &p.Attempt, &m, &st, &p.Amount, &p.Currency, &p.GatewayRef, &p.PaymentURL, &p.ReturnURL,
 		&p.DeclineReason, &p.RefundNeeded, &p.PollAttempts, &p.NextPollAt, &p.CreatedAt, &p.UpdatedAt, &p.PaidAt,
-		&tender, &fiscal, &refund, &p.RefundRef, &p.RefundReason, &p.RefundRequestedAt, &p.RefundedAt, &p.RefundAttempts)
+		&tender, &fiscal, &refund, &p.RefundRef, &p.RefundReason, &p.RefundRequestedAt, &p.RefundedAt, &p.RefundAttempts, &p.MenuChecked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -329,4 +330,11 @@ func (s *Store) RefundStats(ctx context.Context, db DBTX) (pending, failed int64
 	err = db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE refund_status = 'pending'),
 			count(*) FILTER (WHERE refund_status = 'failed') FROM payments WHERE refund_status IS NOT NULL`).Scan(&pending, &failed)
 	return
+}
+
+// MarkMenuChecked records that the first gateway call is allowed. Reconciliation may
+// replay a gateway key after an uncertain result without creating a new payment.
+func (s *Store) MarkMenuChecked(ctx context.Context, db DBTX, paymentID string) error {
+	_, err := db.Exec(ctx, `UPDATE payments SET menu_checked = true WHERE id = $1`, paymentID)
+	return err
 }

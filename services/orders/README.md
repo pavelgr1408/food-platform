@@ -9,7 +9,7 @@
 | БД | `orders` (`postgres://orders:orders@localhost:5432/orders`) |
 | Контракт | `contracts/openapi/orders.yaml` (1.5.0); события — `contracts/asyncapi/kafka-events.yaml` (публикует `orders.state`, `orders.status`; потребляет `orders.payments.status`, `orders.dish.status`, `production.lead.time`) |
 | Probes | `GET /health/`, `GET /actuator/health`, `GET /metrics` |
-| Env | `DATABASE_URL` (обяз.), `HTTP_PORT`, `APP_ENV`, `LOG_LEVEL`, `AUTH_MODE`, `KAFKA_BROKERS` (пусто — relay и консьюмеры выключены, реплики не обновляются), `MENU_URL`, `RESTAURANT_AVAILABILITY_MAX_AGE` (2m), `UPSTREAM_TIMEOUT` (800ms), `PAYMENT_TIMEOUT` (15m), `PAYMENT_UNKNOWN_GRACE`, `LEAD_TIME_TTL` (15m), `CART_TTL` (168h), `JANITOR_INTERVAL` (30s), `NOT_RECEIVED_AFTER` (2h: готовый заказ на самовывоз без выдачи → `not_received`), `ETA_PREP_MINUTES`, `ETA_DELIVERY_MINUTES` |
+| Env | `DATABASE_URL` (обяз.), `HTTP_PORT`, `APP_ENV`, `LOG_LEVEL`, `AUTH_MODE`, `KAFKA_BROKERS` (пусто — relay и консьюмеры выключены, реплики не обновляются), `RESTAURANT_AVAILABILITY_MAX_AGE` (2m), `PAYMENT_TIMEOUT` (15m), `PAYMENT_UNKNOWN_GRACE`, `LEAD_TIME_TTL` (15m), `CART_TTL` (168h), `JANITOR_INTERVAL` (30s), `NOT_RECEIVED_AFTER` (2h: готовый заказ на самовывоз без выдачи → `not_received`), `ETA_PREP_MINUTES`, `ETA_DELIVERY_MINUTES` |
 
 ## Запуск
 ```bash
@@ -21,7 +21,7 @@ make contract-check SCENARIO=orders
 
 ## Как устроено
 - `internal/domain` — таблица переходов статусов, способы оплаты/получения, слот самовывоза, нормализация телефона, номер `R<код>-<YYMMDD>-<NNNN>`.
-- `internal/service` — сценарии. Вызовы menu/restaurant — **вне транзакций** (таймаут, 1 ретрай, circuit breaker); недоступность → `503` (fail-closed), корзина сохраняется.
+- `internal/service` — сценарии. Меню и доступность ресторана читаются из локальных Kafka-реплик. Неполные или просроченные снимки дают `503`, корзина сохраняется.
 - Оформление: одна транзакция — блокировка корзины, номер, заказ, позиции, история, события в outbox и ответ под `Idempotency-Key`. Либо всё, либо ничего.
 - Идемпотентность (`pkg/idempotency`): повтор с тем же ключом и телом → тот же ответ + `Idempotent-Replay: true`; другое тело → `422 IDEMPOTENCY_KEY_REUSED`; параллельные одинаковые ключи → один заказ. Страховка: `orders.cart_id UNIQUE`.
 - Цена: сервер пересчитывает по menu; изменение → `409 PRICE_CHANGED` (корзина обновлена, нужен новый ключ); стоп-лист → `409 ITEMS_UNAVAILABLE`.

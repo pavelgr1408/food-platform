@@ -7,6 +7,7 @@ image:
 port: 8083
 replicas: 2
 env:
+  KAFKA_BROKERS: kafka:9092
   APP_ENV: dev
   LOG_LEVEL: info
   AUTH_MODE: jwks # личность — только из JWT, проверенного локально по JWKS (ADR-11)

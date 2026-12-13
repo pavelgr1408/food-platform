@@ -18,12 +18,13 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/idempotency"
 	"github.com/pavelgr1408/food-platform/pkg/kafka"
 	"github.com/pavelgr1408/food-platform/pkg/logging"
+	"github.com/pavelgr1408/food-platform/pkg/menucatalog"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/pkg/restaurantavailability"
-	"github.com/pavelgr1408/food-platform/services/orders/internal/clients"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/config"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/httpapi"
+	"github.com/pavelgr1408/food-platform/services/orders/internal/menureplica"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/restaurant"
 	"github.com/pavelgr1408/food-platform/services/orders/internal/service"
 	"github.com/pavelgr1408/food-platform/services/orders/migrations"
@@ -102,7 +103,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	svc := service.New(service.Deps{
 		Pool:        pool,
-		Menu:        &clients.Menu{BaseURL: cfg.MenuURL, HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.UpstreamTimeout, MaxRetries: 1})},
+		Menu:        menureplica.Replica{Pool: pool},
 		Restaurants: restaurant.Replica{Pool: pool, MaxAge: cfg.AvailabilityMaxAge},
 		Waker:       waker,
 		Log:         log,
@@ -129,6 +130,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 			{"orders-service-production", []string{service.TopicDishStatus, service.TopicLeadTime}, svc.HandleProduction},
 			{"orders-service-delivery", []string{service.TopicDeliveryStatus}, svc.HandleDeliveryStatus},
 			{"orders-service-promotions", []string{service.TopicPromotions}, svc.HandlePromotion},
+			{menureplica.ConsumerGroup, []string{menucatalog.Topic}, menureplica.Apply},
 			{restaurant.ConsumerGroup, []string{restaurantavailability.Topic}, restaurant.Apply},
 		} {
 			cons, err := kafka.NewConsumer(kafka.ConsumerConfig{Brokers: cfg.KafkaBrokers, Group: c.group,

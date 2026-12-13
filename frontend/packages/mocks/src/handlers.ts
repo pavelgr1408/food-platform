@@ -53,6 +53,22 @@ export function createHandlers(db: MockDb): HttpHandler[] {
 
   const ownerOf = (req: Request) => principal(req)?.id ?? null;
 
+  const reserveOrder = (order: Order) => {
+    const restaurant = RESTAURANTS.find((r) => r.id === order.restaurantId);
+    const unavailableItems = order.items.flatMap((line, lineIndex) => {
+      const dish = restaurant && findItem(restaurant, line.menuItemId);
+      const modifiers = line.modifierIds.map((id) => dish?.modifiers.find((m) => m.id === id));
+      const reasonCode = !dish ? "ITEM_NOT_FOUND"
+        : !dish.available ? "ITEM_UNAVAILABLE"
+        : modifiers.some((m) => !m) ? "MODIFIER_NOT_FOUND"
+        : modifiers.some((m) => !m?.available) ? "MODIFIER_UNAVAILABLE" : undefined;
+      return reasonCode ? [{ lineIndex, menuItemId: line.menuItemId, reasonCode }] : [];
+    });
+    return unavailableItems.length
+      ? problem(409, "ITEMS_UNAVAILABLE", "Некоторые позиции недоступны", { unavailableItems })
+      : null;
+  };
+
   const staff = createStaffHandlers(db, { principal, activePromos });
   /* Маршруты персонала раньше общих: `/orders/queue` и `/orders/search` иначе совпали бы с `/orders/:id`. */
   return [
@@ -358,6 +374,14 @@ export function createHandlers(db: MockDb): HttpHandler[] {
     }),
 
     /* ---------------- payment ---------------- */
+    http.post(`${API}/orders/:id/payment-reservation`, ({ params, request }) => {
+      const m = db.orders.get(params.id as string);
+      if (!m || (m.owner && m.owner !== ownerOf(request))) return problem(404, "ORDER_NOT_FOUND", "Заказ не найден");
+      if (m.order.status !== "pending_payment" || m.order.paymentMethod !== "online_card" || m.authorizedAt) {
+        return problem(409, "ORDER_NOT_PAYABLE", "Заказ нельзя оплатить");
+      }
+      return reserveOrder(m.order) ?? HttpResponse.json({ expiresAt: new Date(now() + 120_000).toISOString() });
+    }),
     http.get(`${API}/orders/:id/payment-methods`, ({ params }) => {
       const m = db.orders.get(params.id as string);
       if (!m) return problem(404, "ORDER_NOT_FOUND", "Заказ ещё не дошёл до платёжного сервиса", {}, { "Retry-After": "1" });
@@ -378,6 +402,8 @@ export function createHandlers(db: MockDb): HttpHandler[] {
       if (o.paymentStatus === "paid") return problem(409, "ALREADY_PAID", "Заказ уже оплачен");
       if (o.status !== "pending_payment") return problem(409, "ORDER_NOT_PAYABLE", "Заказ нельзя оплатить");
       if (o.paymentStatus === "pending" && m.paymentId && m.authorizedAt) return problem(409, "PAYMENT_IN_PROGRESS", "Платёж обрабатывается", { paymentId: m.paymentId });
+      const unavailable = reserveOrder(o);
+      if (unavailable) return unavailable;
       m.attempt++;
       m.paymentId = db.id();
       m.authorizedAt = now();

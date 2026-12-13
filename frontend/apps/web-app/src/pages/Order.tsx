@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isApiError, type ApiError, type Order as OrderT } from "@fp/api";
 import { formatMoney } from "@fp/shared";
@@ -10,6 +10,7 @@ import { GuestOrderRecovery } from "../components/GuestOrderRecovery";
 import { errorText } from "../lib/errors";
 import { fmtDateTime, fmtTime } from "../lib/format";
 import { PAYMENT_MODE } from "../lib/env";
+import { useCart } from "../lib/cart";
 import { localPayments } from "../lib/local";
 import { isOrderSettled, isRefundEligible, isTerminal, reasonText, stepsFor, STATUS_LABEL } from "../lib/status";
 
@@ -62,7 +63,7 @@ export function Order() {
         {dead ? <DeadNotice o={o} /> : <Stepper steps={steps} current={idx} />}
         {!dead && o.delivery?.status !== "failed" ? <EtaBlock o={o} tz={tz} /> : null}
 
-        {!dead && o.paymentMethod === "online_card" ? <OnlinePayment o={o} /> : null}
+        {!dead && o.paymentMethod === "online_card" ? <OnlinePayment key={o.id} o={o} /> : null}
         {!dead && o.paymentMethod === "pos" ? (
           <Surface>
             <h2 className="text-[length:var(--lt-fs-price)]">{o.paymentStatus === "paid" ? "Заказ оплачен" : "Оплата на кассе"}</h2>
@@ -200,6 +201,79 @@ function EtaBlock({ o, tz }: { o: OrderT; tz?: string }) {
 }
 
 /* ---------------- Онлайн-оплата: UC-PAY-01…05 ---------------- */
+const RESERVATION_REFRESH = 30_000;
+const RESERVATION_IDLE = 120_000;
+
+function useReservationActivity(enabled: boolean) {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    let idle: ReturnType<typeof setTimeout>;
+    const activity = () => {
+      clearTimeout(idle);
+      if (document.visibilityState === "hidden") {
+        setActive(false);
+        return;
+      }
+      setActive(true);
+      idle = setTimeout(() => setActive(false), RESERVATION_IDLE);
+    };
+    const pause = () => { clearTimeout(idle); setActive(false); };
+    const events = ["focus", "pointerdown", "pointermove", "keydown", "scroll"] as const;
+    for (const event of events) window.addEventListener(event, activity, { passive: true });
+    window.addEventListener("blur", pause);
+    document.addEventListener("visibilitychange", activity);
+    activity();
+    return () => {
+      clearTimeout(idle);
+      for (const event of events) window.removeEventListener(event, activity);
+      window.removeEventListener("blur", pause);
+      document.removeEventListener("visibilitychange", activity);
+    };
+  }, [enabled]);
+  return enabled && active;
+}
+
+type UnavailableLine = { lineIndex: number; menuItemId: string; reason?: string };
+
+function unavailableLines(error: unknown): UnavailableLine[] {
+  if (!isApiError(error) || error.code !== "ITEMS_UNAVAILABLE" || !Array.isArray(error.extra.unavailableItems)) return [];
+  return error.extra.unavailableItems.filter((item): item is UnavailableLine =>
+    item != null && Number.isInteger(item.lineIndex) && typeof item.menuItemId === "string");
+}
+
+function ReviseOrder({ order, unavailable }: { order: OrderT; unavailable: UnavailableLine[] }) {
+  const cart = useCart();
+  const navigate = useNavigate();
+  const available = order.items.filter((item, index) => !unavailable.some((line) => line.lineIndex === index && line.menuItemId === item.menuItemId));
+  const revise = useMutation({
+    mutationFn: async () => {
+      cart.startNew();
+      if (available.length === 0) return;
+      const cartId = await cart.ensure(order.restaurantId);
+      try {
+        await cart.setLines(cartId, available.map(({ menuItemId, quantity, modifierIds }) => ({ menuItemId, quantity, modifierIds })));
+      } catch (error) {
+        if (!isApiError(error) || error.code !== "ITEMS_UNAVAILABLE") throw error;
+      }
+    },
+    onSuccess: () => navigate(available.length ? "/cart" : `/r/${order.restaurantId}`),
+  });
+
+  return (
+    <Notice className="mt-3">
+      <p>Часть заказа сейчас недоступна.</p>
+      <ul className="my-2 list-disc pl-5">
+        {unavailable.map((line) => (
+          <li key={line.lineIndex}>{order.items[line.lineIndex]?.name ?? line.menuItemId}{line.reason ? `: ${line.reason}` : ""}</li>
+        ))}
+      </ul>
+      <Button variant="secondary" disabled={revise.isPending} onClick={() => revise.mutate()}>Пересмотреть состав</Button>
+      {revise.error ? <p>{errorText(revise.error)}</p> : null}
+    </Notice>
+  );
+}
+
 function OnlinePayment({ o }: { o: OrderT }) {
   const api = useApi();
   const qc = useQueryClient();
@@ -233,6 +307,18 @@ function OnlinePayment({ o }: { o: OrderT }) {
     },
   });
   const err = start.error as ApiError | null;
+  const canRenew = payable && online?.enabled === true && !start.isPending
+    && (o.paymentStatus === "declined" || (o.paymentStatus === "pending" && !paymentId));
+  const active = useReservationActivity(canRenew);
+  const reservation = useQuery({
+    queryKey: ["payment-reservation", o.id],
+    enabled: active,
+    queryFn: ({ signal }) => api.payments.renewReservation(o.id, signal),
+    refetchInterval: RESERVATION_REFRESH,
+    retry: false,
+  });
+  const blocked = unavailableLines(err);
+  const unavailable = blocked.length ? blocked : unavailableLines(reservation.error);
 
   // нет «Оплатить» после перезахода: paymentUrl в Order недоступен (пробел №9)
   const [waited, setWaited] = useState(0);
@@ -255,7 +341,8 @@ function OnlinePayment({ o }: { o: OrderT }) {
       ) : null}
       {methods.isLoading ? <Spinner label="Готовим оплату…" /> : null}
       {methods.isError ? <Notice className="mt-3">{errorText(methods.error)}</Notice> : null}
-      {err ? <Notice className="mt-3">{err.code === "PAYMENT_IN_PROGRESS" ? "Платёж уже обрабатывается. Подождите результата." : errorText(err)}</Notice> : null}
+      {unavailable.length ? <ReviseOrder order={o} unavailable={unavailable} /> : null}
+      {err && !blocked.length ? <Notice className="mt-3">{err.code === "PAYMENT_IN_PROGRESS" ? "Платёж уже обрабатывается. Подождите результата." : errorText(err)}</Notice> : null}
       <div className="mt-4">
         <Button variant="primary" cta className="w-full sm:w-auto" disabled={!online?.enabled || start.isPending || o.paymentStatus === "unknown" || (o.paymentStatus === "pending" && !!paymentId)} onClick={() => { if (payBusy.current) return; payBusy.current = true; start.mutate(); }}>
           {start.isPending ? "Переходим к оплате…" : `Оплатить ${formatMoney(o.total.amount, o.total.currency)}`}

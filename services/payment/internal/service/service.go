@@ -81,6 +81,7 @@ type Deps struct {
 	Metrics       *Metrics         // nil → без метрик
 	Config        Config
 	GuestVerifier guestaccess.Verify
+	Menu          MenuReserver
 }
 
 // Service — сценарии оплаты.
@@ -96,13 +97,14 @@ type Service struct {
 	cfg           Config
 	ret           returnurl.Allowed
 	guestVerifier guestaccess.Verify
+	menu          MenuReserver
 }
 
 // New создаёт сервис.
 func New(d Deps) *Service {
 	d.Config.defaults()
 	s := &Service{pool: d.Pool, st: store.New(), gw: d.Gateway, pos: d.POS, waker: d.Waker, log: d.Log, now: d.Clock, m: d.Metrics, cfg: d.Config,
-		guestVerifier: d.GuestVerifier}
+		guestVerifier: d.GuestVerifier, menu: d.Menu}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
