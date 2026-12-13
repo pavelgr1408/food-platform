@@ -11,6 +11,7 @@ import { Modal } from "../components/Modal";
 import { MapPicker, type LatLon } from "../components/LazyMap";
 import { lineKey, toInputs, useCart } from "../lib/cart";
 import { errorText } from "../lib/errors";
+import { findDeliveryAddress } from "../lib/delivery-address";
 import { localContact, localOrders } from "../lib/local";
 
 const PAY_LABEL: Record<PaymentMethodType, string> = { online_card: "Картой онлайн", pos: "На кассе", courier_card: "Картой курьеру" };
@@ -150,7 +151,7 @@ export function Cart() {
       </aside>
 
       <div className="grid min-w-0 content-start gap-5 lg:col-start-1">
-        <FulfillmentSection cart={cart} deliveryEnabled={rest.data?.deliveryEnabled} onSaved={(next) => c.refetch().then(() => next)} />
+        <FulfillmentSection key={cart.id} cart={cart} deliveryEnabled={rest.data?.deliveryEnabled} onSaved={(next) => c.refetch().then(() => next)} />
         <Checkout cart={cart} isAuthed={auth.status === "user"} defaultPhone={auth.principal?.phone} onUnavailable={(items) => lines.mutate((cur) => cur.filter((l) => !items.some((u) => u.menuItemId === l.menuItemId)))}
           onDone={(order) => {
             localOrders.add({ id: order.id, number: order.number, restaurantId: order.restaurantId, createdAt: order.createdAt, totalAmount: order.total.amount, currency: order.total.currency });
@@ -177,8 +178,58 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
   const [lonS, setLonS] = useState(pin ? String(pin.lon) : "");
   const [locating, setLocating] = useState(false);
   const [geoErr, setGeoErr] = useState<string | null>(null);
-  const setPinFromMap = (p: LatLon) => { setPin(p); setLatS(String(p.lat)); setLonS(String(p.lon)); };
+  const [addressStatus, setAddressStatus] = useState<"loading" | "unavailable" | null>(null);
+  const positionRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => { positionRequest.current?.abort(); positionRequest.current = null; }, []);
+
+  const cancelPositionRequest = () => {
+    positionRequest.current?.abort();
+    positionRequest.current = null;
+    setLocating(false);
+    setGeoErr(null);
+    setAddressStatus(null);
+  };
+  const setPoint = (p: LatLon) => {
+    setPin(p);
+    setLatS(String(p.lat));
+    setLonS(String(p.lon));
+  };
+  const selectOnMap = async (p: LatLon) => {
+    cancelPositionRequest();
+    setPoint(p);
+    setRaw("");
+    setAddressStatus("loading");
+    const request = new AbortController();
+    positionRequest.current = request;
+    const timeout = window.setTimeout(() => request.abort(), 5000);
+    const address = await findDeliveryAddress(p, request.signal).finally(() => window.clearTimeout(timeout));
+    if (positionRequest.current !== request) return;
+    positionRequest.current = null;
+    setRaw(address ?? "");
+    setAddressStatus(address ? null : "unavailable");
+  };
+  const locate = () => {
+    cancelPositionRequest();
+    if (!navigator.geolocation) return setGeoErr("Браузер не поддерживает геолокацию.");
+    const request = new AbortController();
+    positionRequest.current = request;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        if (positionRequest.current !== request) return;
+        cancelPositionRequest();
+        setPoint({ lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6) });
+      },
+      () => {
+        if (positionRequest.current !== request) return;
+        cancelPositionRequest();
+        setGeoErr("Не удалось определить местоположение. Поставьте точку на карте.");
+      },
+      { timeout: 8000 },
+    );
+  };
   const typeCoord = (which: "lat" | "lon", v: string) => {
+    cancelPositionRequest();
     const nl = which === "lat" ? v : latS, no = which === "lon" ? v : lonS;
     (which === "lat" ? setLatS : setLonS)(v);
     const a = Number(nl.replace(",", ".")), b = Number(no.replace(",", "."));
@@ -192,7 +243,11 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
   const err = save.error as ApiError | null;
   const outOfZone = err?.code === "ADDRESS_OUT_OF_ZONE" || err?.code === "DELIVERY_NOT_AVAILABLE";
 
-  const choosePickup = () => { setType("pickup"); save.mutate({ type: "pickup" }); };
+  const choosePickup = () => {
+    cancelPositionRequest();
+    setType("pickup");
+    save.mutate({ type: "pickup" });
+  };
   return (
     <Surface>
       <StepTitle n={1}>Получение</StepTitle>
@@ -203,22 +258,19 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
       </div>
       {type === "delivery" ? (
         <div className="grid gap-3">
-          <Field label="Адрес" value={raw} maxLength={300} onChange={(e) => setRaw(e.target.value)} placeholder="улица, дом, квартира, подъезд, этаж"
+          <Field label="Адрес" value={raw} maxLength={300} onChange={(e) => { cancelPositionRequest(); setRaw(e.target.value); }} placeholder="улица, дом, квартира, подъезд, этаж"
             hint="Подъезд, этаж, домофон и комментарий курьеру пока пишите в эту же строку." error={err?.code === "ADDRESS_REQUIRED" ? errorText(err) : null} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" disabled={locating} onClick={() => {
-              if (!navigator.geolocation) return setGeoErr("Браузер не поддерживает геолокацию.");
-              setGeoErr(null); setLocating(true);
-              navigator.geolocation.getCurrentPosition(
-                (p) => { setLocating(false); setPinFromMap({ lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6) }); },
-                () => { setLocating(false); setGeoErr("Не удалось определить местоположение. Поставьте точку на карте."); },
-                { timeout: 8000 },
-              );
-            }}>{locating ? "Определяем…" : "Моё местоположение"}</Button>
+            <Button variant="outline" disabled={locating} onClick={locate}>{locating ? "Определяем…" : "Моё местоположение"}</Button>
             <span className="text-sm text-muted">или нажмите на карту</span>
           </div>
           {geoErr ? <Notice tone="info">{geoErr}</Notice> : null}
-          <MapPicker label="Карта доставки. Нажмите, чтобы поставить точку" value={pin} onChange={setPinFromMap} />
+          {addressStatus ? (
+            <p role="status" className="text-sm text-muted">
+              {addressStatus === "loading" ? "Определяем адрес…" : "Не удалось определить адрес до дома. Введите его вручную."}
+            </p>
+          ) : null}
+          <MapPicker label="Карта доставки. Нажмите, чтобы поставить точку" value={pin} onChange={selectOnMap} />
           <div className="grid grid-cols-2 gap-3">
             <Field label="Широта" inputMode="decimal" value={latS} onChange={(e) => typeCoord("lat", e.target.value)} />
             <Field label="Долгота" inputMode="decimal" value={lonS} onChange={(e) => typeCoord("lon", e.target.value)} />
@@ -231,7 +283,7 @@ function FulfillmentSection({ cart, onSaved, deliveryEnabled }: { cart: CartT; o
             </Notice>
           ) : null}
           {err && !["ADDRESS_REQUIRED", "ADDRESS_LOCATION_REQUIRED", "ADDRESS_OUT_OF_ZONE", "DELIVERY_NOT_AVAILABLE"].includes(err.code) ? <Notice>{errorText(err)}</Notice> : null}
-          <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate({ type: "delivery", address: { raw: raw.trim() || undefined, location: pin ?? undefined } })}>
+          <Button variant="primary" disabled={save.isPending || addressStatus === "loading"} onClick={() => save.mutate({ type: "delivery", address: { raw: raw.trim() || undefined, location: pin ?? undefined } })}>
             {save.isPending ? "Проверяем…" : "Доставить сюда"}
           </Button>
         </div>

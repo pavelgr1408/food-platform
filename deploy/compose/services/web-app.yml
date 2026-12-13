@@ -10,6 +10,7 @@ services:
         VITE_API_MODE: real
         VITE_PAYMENT_MODE: ${VITE_PAYMENT_MODE:-poll}
         VITE_YANDEX_TILES_API_KEY: ${VITE_YANDEX_TILES_API_KEY:-}
+        VITE_YANDEX_GEOCODER_API_KEY: ${VITE_YANDEX_GEOCODER_API_KEY:-}
     mem_limit: 32m
   gateway:
     image: food/gateway:dev
