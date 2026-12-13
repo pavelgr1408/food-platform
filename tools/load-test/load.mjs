@@ -8,6 +8,10 @@ if (!['smoke', 'limiter', 'main', 'backend'].includes(mode) || !output) {
 }
 
 const gateway = process.env.FP12_GATEWAY_URL || 'http://127.0.0.1:13080/api';
+const target = new URL(gateway);
+if (target.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(target.hostname)) {
+  throw new Error('The load generator requires an isolated local gateway');
+}
 const restaurantId = 'a1000000-0000-4000-8000-000000000004';
 const restaurantPath = '/restaurants/' + restaurantId;
 const catalog = '/restaurants?address=' + encodeURIComponent('Санкт-Петербург');
@@ -15,6 +19,7 @@ const stages = [];
 let stage;
 let session;
 let buyerToken;
+let ownerToken;
 let item;
 let promotionId;
 
@@ -68,6 +73,7 @@ async function prepare() {
   const owner = await login(ctx, {
     phone: process.env.FP12_OWNER_PHONE, password: process.env.FP12_OWNER_PASSWORD,
   });
+  ownerToken = owner.accessToken;
   const { data: promotion } = await request(ctx, 'promotion_create', '/promotions', {
     method: 'POST', token: owner.accessToken, key: true, codes: [201],
     body: {
@@ -195,13 +201,19 @@ if (mode === 'main') {
   for (const rate of [4, 10, 20, 35, 50]) await runStage('step-' + rate, rate, 75);
   await runStage('drain', 0, 100);
 } else if (mode === 'backend') {
-  await runStage('smoke', 1, 8);
-  await runStage('steady', 4, 20);
-  for (const rate of [8, 16, 30]) await runStage('ramp-' + rate, rate, 10);
-  await runStage('stress', 50, 10);
-  await runStage('spike', 75, 4);
-  await runStage('recovery', 4, 10);
-  await runStage('short-soak', 4, 60);
+  try {
+    await runStage('smoke', 1, 8);
+    await runStage('steady', 4, 20);
+    for (const rate of [8, 16, 30]) await runStage('ramp-' + rate, rate, 10);
+    await runStage('stress', 50, 10);
+    await runStage('spike', 75, 4);
+    await runStage('recovery', 4, 10);
+    await runStage('short-soak', 4, 60);
+  } finally {
+    await request({ id: -1, requests: [] }, 'promotion_complete', '/promotions/' + promotionId + '/completion', {
+      method: 'POST', token: ownerToken,
+    });
+  }
 } else if (mode === 'smoke') {
   await runStage('smoke', 1, 11);
   if (stage.sessions.some(entry => entry.result !== 'ok')) process.exitCode = 1;

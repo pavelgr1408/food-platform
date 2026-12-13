@@ -15,12 +15,12 @@ if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostnam
     throw new Error('Use an isolated local auth service');
 }
 
-async function post(path, body) {
+async function post(path, body, timeout = 2000) {
     return fetch(new URL(path, url), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(timeout),
         redirect: 'error',
     });
 }
@@ -28,7 +28,7 @@ async function post(path, body) {
 const login = await post('/auth/login', {
     phone: process.env.BE_TEST_PHONE || '+79990000000',
     password: process.env.BE_TEST_PASSWORD || '123456',
-});
+}, 10000);
 if (!login.ok) throw new Error('Cannot create test session (HTTP ' + login.status + ')');
 const { accessToken } = await login.json();
 const [header, encodedClaims] = accessToken.split('.');

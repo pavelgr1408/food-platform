@@ -371,7 +371,32 @@ func TestValidationCacheAcrossReplicasAndStatusChange(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 
-	e.exec(`UPDATE users SET status='BLOCKED' WHERE id='00000000-0000-0000-0000-000000000001'`)
+	// Use a fresh cache key while the write races with reads on both replicas.
+	secondLogin := e.do("POST", "/auth/login", "", map[string]string{"phone": "+79990000000", "password": "123456"})
+	fresh, ok := secondLogin.body["accessToken"].(string)
+	if !ok {
+		t.Fatalf("second seeded customer login returned %d", secondLogin.status)
+	}
+	body["token"] = fresh
+	writeDone := make(chan struct{})
+	go func() {
+		defer close(writeDone)
+		e.exec(`UPDATE users SET status='BLOCKED' WHERE id='00000000-0000-0000-0000-000000000001'`)
+	}()
+readWhileUpdating:
+	for {
+		for _, replica := range []*env{e, e.replica} {
+			select {
+			case <-writeDone:
+				break readWhileUpdating
+			default:
+				if got := replica.do("POST", "/auth/introspect", "", body); got.status != 200 {
+					t.Errorf("online check during status update returned HTTP %d", got.status)
+				}
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	for _, replica := range []*env{e, e.replica} {
 		got := replica.do("POST", "/auth/introspect", "", body)
 		if got.status != 200 || got.body["active"] != false {
