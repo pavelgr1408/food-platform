@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"io"
 	"log/slog"
 	"math/big"
@@ -44,9 +45,11 @@ type JWKSOptions struct {
 	// нагрузку на auth при токенах с неизвестным kid, в том числе поддельных.
 	MinRefresh time.Duration
 	Leeway     time.Duration // допуск рассинхронизации часов (по умолчанию 5 с)
-	HTTP       *http.Client  // по умолчанию таймаут 3 с
-	Log        *slog.Logger
-	Now        func() time.Time // тесты
+	HTTP       interface {
+		Do(*http.Request) (*http.Response, error)
+	}
+	Log *slog.Logger
+	Now func() time.Time // тесты
 }
 
 // JWKSVerifier проверяет access-токены локально, без сетевого вызова на каждый запрос.
@@ -87,7 +90,7 @@ func NewJWKSVerifier(o JWKSOptions) (*JWKSVerifier, error) {
 		o.Leeway = 5 * time.Second
 	}
 	if o.HTTP == nil {
-		o.HTTP = &http.Client{Timeout: 3 * time.Second}
+		o.HTTP = httpx.NewClient(httpx.ClientConfig{Timeout: 1200 * time.Millisecond})
 	}
 	if o.Log == nil {
 		o.Log = slog.Default()

@@ -76,8 +76,8 @@ func TestUpgradeFromPreS5Database(t *testing.T) {
 	eq(roles("00000000-0000-0000-0000-0000000000a2"), "CUSTOMER") // KITCHEN снят
 
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations WHERE module='auth'`).Scan(&n); err != nil || n != 3 {
-		t.Fatalf("applied migrations = %d (err %v), want 3", n, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations WHERE module='auth'`).Scan(&n); err != nil || n != 4 {
+		t.Fatalf("applied migrations = %d (err %v), want 4", n, err)
 	}
 	// старые роли больше не вставляются
 	if _, err := pool.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES ('00000000-0000-0000-0000-000000000001','ADMIN')`); err == nil {

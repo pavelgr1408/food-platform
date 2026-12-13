@@ -9,6 +9,7 @@ services:
         TARGET: ./services/auth/cmd/auth-service
     environment:
       APP_ENV: dev
+      AUTH_CACHE_REDIS_ADDR: ${AUTH_CACHE_REDIS_ADDR:-}
       HTTP_PORT: "8081"
       DATABASE_URL: postgres://auth:auth@postgres:5432/auth?sslmode=disable
       JWT_PRIVATE_KEY_PATH: /run/keys/private.pem

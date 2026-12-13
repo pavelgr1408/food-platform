@@ -8,6 +8,7 @@ port: 8081
 replicas: 2
 env:
   APP_ENV: dev
+  AUTH_CACHE_REDIS_ADDR: redis:6379
   JWT_ISSUER: restaurant-auth-service
   JWT_AUDIENCE: restaurant-api
   JWT_KEY_ID: local-dev-key

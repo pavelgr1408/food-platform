@@ -121,7 +121,7 @@ func TestClientRetriesIdempotent(t *testing.T) {
 	var gotReqID, gotTP string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotReqID, gotTP = r.Header.Get(HeaderRequestID), r.Header.Get("traceparent")
-		if n.Add(1) < 3 {
+		if n.Add(1) < 2 {
 			w.WriteHeader(503)
 			return
 		}
@@ -132,7 +132,7 @@ func TestClientRetriesIdempotent(t *testing.T) {
 	ctx := logging.WithTraceID(logging.WithRequestID(context.Background(), "rid"), strings.Repeat("a", 32))
 	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL, nil)
 	resp, err := c.Do(req)
-	if err != nil || resp.StatusCode != 200 || n.Load() != 3 {
+	if err != nil || resp.StatusCode != 200 || n.Load() != 2 {
 		t.Fatalf("err=%v resp=%v calls=%d", err, resp, n.Load())
 	}
 	resp.Body.Close()
@@ -141,7 +141,7 @@ func TestClientRetriesIdempotent(t *testing.T) {
 	}
 }
 
-func TestClientNoRetryForPlainPOST_RetryWithKey(t *testing.T) {
+func TestClientRequiresExplicitPOSTRetryOptIn(t *testing.T) {
 	var n atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -154,6 +154,7 @@ func TestClientNoRetryForPlainPOST_RetryWithKey(t *testing.T) {
 	defer srv.Close()
 	cfg := fastCfg()
 	cfg.BreakerThreshold = 100
+	cfg.Retryable = func(r *http.Request) bool { return r.Header.Get("Idempotency-Key") == "supported-key" }
 	c := NewClient(cfg)
 	req, _ := http.NewRequest("POST", srv.URL, strings.NewReader("payload"))
 	resp, _ := c.Do(req)
@@ -163,11 +164,11 @@ func TestClientNoRetryForPlainPOST_RetryWithKey(t *testing.T) {
 	}
 	n.Store(0)
 	req, _ = http.NewRequest("POST", srv.URL, strings.NewReader("payload"))
-	req.Header.Set("Idempotency-Key", "k")
+	req.Header.Set("Idempotency-Key", "supported-key")
 	resp, _ = c.Do(req)
 	resp.Body.Close()
-	if n.Load() != 3 {
-		t.Fatalf("keyed POST calls=%d want 3", n.Load())
+	if n.Load() != 2 {
+		t.Fatalf("opted-in POST calls=%d want 2", n.Load())
 	}
 }
 
@@ -253,4 +254,56 @@ func TestRouteSurvivesRequestCopy(t *testing.T) {
 	if seen != "GET /orders/{id}" || !strings.Contains(buf.String(), `"route":"GET /orders/{id}"`) {
 		t.Fatalf("route=%q log=%s", seen, buf.String())
 	}
+}
+
+func TestBreakerCountsHalfOpenFailureAndIgnoresOldCompletions(t *testing.T) {
+	cfg := fastCfg()
+	cfg.BreakerThreshold = 1
+	cfg.defaults()
+	now := time.Now()
+	opens := 0
+	b := breaker{cfg: cfg, now: func() time.Time { return now }, opened: func(time.Time) { opens++ }}
+	first, _ := b.allow()
+	stale, _ := b.allow()
+	b.record(first, true, false)
+	b.record(stale, false, false)
+	if _, allowed := b.allow(); allowed || opens != 1 {
+		t.Fatal("late success closed a breaker opened by a different request")
+	}
+	now = now.Add(cfg.BreakerOpenFor)
+	probe, allowed := b.allow()
+	if !allowed || !probe.probe {
+		t.Fatal("expected a half-open probe")
+	}
+	if _, allowed := b.allow(); allowed {
+		t.Fatal("half-open admitted a second probe")
+	}
+	b.record(probe, true, false)
+	if b.state() != "open" || opens != 2 {
+		t.Fatalf("state=%s transitions=%d", b.state(), opens)
+	}
+}
+
+func TestClientIsolatesSaturatedIntegration(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	defer srv.Close()
+	cfg := ClientConfig{MaxInFlight: 1}
+	a, b := NewClient(cfg), NewClient(cfg)
+	request := func(c *Client) (*http.Response, error) {
+		req, _ := http.NewRequest("GET", srv.URL, nil)
+		return c.Do(req)
+	}
+	held, err := request(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Body.Close()
+	if _, err := request(a); !errors.Is(err, ErrUpstreamBusy) {
+		t.Fatalf("saturated integration returned %v", err)
+	}
+	response, err := request(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
 }

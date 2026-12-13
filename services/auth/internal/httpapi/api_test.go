@@ -22,6 +22,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil/pgtest"
+	"github.com/pavelgr1408/food-platform/pkg/redisx"
 	"github.com/pavelgr1408/food-platform/services/auth/internal/httpapi"
 	"github.com/pavelgr1408/food-platform/services/auth/internal/seed"
 	"github.com/pavelgr1408/food-platform/services/auth/internal/service"
@@ -36,9 +37,10 @@ const (
 )
 
 type env struct {
-	t    *testing.T
-	srv  *httptest.Server
-	exec func(sql string, args ...any)
+	t       *testing.T
+	srv     *httptest.Server
+	exec    func(sql string, args ...any)
+	replica *env
 }
 
 func writeKeys(t *testing.T, dir, name string) (priv, pub string) {
@@ -55,6 +57,10 @@ func writeKeys(t *testing.T, dir, name string) (priv, pub string) {
 }
 
 func newEnv(t *testing.T) *env {
+	return newEnvWithCache(t, nil)
+}
+
+func newEnvWithCache(t *testing.T, caches []*redisx.Client) *env {
 	t.Helper()
 	pool := pgtest.New(t)
 	ctx := context.Background()
@@ -72,11 +78,26 @@ func newEnv(t *testing.T) *env {
 	if err := seed.Apply(ctx, st, svc, log); err != nil {
 		t.Fatal(err)
 	}
-	h := httpapi.New(httpapi.Deps{Log: log, Metrics: metrics.New("auth"), Service: svc,
-		Checks: nil})
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	e := &env{t: t, srv: srv}
+	serve := func(svc *service.Service, cache *redisx.Client) *env {
+		reg := metrics.New("auth")
+		if cache != nil {
+			ctx, cancel := context.WithCancel(ctx)
+			t.Cleanup(cancel)
+			svc.ConfigureValidation(ctx, cache, reg, 40*time.Millisecond, 250*time.Millisecond, 8)
+		}
+		h := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Service: svc})
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		return &env{t: t, srv: srv}
+	}
+	var cache *redisx.Client
+	if len(caches) != 0 {
+		cache = caches[0]
+	}
+	e := serve(svc, cache)
+	if len(caches) > 1 {
+		e.replica = serve(service.New(st, tm, time.Hour, 4), caches[1])
+	}
 	e.exec = func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, sql, args...); err != nil {
@@ -301,5 +322,66 @@ func TestMetricsRoutesAreTemplates(t *testing.T) {
 	m := e.do("GET", "/metrics", "", nil)
 	if m.status != 200 || !strings.Contains(m.raw, `route="POST /auth/login"`) || !strings.Contains(m.raw, `service="auth"`) {
 		t.Fatalf("metrics: %d %.300s", m.status, m.raw)
+	}
+}
+
+func TestValidationCacheAcrossReplicasAndStatusChange(t *testing.T) {
+	addr := os.Getenv("TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("TEST_REDIS_ADDR is not set")
+	}
+	cache := func() *redisx.Client {
+		c, err := redisx.New(redisx.Options{Addr: addr, CmdTimeout: 40 * time.Millisecond})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(c.Close)
+		return c
+	}
+	c1, c2 := cache(), cache()
+	e := newEnvWithCache(t, []*redisx.Client{c1, c2})
+	login := e.do("POST", "/auth/login", "", map[string]string{"phone": "+79990000000", "password": "123456"})
+	raw, ok := login.body["accessToken"].(string)
+	if !ok {
+		t.Fatalf("seeded customer login returned %d", login.status)
+	}
+	body := map[string]string{"token": raw}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		first := e.do("POST", "/auth/introspect", "", body)
+		second := e.replica.do("POST", "/auth/introspect", "", body)
+		if first.body["active"] != true || second.body["active"] != true {
+			t.Fatalf("online checks returned %d and %d", first.status, second.status)
+		}
+		metrics, err := http.Get(e.replica.srv.URL + "/metrics")
+		if err != nil {
+			t.Fatal(err)
+		}
+		scrape, err := io.ReadAll(metrics.Body)
+		metrics.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(scrape), `auth_validation_cache_total{result="hit",service="auth"}`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("second replica never read a Redis cache hit")
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	e.exec(`UPDATE users SET status='BLOCKED' WHERE id='00000000-0000-0000-0000-000000000001'`)
+	for _, replica := range []*env{e, e.replica} {
+		got := replica.do("POST", "/auth/introspect", "", body)
+		if got.status != 200 || got.body["active"] != false {
+			t.Fatalf("replica returned %d after the block committed", got.status)
+		}
+	}
+	e.exec(`UPDATE users SET status='ACTIVE' WHERE id='00000000-0000-0000-0000-000000000001'`)
+	c1.Close()
+	got := e.do("POST", "/auth/introspect", "", body)
+	if got.status != 200 || got.body["active"] != true {
+		t.Fatalf("Redis failure fallback returned %d", got.status)
 	}
 }

@@ -167,3 +167,26 @@ func (s *Postgres) RevokeRefresh(ctx context.Context, q pgx.Tx, id uuid.UUID, no
 	_, err := q.Exec(ctx, `UPDATE refresh_tokens SET revoked_at=$2 WHERE id=$1`, id, now)
 	return err
 }
+
+// ValidationEpoch synchronizes with permission changes, then releases the row
+// lock. The caller measures its lease conservatively from before this query.
+func (s *Postgres) ValidationEpoch(ctx context.Context) (epoch uuid.UUID, dbTime time.Time, err error) {
+	err = s.Pool.QueryRow(ctx, `SELECT epoch, clock_timestamp() FROM auth_validation_epoch WHERE singleton FOR SHARE`).Scan(&epoch, &dbTime)
+	return
+}
+
+// ValidationUser reads the authorization projection and epoch in one SQL snapshot.
+func (s *Postgres) ValidationUser(ctx context.Context, id uuid.UUID) (u domain.User, epoch uuid.UUID, dbTime time.Time, err error) {
+	u.ID = id
+	err = s.Pool.QueryRow(ctx, `
+		SELECT u.phone, u.status, e.epoch, clock_timestamp(),
+		       ARRAY(SELECT role FROM user_roles WHERE user_id = u.id ORDER BY role),
+		       ARRAY(SELECT restaurant_id FROM user_restaurants WHERE user_id = u.id ORDER BY restaurant_id)
+		FROM users u CROSS JOIN auth_validation_epoch e
+		WHERE u.id = $1 AND e.singleton
+	`, id).Scan(&u.Phone, &u.Status, &epoch, &dbTime, &u.Roles, &u.Restaurants)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = domain.ErrNotFound
+	}
+	return
+}

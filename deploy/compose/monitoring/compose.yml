@@ -8,6 +8,8 @@ services:
     ports: !reset []
   auth:
     ports: !reset []
+    environment:
+      AUTH_CACHE_REDIS_ADDR: ${AUTH_CACHE_REDIS_ADDR-redis:6379}
     # Ключ, созданный make keys, доступен только владельцу файла на хосте.
     user: "${FP_AUTH_UID_GID:-65532:65532}"
   gateway:

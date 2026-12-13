@@ -14,6 +14,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/logging"
 	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
+	"github.com/pavelgr1408/food-platform/pkg/redisx"
 	"github.com/pavelgr1408/food-platform/services/auth/internal/config"
 	"github.com/pavelgr1408/food-platform/services/auth/internal/httpapi"
 	"github.com/pavelgr1408/food-platform/services/auth/internal/seed"
@@ -83,6 +84,16 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 
 	reg := metrics.New("auth")
+	var cache *redisx.Client
+	if cfg.RedisAddr != "" {
+		cache, err = redisx.New(redisx.Options{Addr: cfg.RedisAddr, Password: cfg.RedisPassword, DB: cfg.RedisDB,
+			DialTimeout: cfg.RedisTimeout, CmdTimeout: cfg.RedisTimeout, PoolSize: 16})
+		if err != nil {
+			return err
+		}
+		defer cache.Close()
+	}
+	svc.ConfigureValidation(ctx, cache, reg, cfg.RedisTimeout, cfg.ValidationDBTimeout, cfg.ValidationDBLimit)
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Checks: checks, Service: svc})
 	srv := httpx.NewServer(":"+cfg.HTTPPort, handler)

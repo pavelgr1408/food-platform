@@ -52,7 +52,11 @@ func New(service string) *Registry {
 // MustRegister регистрирует дополнительные коллекторы (бизнес-метрики, outbox и т.п.)
 // с тем же const-label service.
 func (m *Registry) MustRegister(service string, cs ...prometheus.Collector) {
-	prometheus.WrapRegistererWith(prometheus.Labels{"service": service}, m.Reg).MustRegister(cs...)
+	m.Registerer(service).MustRegister(cs...)
+}
+
+func (m *Registry) Registerer(service string) prometheus.Registerer {
+	return prometheus.WrapRegistererWith(prometheus.Labels{"service": service}, m.Reg)
 }
 
 // Handler — обработчик GET /metrics.

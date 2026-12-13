@@ -148,12 +148,7 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, err := a.service.ValidateAccess(raw)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	u, err := a.service.Me(r.Context(), id)
+	u, err := a.service.CurrentUser(r.Context(), raw)
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -170,7 +165,11 @@ func (a *API) introspect(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, http.StatusBadRequest, codeValidation, "Validation failed: token must not be blank")
 		return
 	}
-	u, active := a.service.Introspect(r.Context(), req.Token)
+	u, active, err := a.service.Introspect(r.Context(), req.Token)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	if !active {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"active": false})
 		return

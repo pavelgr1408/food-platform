@@ -74,3 +74,30 @@ tests:
       - expr: ALERTS
         eval_time: 1m
         exp_samples: []
+
+  - name: Открытия на разных репликах одной интеграции и граница окна
+    interval: 30s
+    input_series:
+      - series: 'circuit_breaker_open_event_timestamp_seconds{service="payment",integration="payment-psp",environment="local",instance="a",slot="30"}'
+        values: '_ 30 stale'
+      - series: 'circuit_breaker_open_event_timestamp_seconds{service="payment",integration="payment-psp",environment="local",instance="b",slot="90"}'
+        values: '_ _ _ 90 90 90 90 90 90 90 90 90'
+      - series: 'circuit_breaker_open_event_timestamp_seconds{service="payment",integration="payment-pos",environment="local",instance="a",slot="60"}'
+        values: '_ _ 60 60 60 60 60 60 60 60 60 60'
+      - series: 'circuit_breaker_open_event_timestamp_seconds{service="payment",integration="payment-psp",environment="another",instance="a",slot="60"}'
+        values: '_ _ 60 60 60 60 60 60 60 60 60 60'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FoodPlatformBreakerRepeatedlyOpen
+        exp_alerts: []
+      - eval_time: 1m30s
+        alertname: FoodPlatformBreakerRepeatedlyOpen
+        exp_alerts:
+          - exp_labels: {service: payment, integration: payment-psp, environment: local, severity: warning}
+            exp_annotations:
+              summary: 'Повторное открытие breaker payment/payment-psp'
+              description: '2 переходов в OPEN за последние 5 минут, окружение local.'
+              dashboard: 'http://localhost:3030/d/food-platform-backend'
+      - eval_time: 5m30s
+        alertname: FoodPlatformBreakerRepeatedlyOpen
+        exp_alerts: []

@@ -3,11 +3,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const [mode, output] = process.argv.slice(2);
-if (!['smoke', 'limiter', 'main'].includes(mode) || !output) {
-  throw new Error('Usage: node tools/load-test/load.mjs smoke|limiter|main OUTPUT');
+if (!['smoke', 'limiter', 'main', 'backend'].includes(mode) || !output) {
+  throw new Error('Usage: node tools/load-test/load.mjs smoke|limiter|main|backend OUTPUT');
 }
 
-const gateway = 'http://127.0.0.1:13080/api';
+const gateway = process.env.FP12_GATEWAY_URL || 'http://127.0.0.1:13080/api';
 const restaurantId = 'a1000000-0000-4000-8000-000000000004';
 const restaurantPath = '/restaurants/' + restaurantId;
 const catalog = '/restaurants?address=' + encodeURIComponent('Санкт-Петербург');
@@ -194,6 +194,14 @@ if (mode === 'main') {
   await runStage('warmup', 2, 45);
   for (const rate of [4, 10, 20, 35, 50]) await runStage('step-' + rate, rate, 75);
   await runStage('drain', 0, 100);
+} else if (mode === 'backend') {
+  await runStage('smoke', 1, 8);
+  await runStage('steady', 4, 20);
+  for (const rate of [8, 16, 30]) await runStage('ramp-' + rate, rate, 10);
+  await runStage('stress', 50, 10);
+  await runStage('spike', 75, 4);
+  await runStage('recovery', 4, 10);
+  await runStage('short-soak', 4, 60);
 } else if (mode === 'smoke') {
   await runStage('smoke', 1, 11);
   if (stage.sessions.some(entry => entry.result !== 'ok')) process.exitCode = 1;

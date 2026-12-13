@@ -115,8 +115,6 @@ func (h *HTTP) CanManagePromotion(ctx context.Context, r Request) (Decision, err
 	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(raw)), nil }
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", r.Authorization)
-	// запрос не меняет состояние auth: ключ разрешает безопасный повтор при сетевом сбое
-	req.Header.Set("Idempotency-Key", "authz-read")
 	resp, err := h.Client.Do(req)
 	if err != nil {
 		return Decision{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
@@ -138,4 +136,9 @@ func (h *HTTP) CanManagePromotion(ctx context.Context, r Request) (Decision, err
 		return Decision{}, fmt.Errorf("%w: bad response: %v", ErrUnavailable, err)
 	}
 	return Decision{Allowed: d.Allowed, Reason: d.Reason}, nil
+}
+
+// Replayable explicitly permits POST for the read-only authorize operation.
+func Replayable(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.URL.Path == "/auth/authorize"
 }
