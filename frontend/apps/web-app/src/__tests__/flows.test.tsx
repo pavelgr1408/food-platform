@@ -1,16 +1,50 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import type { LatLon } from "@fp/ui/map";
 import { db, R1, R2, R3, renderApp, resetWorld, server } from "./helpers";
 import { imageOf } from "../components/art";
 import { settleMockPayment } from "../mocks/handlers";
 import { localContact } from "../lib/local";
 
-// В jsdom координаты вводятся полями, а карта подменена заглушкой.
-vi.mock("../components/LazyMap", () => ({ MapPicker: ({ label }: { label: string }) => <div role="application" aria-label={label} /> }));
+const geocoder = "https://geocode-maps.yandex.ru/v1/";
+const mapPoints = [
+  { lat: 55.7577, lon: 37.6137 },
+  { lat: 55.7588, lon: 37.6148 },
+  { lat: 55.7599, lon: 37.6159 },
+] as const;
+const firstAddress = "Москва, Тверская улица, 12к2";
+const secondAddress = "Москва, Тверская улица, 15с1";
+
+function geocoderResponse(formatted: string, kind: "house" | "street", name: string) {
+  return HttpResponse.json({ response: { GeoObjectCollection: { featureMember: [{
+    GeoObject: { metaDataProperty: { GeocoderMetaData: { kind, Address: { formatted, Components: [{ kind, name }] } } } },
+  }] } } });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+// Имитируем события выбора точки Leaflet, оставляя HTTP-запросы и сохранение корзины в MSW.
+vi.mock("../components/LazyMap", () => ({
+  MapPicker: ({ label, onChange }: { label: string; onChange?: (point: LatLon) => void }) => (
+    <div role="application" aria-label={label}>
+      {label.startsWith("Карта доставки") ? mapPoints.map((point, index) => (
+        <button key={point.lat} onClick={() => onChange?.(point)}>Точка {index + 1}</button>
+      )) : null}
+    </div>
+  ),
+}));
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllEnvs();
+});
 afterAll(() => server.close());
 beforeEach(() => resetWorld());
 
@@ -185,6 +219,100 @@ describe("оформление: коды ошибок → поведение э�
     expect(place).toBeEnabled();
     await u.type(phone, "9");
     expect(place).toBeDisabled();
+  });
+
+  it("выбор дома заполняет адрес с корпусом, смена дома сохраняет новый адрес и координаты", async () => {
+    vi.stubEnv("VITE_YANDEX_GEOCODER_API_KEY", "test-key");
+    server.use(http.get(geocoder, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const coords = params.get("geocode");
+      if (params.get("kind") !== "house") return new HttpResponse(null, { status: 400 });
+      if (coords === "37.6137,55.7577") return geocoderResponse(firstAddress, "house", "12к2");
+      if (coords === "37.6148,55.7588") return geocoderResponse(secondAddress, "house", "15с1");
+      return new HttpResponse(null, { status: 400 });
+    }));
+    const u = userEvent.setup();
+    await toCheckout(u);
+    await u.click(screen.getByRole("radio", { name: "Доставка" }));
+    const address = screen.getByLabelText("Адрес");
+    const save = screen.getByRole("button", { name: "Доставить сюда" });
+
+    await u.click(screen.getByRole("button", { name: "Точка 1" }));
+    await waitFor(() => expect(address).toHaveValue(firstAddress));
+    await u.click(save);
+    expect(await screen.findByText(`Выбрано: доставка — ${firstAddress}`)).toBeInTheDocument();
+
+    await u.click(screen.getByRole("button", { name: "Точка 2" }));
+    await waitFor(() => expect(address).toHaveValue(secondAddress));
+    expect(screen.getByLabelText("Широта")).toHaveValue("55.7588");
+    expect(screen.getByLabelText("Долгота")).toHaveValue("37.6148");
+    await u.type(address, ", кв. 8");
+    await u.click(save);
+    expect(await screen.findByText(`Выбрано: доставка — ${secondAddress}, кв. 8`)).toBeInTheDocument();
+    expect([...db.carts.values()][0]?.cart.fulfillment?.address).toEqual({ raw: `${secondAddress}, кв. 8`, location: mapPoints[1] });
+  });
+
+  it("запоздалый ответ геокодера не затирает новый выбор или ручное уточнение", async () => {
+    vi.stubEnv("VITE_YANDEX_GEOCODER_API_KEY", "test-key");
+    const first = deferred<Request>();
+    const releaseFirst = deferred<void>();
+    const third = deferred<Request>();
+    const releaseThird = deferred<void>();
+    server.use(http.get(geocoder, async ({ request }) => {
+      const coords = new URL(request.url).searchParams.get("geocode");
+      if (coords === "37.6137,55.7577") {
+        first.resolve(request);
+        await releaseFirst.promise;
+        return geocoderResponse(firstAddress, "house", "12к2");
+      }
+      if (coords === "37.6159,55.7599") {
+        third.resolve(request);
+        await releaseThird.promise;
+        return geocoderResponse("Москва, Тверская улица, 17", "house", "17");
+      }
+      return geocoderResponse(secondAddress, "house", "15с1");
+    }));
+    const u = userEvent.setup();
+    await toCheckout(u);
+    await u.click(screen.getByRole("radio", { name: "Доставка" }));
+    const address = screen.getByLabelText("Адрес");
+    const save = screen.getByRole("button", { name: "Доставить сюда" });
+
+    await u.click(screen.getByRole("button", { name: "Точка 1" }));
+    const firstRequest = await first.promise;
+    expect(save).toBeDisabled();
+    await u.click(screen.getByRole("button", { name: "Точка 2" }));
+    await waitFor(() => expect(address).toHaveValue(secondAddress));
+    expect(firstRequest.signal.aborted).toBe(true);
+    await act(async () => releaseFirst.resolve());
+    expect(address).toHaveValue(secondAddress);
+
+    await u.click(screen.getByRole("button", { name: "Точка 3" }));
+    const thirdRequest = await third.promise;
+    await u.type(address, "Москва, Тверская улица, 19");
+    expect(thirdRequest.signal.aborted).toBe(true);
+    await act(async () => releaseThird.resolve());
+    expect(address).toHaveValue("Москва, Тверская улица, 19");
+    expect(save).toBeEnabled();
+  });
+
+  it.each([
+    ["геокодер вернул только улицу", () => geocoderResponse("Москва, Тверская улица", "street", "Тверская улица")],
+    ["геокодер недоступен", () => HttpResponse.error()],
+  ])("%s: адрес можно ввести и сохранить вручную", async (_scenario, response) => {
+    vi.stubEnv("VITE_YANDEX_GEOCODER_API_KEY", "test-key");
+    server.use(http.get(geocoder, response));
+    const u = userEvent.setup();
+    await toCheckout(u);
+    await u.click(screen.getByRole("radio", { name: "Доставка" }));
+    await u.click(screen.getByRole("button", { name: "Точка 3" }));
+    expect(await screen.findByText(/Не удалось определить адрес до дома/)).toBeInTheDocument();
+    const address = screen.getByLabelText("Адрес");
+    expect(address).toHaveValue("");
+    await u.type(address, "Москва, Тверская улица, 17");
+    await u.click(screen.getByRole("button", { name: "Доставить сюда" }));
+    expect(await screen.findByText("Выбрано: доставка — Москва, Тверская улица, 17")).toBeInTheDocument();
+    expect([...db.carts.values()][0]?.cart.fulfillment?.address?.location).toEqual(mapPoints[2]);
   });
 
   it("ADDRESS_OUT_OF_ZONE: расстояние и радиус, «Заберу сам» переключает на самовывоз", async () => {

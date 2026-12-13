@@ -9,7 +9,7 @@ server {
   # CSP проверяет и цели редиректов, поэтому для picsum.photos указан и fastly.picsum.photos.
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy strict-origin-when-cross-origin always;
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tiles.api-maps.yandex.ru/v1/tiles/ https://yastatic.net/s3/front-maps-static/maps-front-maps/static/v30/icons/core/logo-web-ru-80x40.svg ${IMG_SRC_HOSTS}; connect-src 'self'; frame-ancestors 'none'" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tiles.api-maps.yandex.ru/v1/tiles/ https://yastatic.net/s3/front-maps-static/maps-front-maps/static/v30/icons/core/logo-web-ru-80x40.svg ${IMG_SRC_HOSTS}; connect-src 'self' https://geocode-maps.yandex.ru/v1/; frame-ancestors 'none'" always;
 
   location = /healthz {
     return 204;
