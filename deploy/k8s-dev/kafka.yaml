@@ -33,6 +33,7 @@ spec:
             - { name: KAFKA_NUM_PARTITIONS, value: "3" }
             - { name: KAFKA_HEAP_OPTS, value: "-Xms256m -Xmx512m" }
             - { name: KAFKA_LOG_RETENTION_HOURS, value: "24" }
+            - { name: KAFKA_LOG_DIRS, value: "/var/lib/kafka/data" }
           ports: [{ name: kafka, containerPort: 9092 }]
           # tcpSocket, а не kafka-broker-api-versions: advertised-адрес kafka:9092 резолвится в Service,
           # у которого нет endpoints, пока pod не Ready — exec-проба через advertised-адрес зашла бы в тупик.
