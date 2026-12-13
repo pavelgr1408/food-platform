@@ -41,7 +41,7 @@ type Config struct {
 	// AllowedReturnOrigins — origin'ы, на которые можно вернуть клиента после оплаты (scheme://host[:port]).
 	// Origin DefaultReturnURL разрешён всегда. Всё остальное → 400 INVALID_PARAMETER (ТД-QA-1, долг №91).
 	AllowedReturnOrigins []string
-	// OrderReplicaWait — сколько initiatePayment ждёт появления реплики заказа (orders.state идёт по Kafka),
+	// OrderReplicaWait — сколько getPaymentMethods и initiatePayment ждут реплику заказа (orders.state идёт по Kafka),
 	// прежде чем ответить 404 (ТД-QA-2, долг №92). 0 → 3 с; отрицательное — не ждать.
 	OrderReplicaWait time.Duration
 }

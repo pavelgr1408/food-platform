@@ -291,31 +291,7 @@
           ]
         },
         {
-          "name": "a: ждём orders.state в payment (payment-methods)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/orders/{{aOrder}}/payment-methods"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const cv = pm.collectionVariables;",
-                  "const k = 'poll_712254'; const n = Number(cv.get(k) || 0);",
-                  "let j = {}; try { j = pm.response.json(); } catch (e) {}",
-                  "const done = (pm.response.code === 200);",
-                  "if (!done && n < 40) { cv.set(k, n + 1); setTimeout(() => {}, 400); postman.setNextRequest(pm.info.requestName); }",
-                  "else { cv.unset(k); pm.test('payment узнал о заказе через Kafka', () => pm.expect(done, 'не дождались: ' + pm.response.text()).to.be.true); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "a: payment-methods: онлайн-картой доступна",
+          "name": "a: payment-methods сразу после createOrder: онлайн-картой доступна",
           "request": {
             "method": "GET",
             "header": [],

@@ -134,7 +134,7 @@ flowchart LR
 | `RECONCILE_INTERVAL` | 2s | период циклов reconciler и возвратов |
 | `DEFAULT_RETURN_URL` | dev: `http://localhost:3000/orders`; вне dev обязателен, https | возврат со страницы шлюза |
 | `ALLOWED_RETURN_ORIGINS` | dev: `http://localhost:3000`; вне dev обязателен | список origin'ов (`https://host[:port]`, через запятую) для `returnUrl`; без путей и подстановок, вне dev только https, `DEFAULT_RETURN_URL` обязан входить |
-| `ORDER_REPLICA_WAIT` | 3s (0 — не ждать, максимум 10s) | `initiatePayment`: ожидание реплики заказа (`orders.state` идёт по Kafka ≈100–200 мс) перед `404 ORDER_NOT_FOUND`; 404 с `Retry-After` не запоминается по `Idempotency-Key` |
+| `ORDER_REPLICA_WAIT` | 3s (0 — не ждать, максимум 10s) | `getPaymentMethods` и `initiatePayment`: ожидание реплики заказа (`orders.state` идёт по Kafka ≈100–200 мс) перед `404 ORDER_NOT_FOUND`; 404 с `Retry-After` не запоминается по `Idempotency-Key` |
 | `KAFKA_BROKERS`, `AUTH_MODE`, `AUTH_JWKS_URL`… | — | общие |
 
 Внутренние (не в env): `PollLease` 30 с, `ReconcileBatch` 20.
@@ -171,7 +171,7 @@ stateDiagram-v2
 
 ### 4.2 Инициирование онлайн-оплаты (`Initiate`)
 
-1. `loadOrder`: заказ берётся из **реплики** `payment_orders`; чужой (владелец не совпал) и несуществующий — одинаково `404` (существование не раскрывается). Гостевой заказ (`owner_user_id=''`) доступен любому, кто знает UUID.
+1. `loadOrder`: заказ берётся из **реплики** `payment_orders`; чужой (владелец не совпал) и несуществующий — одинаково `404` (существование не раскрывается). Для гостевого заказа (`owner_user_id=''`) сервис проверяет cookie через `orders`.
 2. `method` запроса ≠ методу заказа → `422 PAYMENT_METHOD_NOT_ALLOWED`; метод не `online_card` → `422 PAYMENT_METHOD_NOT_SUPPORTED` (`pos` — отдельным методом, `courier_card` создаёт система).
 3. Валидация `returnUrl`.
 4. `startAttempt` (одна транзакция):
@@ -427,7 +427,7 @@ erDiagram
 
 Клиент после оформления заказа запрашивает `GET …/payment-methods`. Сервис возвращает два варианта по способу получения: самовывоз — `online_card`, `pos`; доставка — `online_card`, `courier_card`. `enabled=true` только у выбранного при оформлении способа и только если заказ оплачиваем (нет `paid`, для online статус `pending_payment`).
 
-Альтернативы: заказ неизвестен → `404` с `Retry-After: 1` (клиент повторяет — событие не дошло).
+Для только что оформленного заказа сервис ждёт реплику до `ORDER_REPLICA_WAIT`. Если после ожидания доступного заказа нет, клиент получает `404 ORDER_NOT_FOUND` с `Retry-After: 1`.
 
 ### UC-PAY-02 Онлайн-оплата картой
 

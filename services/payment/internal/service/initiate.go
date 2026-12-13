@@ -67,22 +67,20 @@ func (s *Service) loadOrderWait(ctx context.Context, userID, id string) (domain.
 	if _, perr := uuid.Parse(id); perr != nil {
 		return o, err // не UUID — реплика не появится
 	}
-	deadline := time.NewTimer(s.cfg.OrderReplicaWait)
-	defer deadline.Stop()
+	waitCtx, cancel := context.WithTimeout(ctx, s.cfg.OrderReplicaWait)
+	defer cancel()
 	tick := time.NewTicker(orderPollInterval)
 	defer tick.Stop()
 	for {
 		select {
-		case <-ctx.Done():
-			return domain.Order{}, err
-		case <-deadline.C:
+		case <-waitCtx.Done():
 			return domain.Order{}, err
 		case <-tick.C:
-			o2, err2 := s.loadOrder(ctx, userID, id)
+			o2, err2 := s.loadOrder(waitCtx, userID, id)
+			if waitCtx.Err() != nil {
+				return domain.Order{}, err
+			}
 			if err2 == nil || !IsOrderNotFound(err2) {
-				if err2 != nil && ctx.Err() != nil {
-					return domain.Order{}, err // запрос отменён: ошибка БД — следствие отмены
-				}
 				return o2, err2
 			}
 		}
@@ -101,7 +99,7 @@ func posPayable(o domain.Order, orderStatus string) bool {
 
 // Methods — getPaymentMethods (UC-PAY-01).
 func (s *Service) Methods(ctx context.Context, userID, orderID string) ([]domain.MethodView, error) {
-	o, err := s.loadOrder(ctx, userID, orderID)
+	o, err := s.loadOrderWait(ctx, userID, orderID)
 	if err != nil {
 		return nil, err
 	}
