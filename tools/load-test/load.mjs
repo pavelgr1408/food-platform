@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const [mode, output] = process.argv.slice(2);
-if (!['smoke', 'limiter', 'main', 'backend'].includes(mode) || !output) {
-  throw new Error('Usage: node tools/load-test/load.mjs smoke|limiter|main|backend OUTPUT');
+const [mode, output, soakSecondsArg = '600'] = process.argv.slice(2);
+if (!['smoke', 'limiter', 'main', 'backend', 'soak'].includes(mode) || !output) {
+  throw new Error('Usage: node tools/load-test/load.mjs smoke|limiter|main|backend|soak OUTPUT [SOAK_SECONDS]');
+}
+const soakSeconds = Number(soakSecondsArg);
+if (mode === 'soak' && (!Number.isInteger(soakSeconds) || soakSeconds < 1 || soakSeconds > 3600)) {
+  throw new Error('SOAK_SECONDS must be an integer from 1 to 3600');
 }
 
 const gateway = process.env.FP12_GATEWAY_URL || 'http://127.0.0.1:13080/api';
@@ -15,7 +20,6 @@ if (target.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(target.h
 const restaurantId = 'a1000000-0000-4000-8000-000000000004';
 const restaurantPath = '/restaurants/' + restaurantId;
 const catalog = '/restaurants?address=' + encodeURIComponent('Санкт-Петербург');
-const stages = [];
 let stage;
 let session;
 let buyerToken;
@@ -28,16 +32,19 @@ class RequestError extends Error {}
 async function request(ctx, operation, path, { method = 'GET', body, token, key, codes = [200] } = {}) {
   const started = Date.now();
   const begin = performance.now();
+  const requestId = randomUUID();
+  let headersMs = null;
   let status = 0;
   let result = 'transport';
   try {
-    const headers = {};
+    const headers = { 'X-Request-Id': requestId };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = 'Bearer ' + token;
     if (key) headers['Idempotency-Key'] = randomUUID();
     const response = await fetch(gateway + path, {
       method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5000), redirect: 'error',
     });
+    headersMs = performance.now() - begin;
     status = response.status;
     const raw = await response.text();
     const data = raw ? JSON.parse(raw) : null;
@@ -50,7 +57,7 @@ async function request(ctx, operation, path, { method = 'GET', body, token, key,
     throw new RequestError(operation + ' ' + result);
   } finally {
     ctx.requests.push({
-      session: ctx.id, operation, started, ended: Date.now(),
+      session: ctx.id, operation, requestId, started, ended: Date.now(), headersMs,
       ms: Math.round((performance.now() - begin) * 100) / 100, status, result,
     });
   }
@@ -148,20 +155,38 @@ async function runSession(ctx, limiterOnly) {
 }
 
 async function runStage(name, rate, seconds) {
-  stage = { name, rate, seconds, started: Date.now(), planned: rate * seconds, dropped: 0, sessions: [], requests: [] };
-  stages.push(stage);
+  stage = {
+    name, rate, seconds, started: Date.now(), planned: rate * seconds, dropped: 0, sessions: [], requests: [],
+    droppedSlots: [], generator: [],
+  };
   const started = performance.now();
   const active = new Set();
+  const loopDelay = monitorEventLoopDelay({ resolution: 20 });
+  loopDelay.enable();
+  const sampleGenerator = () => {
+    const cpu = process.cpuUsage();
+    stage.generator.push({
+      at: Date.now(), elapsedMs: performance.now() - started, cpuUserUs: cpu.user, cpuSystemUs: cpu.system,
+      rssBytes: process.memoryUsage.rss(), activeSessions: active.size,
+      loopDelayP99Ms: loopDelay.count ? loopDelay.percentile(99) / 1e6 : null,
+      loopDelayMaxMs: loopDelay.count ? loopDelay.max / 1e6 : null,
+    });
+    loopDelay.reset();
+  };
+  sampleGenerator();
+  const timer = setInterval(sampleGenerator, 1000).unref();
   if (rate === 0) await sleep(seconds * 1000);
   for (let slot = 0; slot < stage.planned; slot++) {
     const due = started + slot * 1000 / rate;
     const delay = due - performance.now();
     if (delay > 0) await sleep(delay);
-    if (active.size >= 256 || performance.now() - due > 1000) {
+    const schedulingMs = performance.now() - due;
+    if (active.size >= 256 || schedulingMs > 1000) {
       stage.dropped++;
+      stage.droppedSlots.push({ slot, schedulingMs, reason: active.size >= 256 ? 'concurrency' : 'late' });
       continue;
     }
-    const ctx = { id: session++, started: Date.now(), requests: stage.requests };
+    const ctx = { id: session++, slot, schedulingMs, started: Date.now(), requests: stage.requests };
     const pending = runSession(ctx, mode === 'limiter').then(
       () => { ctx.result = 'ok'; },
       error => {
@@ -178,6 +203,9 @@ async function runStage(name, rate, seconds) {
   }
   stage.scheduledUntil = stage.started + seconds * 1000;
   await Promise.all(active);
+  clearInterval(timer);
+  sampleGenerator();
+  loopDelay.disable();
   stage.finished = Date.now();
   const { requests, sessions, ...info } = stage;
   await writeFile(output + '/' + name + '.json', JSON.stringify({ ...info, sessions, requests }) + '\n');
@@ -200,15 +228,20 @@ if (mode === 'main') {
   await runStage('warmup', 2, 45);
   for (const rate of [4, 10, 20, 35, 50]) await runStage('step-' + rate, rate, 75);
   await runStage('drain', 0, 100);
-} else if (mode === 'backend') {
+} else if (mode === 'backend' || mode === 'soak') {
   try {
-    await runStage('smoke', 1, 8);
-    await runStage('steady', 4, 20);
-    for (const rate of [8, 16, 30]) await runStage('ramp-' + rate, rate, 10);
-    await runStage('stress', 50, 10);
-    await runStage('spike', 75, 4);
-    await runStage('recovery', 4, 10);
-    await runStage('short-soak', 4, 60);
+    if (mode === 'backend') {
+      await runStage('smoke', 1, 8);
+      await runStage('steady', 4, 20);
+      for (const rate of [8, 16, 30]) await runStage('ramp-' + rate, rate, 10);
+      await runStage('stress', 50, 10);
+      await runStage('spike', 75, 4);
+      await runStage('recovery', 4, 10);
+      await runStage('short-soak', 4, 60);
+    } else {
+      await runStage('soak', 4, soakSeconds);
+      if (stage.dropped || stage.sessions.some(entry => entry.result !== 'ok')) process.exitCode = 1;
+    }
   } finally {
     await request({ id: -1, requests: [] }, 'promotion_complete', '/promotions/' + promotionId + '/completion', {
       method: 'POST', token: ownerToken,
