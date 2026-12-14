@@ -11,6 +11,10 @@ const soakSeconds = Number(soakSecondsArg);
 if (mode === 'soak' && (!Number.isInteger(soakSeconds) || soakSeconds < 1 || soakSeconds > 3600)) {
   throw new Error('SOAK_SECONDS must be an integer from 1 to 3600');
 }
+const authEvery = mode === 'soak' ? Number(process.env.FP12_SOAK_AUTH_EVERY || 20) : 10;
+if (!Number.isInteger(authEvery) || authEvery < 1) {
+  throw new Error('FP12_SOAK_AUTH_EVERY must be a positive integer');
+}
 
 const gateway = process.env.FP12_GATEWAY_URL || 'http://127.0.0.1:13080/api';
 const target = new URL(gateway);
@@ -26,6 +30,8 @@ let buyerToken;
 let ownerToken;
 let item;
 let promotionId;
+let promotionActive = false;
+let deviceId;
 
 class RequestError extends Error {}
 
@@ -74,9 +80,10 @@ async function prepare() {
   if (!item) throw new Error('No available menu item without modifiers');
   const buyer = await login(ctx, buyerCredentials());
   buyerToken = buyer.accessToken;
-  await request(ctx, 'device_register', '/notifications/device-tokens', {
+  const { data: device } = await request(ctx, 'device_register', '/notifications/device-tokens', {
     method: 'POST', token: buyerToken, body: { platform: 'fcm', token: 'fp12-' + randomUUID() }, codes: [201],
   });
+  deviceId = device.id;
   const owner = await login(ctx, {
     phone: process.env.FP12_OWNER_PHONE, password: process.env.FP12_OWNER_PASSWORD,
   });
@@ -94,6 +101,7 @@ async function prepare() {
   await request(ctx, 'promotion_activate', '/promotions/' + promotionId + '/activation', {
     method: 'POST', token: owner.accessToken, key: true,
   });
+  promotionActive = true;
   await sleep(2500);
 }
 
@@ -145,7 +153,7 @@ async function runSession(ctx, limiterOnly) {
   await request(ctx, 'menu', restaurantPath + '/menu');
   await request(ctx, 'promotions', '/promotions?restaurantId=' + restaurantId);
 
-  if (ctx.id % 10 === 1) {
+  if ((ctx.id - 1) % authEvery === 0) {
     const auth = await login(ctx, buyerCredentials());
     await request(ctx, 'refresh', '/auth/refresh', {
       method: 'POST', body: { refreshToken: auth.refreshToken },
@@ -157,7 +165,7 @@ async function runSession(ctx, limiterOnly) {
 async function runStage(name, rate, seconds) {
   stage = {
     name, rate, seconds, started: Date.now(), planned: rate * seconds, dropped: 0, sessions: [], requests: [],
-    droppedSlots: [], generator: [],
+    droppedSlots: [], generator: [], authEvery,
   };
   const started = performance.now();
   const active = new Set();
@@ -213,8 +221,7 @@ async function runStage(name, rate, seconds) {
     sessions.filter(entry => entry.result !== 'ok').length);
 }
 
-await mkdir(output, { recursive: false });
-if (mode !== 'limiter') {
+async function prepareFixtures() {
   if (!['BUYER_PHONE', 'BUYER_PASSWORD', 'OWNER_PHONE', 'OWNER_PASSWORD'].every(key => process.env['FP12_' + key])) {
     throw new Error('FP12_BUYER_PHONE, FP12_BUYER_PASSWORD, FP12_OWNER_PHONE and FP12_OWNER_PASSWORD are required');
   }
@@ -222,14 +229,35 @@ if (mode !== 'limiter') {
   await writeFile(output + '/fixtures.json', JSON.stringify({ restaurantId, itemId: item.id, promotionId }) + '\n');
 }
 
+async function completeFixtures() {
+  const ctx = { id: -1, requests: [] };
+  try {
+    if (promotionActive) {
+      await request(ctx, 'promotion_complete', '/promotions/' + promotionId + '/completion', {
+        method: 'POST', token: ownerToken,
+      });
+    }
+  } finally {
+    if (deviceId) {
+      if (promotionActive) await sleep(6000);
+      await request(ctx, 'device_remove', '/notifications/device-tokens/' + deviceId, {
+        method: 'DELETE', token: buyerToken, codes: [204],
+      });
+    }
+  }
+}
+
+await mkdir(output, { recursive: false });
 session = 0;
 if (mode === 'main') {
+  await prepareFixtures();
   await runStage('baseline', 0, 40);
   await runStage('warmup', 2, 45);
   for (const rate of [4, 10, 20, 35, 50]) await runStage('step-' + rate, rate, 75);
   await runStage('drain', 0, 100);
-} else if (mode === 'backend' || mode === 'soak') {
+} else if (mode === 'backend' || mode === 'soak' || mode === 'smoke') {
   try {
+    await prepareFixtures();
     if (mode === 'backend') {
       await runStage('smoke', 1, 8);
       await runStage('steady', 4, 20);
@@ -238,18 +266,16 @@ if (mode === 'main') {
       await runStage('spike', 75, 4);
       await runStage('recovery', 4, 10);
       await runStage('short-soak', 4, 60);
-    } else {
+    } else if (mode === 'soak') {
       await runStage('soak', 4, soakSeconds);
       if (stage.dropped || stage.sessions.some(entry => entry.result !== 'ok')) process.exitCode = 1;
+    } else {
+      await runStage('smoke', 1, 11);
+      if (stage.sessions.some(entry => entry.result !== 'ok')) process.exitCode = 1;
     }
   } finally {
-    await request({ id: -1, requests: [] }, 'promotion_complete', '/promotions/' + promotionId + '/completion', {
-      method: 'POST', token: ownerToken,
-    });
+    await completeFixtures();
   }
-} else if (mode === 'smoke') {
-  await runStage('smoke', 1, 11);
-  if (stage.sessions.some(entry => entry.result !== 'ok')) process.exitCode = 1;
 } else {
   await runStage('limiter', 70, 30);
 }

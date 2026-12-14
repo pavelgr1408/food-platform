@@ -27,7 +27,9 @@ index=0
     binary="$service-service"
     [[ $service != mock-externals ]] || binary=$service
     printf '  %s:\n    image: gcr.io/distroless/static-debian12:nonroot\n    entrypoint: ["/be-bin/%s"]\n    volumes: [".dev/be-bin:/be-bin:ro"]\n' "$service" "$binary"
-    if [[ $service != mock-externals ]]; then
+    if [[ $service == mock-externals ]]; then
+      printf '    mem_limit: "%s"\n' "${BE_MOCK_MEMORY:-64m}"
+    else
       port=$((18081 + index))
       printf '    ports: !override ["127.0.0.1:%s:%s"]\n' "$port" "$((port - 10000))"
       index=$((index + 1))
