@@ -60,6 +60,8 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("loyalty")
+	cfg.Auth.Outbound = reg.Registerer("loyalty")
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
@@ -67,12 +69,11 @@ func run(cfg config.Config, log *slog.Logger) error {
 	// Права на управление акциями: в jwks-режиме решает auth-service (актуальные данные БД), в dev (токена нет) — claims.
 	var authorizer authz.Authorizer = authz.Claims{}
 	if cfg.Auth.Mode == "jwks" {
-		authorizer = authz.NewHTTP(cfg.AuthURL, httpx.NewClient(httpx.ClientConfig{Timeout: cfg.AuthTimeout}))
+		authorizer = authz.NewHTTP(cfg.AuthURL, httpx.NewClient(httpx.ClientConfig{Timeout: cfg.AuthTimeout, Integration: "auth-authorize", Registry: cfg.Auth.Outbound, Retryable: authz.Replayable}))
 	} else {
 		log.Warn("rights are checked by token claims (AUTH_MODE=dev); not for production")
 	}
 
-	reg := metrics.New("loyalty")
 	m := service.NewMetrics()
 	reg.MustRegister("loyalty", m.Collectors()...)
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}

@@ -30,5 +30,10 @@ probes:
 resources:
   requests: { cpu: 50m, memory: 32Mi }
   limits: { memory: 96Mi }
+# Pod discovery keeps the metrics port off the public LoadBalancer Service.
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "9113"
+  prometheus.io/path: /metrics
 metrics:
   enabled: false

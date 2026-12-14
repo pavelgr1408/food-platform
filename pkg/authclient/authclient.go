@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/prometheus/client_golang/prometheus"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -140,6 +141,7 @@ func split(s string) []string {
 
 // Options — настройки аутентификации сервиса (AUTH_MODE и параметры JWKS).
 type Options struct {
+	Outbound prometheus.Registerer
 	Mode     string // dev | jwks
 	Env      string // APP_ENV: в prod режим dev запрещён
 	JWKSURL  string
@@ -171,7 +173,8 @@ func New(o Options, log *slog.Logger) (Authenticator, error) {
 		log.Warn("AUTH_MODE=dev: identity is taken from X-User-* headers — NOT SAFE outside local development")
 		return DevAuthenticator{}, nil
 	case "jwks":
-		v, err := NewJWKSVerifier(JWKSOptions{URL: o.JWKSURL, Issuer: o.Issuer, Audience: o.Audience, Log: log})
+		v, err := NewJWKSVerifier(JWKSOptions{URL: o.JWKSURL, Issuer: o.Issuer, Audience: o.Audience, Log: log,
+			HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: 1200 * time.Millisecond, Integration: "auth-jwks", Registry: o.Outbound})})
 		if err != nil {
 			return nil, fmt.Errorf("AUTH_MODE=jwks: %w (AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE)", err)
 		}

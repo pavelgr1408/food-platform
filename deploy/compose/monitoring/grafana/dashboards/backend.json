@@ -1,0 +1,251 @@
+{
+  "uid": "food-platform-backend",
+  "title": "Food Platform · Backend",
+  "tags": [
+    "food-platform"
+  ],
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Доля попаданий в кэш авторизации",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(auth_validation_cache_total{result=~\"hit|coalesced\"}[2m])) / clamp_min(sum(rate(auth_validation_cache_total{result=~\"hit|miss|error|epoch_unavailable\"}[2m])), 0.000001)",
+          "legendFormat": "hit ratio"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Проверки авторизации в PostgreSQL",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (rate(auth_validation_postgres_total[2m]))",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Задержка онлайн-проверки токена",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(auth_validation_seconds_bucket[2m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(auth_validation_seconds_bucket[2m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(auth_validation_seconds_bucket[2m])))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Redis · p95 и ошибки",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by (le,operation) (rate(auth_validation_redis_seconds_bucket[2m])))",
+          "legendFormat": "p95 {{operation}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (operation) (rate(auth_validation_redis_seconds_count{result=\"error\"}[2m]))",
+          "legendFormat": "ошибки/с {{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Состояние breaker · 0 CLOSED, 1 OPEN, 2 HALF_OPEN",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (service,integration) (circuit_breaker_state)",
+          "legendFormat": "{{service}} → {{integration}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Переходы в OPEN за 5 минут",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (service,integration) (max_over_time(circuit_breaker_open_event_timestamp_seconds[5m]) > time() - 300)",
+          "legendFormat": "{{service}} → {{integration}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Задержка исходящих HTTP · p95",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by (le,service,integration) (rate(outbound_http_attempt_seconds_bucket[2m])))",
+          "legendFormat": "{{service}} → {{integration}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Ошибки, отказы и повторы",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service,integration,result) (rate(outbound_http_attempts_total{result!=\"response\"}[2m]))",
+          "legendFormat": "{{service}} → {{integration}} {{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (service,integration) (rate(outbound_http_retries_total[2m]))",
+          "legendFormat": "{{service}} → {{integration}} retry"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Занятость параллельных вызовов",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (service,integration) (outbound_http_in_flight / outbound_http_limit)",
+          "legendFormat": "{{service}} → {{integration}}"
+        }
+      ]
+    }
+  ]
+}

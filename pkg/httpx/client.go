@@ -5,35 +5,50 @@ import (
 	"errors"
 	"io"
 	"math/rand/v2"
+	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/pavelgr1408/food-platform/pkg/logging"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
-// ErrCircuitOpen возвращается, пока выключатель разомкнут.
-var ErrCircuitOpen = errors.New("httpx: circuit breaker is open")
+var (
+	ErrCircuitOpen  = errors.New("httpx: circuit breaker is open")
+	ErrUpstreamBusy = errors.New("httpx: upstream concurrency limit reached")
+)
 
-// ClientConfig — настройки исходящего клиента (межсервисные вызовы, напр. orders→menu).
+// ClientConfig applies to a single downstream integration.
 type ClientConfig struct {
-	Timeout          time.Duration     // на одну попытку, включая чтение тела (по умолчанию 800ms)
-	MaxRetries       int               // дополнительные попытки (по умолчанию 1)
-	BackoffBase      time.Duration     // базовая задержка, экспонента + jitter (по умолчанию 50ms)
-	BackoffMax       time.Duration     // потолок задержки (по умолчанию 1s)
-	BreakerThreshold int               // подряд неудач до размыкания (по умолчанию 5)
-	BreakerOpenFor   time.Duration     // сколько держать разомкнутым (по умолчанию 10s)
-	Transport        http.RoundTripper // для тестов
+	Timeout          time.Duration
+	Budget           time.Duration
+	MaxRetries       int // negative disables retry, otherwise at most one
+	BackoffBase      time.Duration
+	BackoffMax       time.Duration
+	BreakerThreshold int // minimum observations and default consecutive failures
+	BreakerWindow    time.Duration
+	BreakerErrorRate float64
+	BreakerOpenFor   time.Duration
+	SlowCall         time.Duration
+	MaxInFlight      int
+	Retryable        func(*http.Request) bool // overrides the default policy for audited operations
+	Transport        http.RoundTripper
+	Direct           bool // bypass process proxy configuration for internal dependencies
+	Integration      string
+	Registry         prometheus.Registerer
 }
 
 func (c *ClientConfig) defaults() {
 	if c.Timeout <= 0 {
 		c.Timeout = 800 * time.Millisecond
 	}
-	if c.MaxRetries < 0 {
-		c.MaxRetries = 0
-	} else if c.MaxRetries == 0 {
-		c.MaxRetries = 1
+	if c.Budget <= 0 {
+		c.Budget = 2*c.Timeout + 100*time.Millisecond
+		if c.MaxRetries < 0 {
+			c.Budget = c.Timeout
+		}
 	}
 	if c.BackoffBase <= 0 {
 		c.BackoffBase = 50 * time.Millisecond
@@ -44,85 +59,176 @@ func (c *ClientConfig) defaults() {
 	if c.BreakerThreshold <= 0 {
 		c.BreakerThreshold = 5
 	}
+	if c.BreakerWindow <= 0 {
+		c.BreakerWindow = 10 * time.Second
+	}
+	if c.BreakerErrorRate <= 0 || c.BreakerErrorRate > 1 {
+		c.BreakerErrorRate = 1
+	}
 	if c.BreakerOpenFor <= 0 {
 		c.BreakerOpenFor = 10 * time.Second
 	}
+	if c.MaxInFlight <= 0 {
+		c.MaxInFlight = 32
+	}
+	if c.Retryable == nil {
+		c.Retryable = safeMethod
+	}
 }
 
-// Client — HTTP-клиент с таймаутом, ретраями и circuit breaker.
-// Ретраятся сетевые ошибки и 429/502/503/504, но только идемпотентные запросы
-// (GET/HEAD/OPTIONS/PUT/DELETE либо с заголовком Idempotency-Key) с повторяемым телом.
 type Client struct {
 	cfg  ClientConfig
 	http *http.Client
 	br   *breaker
+	pool chan struct{}
+	m    clientMetrics
 }
 
-// NewClient создаёт клиент.
 func NewClient(cfg ClientConfig) *Client {
 	cfg.defaults()
-	return &Client{
-		cfg:  cfg,
-		http: &http.Client{Timeout: cfg.Timeout, Transport: cfg.Transport},
-		br:   &breaker{threshold: cfg.BreakerThreshold, openFor: cfg.BreakerOpenFor, now: time.Now},
+	if cfg.Transport == nil {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		if cfg.Direct {
+			transport.Proxy = nil
+		}
+		transport.DialContext = (&net.Dialer{Timeout: min(cfg.Timeout, 500*time.Millisecond), KeepAlive: 30 * time.Second}).DialContext
+		transport.ResponseHeaderTimeout = cfg.Timeout
+		transport.MaxConnsPerHost = cfg.MaxInFlight
+		transport.MaxIdleConnsPerHost = cfg.MaxInFlight
+		cfg.Transport = transport
 	}
+	c := &Client{
+		cfg: cfg, pool: make(chan struct{}, cfg.MaxInFlight),
+		http: &http.Client{Timeout: cfg.Timeout, Transport: cfg.Transport, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}},
+		m: newClientMetrics(cfg),
+	}
+	c.br = &breaker{cfg: cfg, now: time.Now, opened: c.m.recordOpen}
+	c.registerMetrics()
+	return c
 }
 
-// Do выполняет запрос. 5xx после исчерпания попыток возвращаются как есть (caller решает).
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
-	ctx := req.Context()
+	caller := req.Context()
+	ctx, cancel := context.WithTimeout(caller, c.cfg.Budget)
+	req = req.Clone(ctx)
 	propagate(ctx, req)
-	retryable := idempotent(req) && (req.Body == nil || req.Body == http.NoBody || req.GetBody != nil)
-	attempts := 1
-	if retryable {
-		attempts += c.cfg.MaxRetries
+	canRetry := c.cfg.MaxRetries >= 0 && c.cfg.Retryable(req) &&
+		(req.Body == nil || req.Body == http.NoBody || req.GetBody != nil)
+
+	select {
+	case c.pool <- struct{}{}:
+		c.m.inflight.Inc()
+	default:
+		cancel()
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		c.m.requests.WithLabelValues("saturated").Inc()
+		return nil, ErrUpstreamBusy
 	}
-	var lastErr error
-	for i := 0; i < attempts; i++ {
-		if i > 0 {
-			if err := sleep(ctx, c.backoff(i)); err != nil {
+	finish := func() {
+		cancel()
+		c.m.inflight.Dec()
+		<-c.pool
+	}
+
+	var delay time.Duration
+	for attempt := 0; ; attempt++ {
+		if attempt == 1 {
+			if err := sleep(ctx, delay); err != nil {
+				finish()
 				return nil, err
 			}
 			if req.GetBody != nil {
 				body, err := req.GetBody()
 				if err != nil {
+					finish()
 					return nil, err
 				}
 				req.Body = body
 			}
 		}
-		if !c.br.allow() {
+
+		ticket, allowed := c.br.allow()
+		if !allowed {
+			if req.Body != nil {
+				req.Body.Close()
+			}
+			finish()
+			c.m.requests.WithLabelValues("open").Inc()
 			return nil, ErrCircuitOpen
 		}
-		resp, err := c.http.Do(req)
-		failed := err != nil || resp.StatusCode >= 500
-		c.br.record(!failed)
-		if err == nil && !retryStatus(resp.StatusCode) {
-			return resp, nil
+		if attempt == 1 {
+			c.m.retries.Inc()
 		}
-		if err == nil {
-			if i == attempts-1 {
-				return resp, nil
+		start := time.Now()
+		wire := req.Clone(ctx)
+		// Replay of bodies is owned by this client and its explicit policy.
+		wire.GetBody = nil
+		resp, err := c.http.Do(wire)
+		elapsed := time.Since(start)
+		cancelled := err != nil && caller.Err() != nil
+		failed := err != nil && !cancelled || resp != nil && resp.StatusCode >= 500
+		slow := c.cfg.SlowCall > 0 && elapsed >= c.cfg.SlowCall
+		c.br.record(ticket, failed || slow, cancelled)
+		outcome := "response"
+		if failed {
+			outcome = "failure"
+		} else if err != nil {
+			outcome = "cancelled"
+		}
+		c.m.requests.WithLabelValues(outcome).Inc()
+		c.m.latency.Observe(elapsed.Seconds())
+
+		deadline, _ := ctx.Deadline()
+		if canRetry && attempt == 0 && !ticket.probe && ctx.Err() == nil && c.br.state() == "closed" &&
+			(err != nil || retryStatus(resp.StatusCode)) {
+			delay = c.retryDelay(resp)
+			if delay < time.Until(deadline) {
+				if resp != nil {
+					resp.Body.Close()
+				}
+				continue
 			}
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-			resp.Body.Close()
-			lastErr = nil
-			continue
 		}
-		lastErr = err
-		if ctx.Err() != nil {
+
+		if err != nil {
+			finish()
 			return nil, err
 		}
+		resp.Body = &releaseBody{ReadCloser: resp.Body, release: finish}
+		return resp, nil
 	}
-	return nil, lastErr
 }
 
-func (c *Client) backoff(attempt int) time.Duration {
-	d := c.cfg.BackoffBase << (attempt - 1)
-	if d > c.cfg.BackoffMax || d <= 0 {
-		d = c.cfg.BackoffMax
+type releaseBody struct {
+	io.ReadCloser
+	release func()
+	once    sync.Once
+}
+
+func (b *releaseBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.once.Do(b.release)
+	return err
+}
+
+func (c *Client) retryDelay(resp *http.Response) time.Duration {
+	base := min(c.cfg.BackoffBase, c.cfg.BackoffMax)
+	jitter := base/2 + time.Duration(rand.Int64N(int64(base/2)+1))
+	if resp == nil {
+		return jitter
 	}
-	return d/2 + time.Duration(rand.Int64N(int64(d/2)+1))
+	value := resp.Header.Get("Retry-After")
+	if n, err := strconv.ParseUint(value, 10, 31); err == nil {
+		return max(jitter, time.Duration(n)*time.Second)
+	}
+	if date, err := http.ParseTime(value); err == nil {
+		return max(jitter, time.Until(date))
+	}
+	return jitter
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -130,70 +236,30 @@ func sleep(ctx context.Context, d time.Duration) error {
 	defer t.Stop()
 	select {
 	case <-t.C:
-		return nil
+		return ctx.Err()
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 
-func idempotent(r *http.Request) bool {
+func safeMethod(r *http.Request) bool {
 	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPut, http.MethodDelete:
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return true
+	default:
+		return false
 	}
-	return r.Header.Get("Idempotency-Key") != ""
 }
 
 func retryStatus(code int) bool {
-	return code == http.StatusTooManyRequests || code == http.StatusBadGateway ||
-		code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout
+	return code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout
 }
 
-// propagate пробрасывает X-Request-Id и traceparent (тот же trace id, новый span id).
 func propagate(ctx context.Context, req *http.Request) {
 	if id := logging.RequestID(ctx); id != "" && req.Header.Get(HeaderRequestID) == "" {
 		req.Header.Set(HeaderRequestID, id)
 	}
 	if t := logging.TraceID(ctx); t != "" && req.Header.Get("traceparent") == "" {
 		req.Header.Set("traceparent", "00-"+t+"-"+randHex(8)+"-01")
-	}
-}
-
-// breaker — простой consecutive-failures circuit breaker (closed → open → half-open).
-type breaker struct {
-	mu        sync.Mutex
-	threshold int
-	openFor   time.Duration
-	now       func() time.Time
-
-	failures int
-	openedAt time.Time
-	open     bool
-	probing  bool
-}
-
-func (b *breaker) allow() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if !b.open {
-		return true
-	}
-	if b.now().Sub(b.openedAt) < b.openFor || b.probing {
-		return false
-	}
-	b.probing = true // half-open: пропускаем ровно один пробный запрос
-	return true
-}
-
-func (b *breaker) record(ok bool) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if ok {
-		b.failures, b.open, b.probing = 0, false, false
-		return
-	}
-	b.failures++
-	if b.open || b.failures >= b.threshold {
-		b.open, b.probing, b.openedAt = true, false, b.now()
 	}
 }

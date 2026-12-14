@@ -14,8 +14,10 @@ storage:
 scrape_configs:
   - job_name: food-platform
     static_configs:
-      - targets:
+      - labels: { environment: local }
+        targets:
           - auth:8081
+          - gateway:9113
           - delivery:8087
           - loyalty:8086
           - menu:8083

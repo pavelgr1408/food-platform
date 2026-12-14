@@ -26,6 +26,7 @@ type Service struct {
 	refreshTTL time.Duration
 	bcryptCost int
 	now        func() time.Time
+	validation *validator
 }
 type TokenPair struct {
 	AccessToken  string `json:"accessToken"`
@@ -149,41 +150,49 @@ func (s *Service) Logout(ctx context.Context, plain string) error {
 	return tx.Commit(ctx)
 }
 
-func (s *Service) Me(ctx context.Context, id uuid.UUID) (domain.User, error) {
-	u, err := s.store.UserByID(ctx, id)
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, domain.ErrInvalidAccessToken
+func (s *Service) validateUser(ctx context.Context, raw string, claims *token.AccessClaims) (domain.User, error) {
+	if s.validation == nil {
+		return s.store.UserByID(ctx, uuid.MustParse(claims.Subject))
 	}
+	started := time.Now()
+	defer func() { s.validation.latency.Observe(time.Since(started).Seconds()) }()
+	return s.validation.user(ctx, raw, claims)
+}
+
+func (s *Service) CurrentUser(ctx context.Context, raw string) (domain.User, error) {
+	claims, err := s.tokens.ValidateClaims(raw)
 	if err != nil {
 		return domain.User{}, err
 	}
-	if !u.Active() {
+	u, err := s.validateUser(ctx, raw, claims)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return domain.User{}, domain.ErrInvalidAccessToken
+	case err != nil:
+		return domain.User{}, err
+	case !u.Active():
 		return domain.User{}, domain.ErrUserNotActive
 	}
 	return u, nil
 }
 
-func (s *Service) Introspect(ctx context.Context, raw string) (domain.User, bool) {
-	id, err := s.tokens.Validate(raw)
-	if err != nil {
-		return domain.User{}, false
+func (s *Service) Introspect(ctx context.Context, raw string) (domain.User, bool, error) {
+	u, err := s.CurrentUser(ctx, raw)
+	if errors.Is(err, domain.ErrInvalidAccessToken) || errors.Is(err, domain.ErrUserNotActive) {
+		return domain.User{}, false, nil
 	}
-	u, err := s.store.UserByID(ctx, id)
-	if err != nil || !u.Active() {
-		return domain.User{}, false
-	}
-	return u, true
+	return u, err == nil, err
 }
 
 // Authorize решает, может ли владелец токена выполнить действие, по актуальным данным БД (ролям, привязке,
 // статусу), а не по claims: блокировка и смена привязки действуют сразу. Недействительный токен →
 // ErrInvalidAccessToken; отказ по полномочиям — Decision{Allowed:false}, не ошибка.
 func (s *Service) Authorize(ctx context.Context, raw string, req domain.AuthzRequest) (domain.Decision, error) {
-	id, err := s.tokens.Validate(raw)
+	claims, err := s.tokens.ValidateClaims(raw)
 	if err != nil {
-		return domain.Decision{}, domain.ErrInvalidAccessToken
+		return domain.Decision{}, err
 	}
-	u, err := s.store.UserByID(ctx, id)
+	u, err := s.validateUser(ctx, raw, claims)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Decision{}, domain.ErrInvalidAccessToken
 	}
@@ -206,15 +215,20 @@ func (s *Service) AuthorizePerimeter(ctx context.Context, raw string, roles []st
 	}
 	id := uuid.MustParse(claims.Subject)
 	if sensitive {
-		if _, err := s.Me(ctx, id); err != nil {
+		u, err := s.validateUser(ctx, raw, claims)
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			return uuid.Nil, domain.ErrInvalidAccessToken
+		case err != nil:
 			return uuid.Nil, err
+		case !u.Active():
+			return uuid.Nil, domain.ErrUserNotActive
 		}
 	}
 	return id, nil
 }
 
-func (s *Service) ValidateAccess(raw string) (uuid.UUID, error) { return s.tokens.Validate(raw) }
-func (s *Service) JWKS() map[string]any                         { return s.tokens.JWKS() }
+func (s *Service) JWKS() map[string]any { return s.tokens.JWKS() }
 
 func (s *Service) validRefresh(ctx context.Context, tx pgx.Tx, plain string, now time.Time) (domain.RefreshToken, domain.User, error) {
 	t, u, err := s.store.RefreshForUpdate(ctx, tx, refreshHash(plain))

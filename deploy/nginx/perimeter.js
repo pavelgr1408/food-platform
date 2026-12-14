@@ -1,4 +1,5 @@
 import fs from 'fs';
+import resilience from '/etc/nginx/resilience.js';
 
 const routes = JSON.parse(fs.readFileSync('/etc/nginx/routes.json', 'utf8'))
     .map(route => {
@@ -103,11 +104,9 @@ async function dispatch(r) {
         return;
     }
     if (route.access !== 'public' && tokenPresent) {
-        let reply;
-        try {
-            const args = 'roles=' + (route.roles || []).join(',') + '&sensitive=' + (route.sensitive ? '1' : '0');
-            reply = await r.subrequest('/_perimeter_auth', { method: 'GET', args });
-        } catch (e) {
+        const args = 'roles=' + (route.roles || []).join(',') + '&sensitive=' + (route.sensitive ? '1' : '0');
+        const reply = await resilience.checkAuth(r, args);
+        if (!reply) {
             problem(r, 503);
             return;
         }
@@ -128,7 +127,15 @@ async function dispatch(r) {
     r.variables.upstream_service = route.upstream;
     const uri = r.variables.request_uri;
     r.variables.upstream_uri = r.variables.edge_spa ? uri.slice(4) : uri;
-    r.internalRedirect('@backend');
+    const ticket = resilience.admit(route.upstream);
+    if (!ticket) {
+        problem(r, 502);
+        return;
+    }
+    r.variables.edge_backend_target = route.upstream;
+    r.variables.edge_backend_ticket = ticket;
+    const safeRead = (r.method === 'GET' || r.method === 'HEAD') && ticket === '0';
+    r.internalRedirect(safeRead ? '@backend_read' : '@backend');
 }
 
 export default { dispatch, nginxError };

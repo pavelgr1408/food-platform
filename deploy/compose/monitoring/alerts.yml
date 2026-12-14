@@ -38,3 +38,18 @@ groups:
         annotations:
           summary: 'Событие {{ $labels.component }} ожидает отправки из outbox более 60 с'
           description: 'Проверьте relay сервиса и связь продюсера с Kafka по регламенту восстановления.'
+
+  - name: backend-resilience
+    interval: 5s
+    rules:
+      - alert: FoodPlatformBreakerRepeatedlyOpen
+        expr: |
+          count by (service, integration, environment) (
+            max_over_time(circuit_breaker_open_event_timestamp_seconds[5m]) > time() - 300
+          ) > 1
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Повторное открытие breaker {{ $labels.service }}/{{ $labels.integration }}'
+          description: '{{ $value }} переходов в OPEN за последние 5 минут, окружение {{ $labels.environment }}.'
+          dashboard: 'http://localhost:3030/d/food-platform-backend'

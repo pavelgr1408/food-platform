@@ -64,11 +64,12 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("payment")
+	cfg.Auth.Outbound = reg.Registerer("payment")
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("payment")
 	m := service.NewMetrics()
 	reg.MustRegister("payment", m.Collectors()...)
 	reg.MustRegister("payment", unknownCollectors(pool)...)
@@ -82,11 +83,11 @@ func run(cfg config.Config, log *slog.Logger) error {
 	// Шлюз: без ретраев на уровне HTTP (вызов из запроса пользователя должен быть быстрым; повтор — дело reconciler,
 	// Create идемпотентен по ключу), circuit breaker оберегает от лавины запросов к упавшему шлюзу.
 	gw := &gateway.Client{BaseURL: cfg.GatewayURL, APIKey: cfg.GatewayAPIKey,
-		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.GatewayTimeout, MaxRetries: -1})}
+		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.GatewayTimeout, Integration: "payment-psp", Registry: cfg.Auth.Outbound})}
 
 	// Касса (pos): тот же протокол, отдельный адрес и ключ.
 	posGW := &gateway.Client{BaseURL: cfg.POSURL, APIKey: cfg.POSAPIKey,
-		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.GatewayTimeout, MaxRetries: -1})}
+		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.GatewayTimeout, Integration: "payment-pos", Registry: cfg.Auth.Outbound})}
 
 	// Outbox relay → Kafka и консьюмеры orders.state/orders.status. Без KAFKA_BROKERS платежи работают
 	// (события копятся в outbox), но заказы о них не узнают, а реплика заказов не наполняется.
@@ -107,8 +108,8 @@ func run(cfg config.Config, log *slog.Logger) error {
 		log.Warn("KAFKA_BROKERS is empty: payment events accumulate in the outbox and orders.state is not consumed")
 	}
 
-	svc = service.New(service.Deps{Pool: pool, Gateway: gw, POS: posGW, Waker: waker, Log: log, Metrics: m, GuestVerifier: guestaccess.NewVerifier(cfg.OrdersURL),
-		Menu: &service.MenuClient{BaseURL: cfg.MenuURL, HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.MenuTimeout, MaxRetries: -1})},
+	svc = service.New(service.Deps{Pool: pool, Gateway: gw, POS: posGW, Waker: waker, Log: log, Metrics: m, GuestVerifier: guestaccess.NewVerifier(cfg.OrdersURL, cfg.Auth.Outbound),
+		Menu: &service.MenuClient{BaseURL: cfg.MenuURL, HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.MenuTimeout, MaxRetries: -1, Integration: "menu-reservation", Registry: cfg.Auth.Outbound})},
 		Config: service.Config{GatewayTimeout: cfg.GatewayTimeout, WebhookWait: cfg.WebhookWait, PendingExpiry: cfg.PendingExpiry, CourierExpiry: cfg.CourierExpiry,
 			PollMin: cfg.PollMin, PollMax: cfg.PollMax, DefaultReturnURL: cfg.DefaultReturnURL, AllowedReturnOrigins: cfg.AllowedReturnOrigins,
 			OrderReplicaWait: replicaWait(cfg.OrderReplicaWait)}})

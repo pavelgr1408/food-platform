@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/prometheus/client_golang/prometheus"
 	"io"
 	"net/http"
 	"net/url"
@@ -60,25 +62,34 @@ type Config struct {
 	FCMURL, FCMKey, FCMProject  string
 	HMSURL, HMSKey, HMSAppID    string
 	Timeout                     time.Duration
-	HTTP                        *http.Client // nil → клиент с Timeout
+	HTTP                        *http.Client // test override
+	Registry                    prometheus.Registerer
 }
 
 // Router выбирает адаптер по платформе токена.
-type Router struct {
-	cfg Config
-	hc  *http.Client
+type senderClient interface {
+	Do(*http.Request) (*http.Response, error)
 }
 
-// NewRouter создаёт Sender для трёх провайдеров.
+type Router struct {
+	cfg     Config
+	clients map[domain.Platform]senderClient
+}
+
 func NewRouter(cfg Config) *Router {
-	hc := cfg.HTTP
-	if hc == nil {
-		if cfg.Timeout <= 0 {
-			cfg.Timeout = 5 * time.Second
-		}
-		hc = &http.Client{Timeout: cfg.Timeout}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = 5 * time.Second
 	}
-	return &Router{cfg: cfg, hc: hc}
+	clients := make(map[domain.Platform]senderClient)
+	for _, platform := range []domain.Platform{domain.APNS, domain.FCM, domain.Huawei} {
+		if cfg.HTTP != nil {
+			clients[platform] = cfg.HTTP
+		} else {
+			clients[platform] = httpx.NewClient(httpx.ClientConfig{Timeout: cfg.Timeout,
+				MaxRetries: -1, Integration: "push-" + string(platform), Registry: cfg.Registry})
+		}
+	}
+	return &Router{cfg: cfg, clients: clients}
 }
 
 // Send реализует Sender.
@@ -98,7 +109,7 @@ func (r *Router) Send(ctx context.Context, m Message) (Result, error) {
 	if err != nil {
 		return Failed, err
 	}
-	resp, err := r.hc.Do(req)
+	resp, err := r.clients[m.Platform].Do(req)
 	if err != nil {
 		// сетевая ошибка, таймаут, отмена: исход неизвестен — повторяем (дубль возможен, но push не критичен)
 		return Retry, fmt.Errorf("%s: %w", m.Platform, stripURL(err))

@@ -63,16 +63,18 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("notification")
+	cfg.Auth.Outbound = reg.Registerer("notification")
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("notification")
 	m := service.NewMetrics()
 	reg.MustRegister("notification", m.Collectors()...)
 	reg.MustRegister("notification", statsCollectors(pool)...)
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 
+	cfg.Push.Registry = cfg.Auth.Outbound
 	svc := service.New(service.Deps{Pool: pool, Sender: push.NewRouter(cfg.Push), Log: log, Metrics: m, Config: cfg.Service})
 
 	var wg sync.WaitGroup

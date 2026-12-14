@@ -11,6 +11,12 @@ import (
 )
 
 type Config struct {
+	RedisAddr           string
+	RedisPassword       string
+	RedisDB             int
+	RedisTimeout        time.Duration
+	ValidationDBTimeout time.Duration
+	ValidationDBLimit   int
 	config.Base
 	Issuer         string
 	Audience       string
@@ -29,20 +35,31 @@ func Load() (Config, error) { return load(config.FromEnv()) }
 
 func load(r *config.Reader) (Config, error) {
 	c := Config{
-		Base:           config.LoadBase(r, "auth", "8081", true),
-		Issuer:         r.String("JWT_ISSUER", "restaurant-auth-service"),
-		Audience:       r.String("JWT_AUDIENCE", "restaurant-api"),
-		AccessTTL:      r.Duration("JWT_ACCESS_TTL", 15*time.Minute),
-		RefreshTTL:     r.Duration("REFRESH_TOKEN_TTL", 720*time.Hour),
-		KeyID:          r.String("JWT_KEY_ID", "local-dev-key"),
-		PrivateKeyPath: r.String("JWT_PRIVATE_KEY_PATH", "./config/keys/private.pem"),
-		PublicKeyPath:  r.String("JWT_PUBLIC_KEY_PATH", "./config/keys/public.pem"),
-		BcryptCost:     r.Int("BCRYPT_COST", 12),
-		SeedOnStart:    r.Bool("SEED_ON_START", false),
+		RedisAddr:           r.String("AUTH_CACHE_REDIS_ADDR", ""),
+		RedisPassword:       r.String("AUTH_CACHE_REDIS_PASSWORD", ""),
+		RedisDB:             r.Int("AUTH_CACHE_REDIS_DB", 0),
+		RedisTimeout:        r.Duration("AUTH_CACHE_REDIS_TIMEOUT", 30*time.Millisecond),
+		ValidationDBTimeout: r.Duration("AUTH_VALIDATION_DB_TIMEOUT", 250*time.Millisecond),
+		ValidationDBLimit:   r.Int("AUTH_VALIDATION_DB_LIMIT", 8),
+		Base:                config.LoadBase(r, "auth", "8081", true),
+		Issuer:              r.String("JWT_ISSUER", "restaurant-auth-service"),
+		Audience:            r.String("JWT_AUDIENCE", "restaurant-api"),
+		AccessTTL:           r.Duration("JWT_ACCESS_TTL", 15*time.Minute),
+		RefreshTTL:          r.Duration("REFRESH_TOKEN_TTL", 720*time.Hour),
+		KeyID:               r.String("JWT_KEY_ID", "local-dev-key"),
+		PrivateKeyPath:      r.String("JWT_PRIVATE_KEY_PATH", "./config/keys/private.pem"),
+		PublicKeyPath:       r.String("JWT_PUBLIC_KEY_PATH", "./config/keys/public.pem"),
+		BcryptCost:          r.Int("BCRYPT_COST", 12),
+		SeedOnStart:         r.Bool("SEED_ON_START", false),
 	}
 	prev, perr := parseKeyList(r.String("JWT_PREVIOUS_PUBLIC_KEYS", ""))
 	c.PreviousKeys = prev
 	var bad []error
+	if c.RedisDB < 0 || c.RedisTimeout <= 0 || c.RedisTimeout > 50*time.Millisecond ||
+		c.ValidationDBTimeout <= 0 || c.ValidationDBTimeout > 250*time.Millisecond ||
+		c.ValidationDBLimit <= 0 || c.ValidationDBLimit >= 20 {
+		bad = append(bad, errors.New("invalid auth validation Redis or PostgreSQL limits"))
+	}
 	if perr != nil {
 		bad = append(bad, perr)
 	}

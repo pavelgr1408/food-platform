@@ -263,3 +263,22 @@ func (c *Client) Del(ctx context.Context, keys ...string) (int64, error) {
 	rep, err := c.do(ctx, append([]string{"DEL"}, keys...)...)
 	return rep.num, err
 }
+
+// SetUntil sets the value and the absolute expiration atomically.
+func (c *Client) SetUntil(ctx context.Context, key, value string, expiry time.Time) error {
+	_, err := c.do(ctx, "SET", key, value, "PXAT", strconv.FormatInt(expiry.UnixMilli(), 10))
+	return err
+}
+
+// Acquire reserves a short-lived Redis key for one owner.
+func (c *Client) Acquire(ctx context.Context, key, owner string, ttl time.Duration) (bool, error) {
+	rep, err := c.do(ctx, "SET", key, owner, "NX", "PX", strconv.FormatInt(ttl.Milliseconds(), 10))
+	return rep.str == "OK", err
+}
+
+// Release removes the reservation only if it still belongs to this owner.
+func (c *Client) Release(ctx context.Context, key, owner string) error {
+	const compareDelete = `if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0`
+	_, err := c.do(ctx, "EVAL", compareDelete, "1", key, owner)
+	return err
+}

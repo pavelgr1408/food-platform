@@ -69,11 +69,12 @@ func run(cfg config.Config, log *slog.Logger) error {
 		log.Info("seed applied", "restaurants", len(rs))
 	}
 
+	reg := metrics.New("restaurant")
+	cfg.Auth.Outbound = reg.Registerer("restaurant")
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("restaurant")
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 
 	var wg sync.WaitGroup

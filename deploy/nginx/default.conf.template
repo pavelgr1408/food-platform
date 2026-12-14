@@ -6,16 +6,73 @@ map "$server_port:$host" $edge_spa {
     "8080:${EDGE_STAFF_HOST}" ${EDGE_STAFF_ADDR};
 }
 
+resolver ${EDGE_RESOLVER} valid=10s ipv6=off;
+resolver_timeout 250ms;
+
+upstream auth-access-pool {
+    zone auth-access-pool 64k;
+    server ${EDGE_AUTH_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream auth-pool {
+    zone auth-pool 64k;
+    server ${EDGE_AUTH_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream restaurant-pool {
+    zone restaurant-pool 64k;
+    server ${EDGE_RESTAURANT_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream menu-pool {
+    zone menu-pool 64k;
+    server ${EDGE_MENU_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream orders-pool {
+    zone orders-pool 64k;
+    server ${EDGE_ORDERS_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream payment-pool {
+    zone payment-pool 64k;
+    server ${EDGE_PAYMENT_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream loyalty-pool {
+    zone loyalty-pool 64k;
+    server ${EDGE_LOYALTY_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream delivery-pool {
+    zone delivery-pool 64k;
+    server ${EDGE_DELIVERY_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
+upstream notification-pool {
+    zone notification-pool 64k;
+    server ${EDGE_NOTIFICATION_ADDR} resolve max_conns=${EDGE_MAX_UPSTREAM_CONNS} max_fails=0;
+    keepalive 8;
+}
+
 map $upstream_service $edge_upstream {
     default "";
-    auth ${EDGE_AUTH_ADDR};
-    restaurant ${EDGE_RESTAURANT_ADDR};
-    menu ${EDGE_MENU_ADDR};
-    orders ${EDGE_ORDERS_ADDR};
-    payment ${EDGE_PAYMENT_ADDR};
-    loyalty ${EDGE_LOYALTY_ADDR};
-    delivery ${EDGE_DELIVERY_ADDR};
-    notification ${EDGE_NOTIFICATION_ADDR};
+    auth auth-pool;
+    restaurant restaurant-pool;
+    menu menu-pool;
+    orders orders-pool;
+    payment payment-pool;
+    loyalty loyalty-pool;
+    delivery delivery-pool;
+    notification notification-pool;
 }
 
 map $http_origin $edge_origin {
@@ -31,6 +88,9 @@ map $http_x_request_id $edge_request_id {
     "~^[a-zA-Z0-9._-]{1,128}$" $http_x_request_id;
 }
 
+js_var $edge_backend_ticket;
+js_var $edge_backend_target;
+js_set $edge_webhook_admission resilience.webhookAdmission;
 js_var $upstream_service;
 js_var $upstream_uri;
 js_var $verified_subject;
@@ -55,8 +115,9 @@ server {
     listen 3080;
     listen 3081;
     server_name _;
-    resolver ${EDGE_RESOLVER} valid=10s ipv6=off;
-    resolver_timeout 2s;
+    set $edge_breaker_failures ${EDGE_BREAKER_FAILURES};
+    set $edge_breaker_window_ms ${EDGE_BREAKER_WINDOW_MS};
+    set $edge_breaker_open_ms ${EDGE_BREAKER_OPEN_MS};
 
     default_type application/json;
     client_max_body_size 1m;
@@ -78,8 +139,10 @@ server {
 
     location = /_perimeter_auth {
         internal;
-        set $auth_origin ${EDGE_AUTH_ADDR};
-        proxy_pass http://$auth_origin/auth/perimeter-access;
+        proxy_pass http://auth-access-pool/auth/perimeter-access;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_next_upstream off;
         proxy_pass_request_headers off;
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
@@ -87,16 +150,30 @@ server {
         proxy_set_header X-Request-Id $edge_request_id;
         proxy_set_header X-Perimeter-Roles $arg_roles;
         proxy_set_header X-Perimeter-Sensitive $arg_sensitive;
-        proxy_connect_timeout 1s;
-        proxy_read_timeout 2s;
-        proxy_send_timeout 2s;
+        proxy_connect_timeout 200ms;
+        proxy_read_timeout 750ms;
+        proxy_send_timeout 200ms;
     }
 
-    location @backend {
+    location @backend_read {
+        js_header_filter resilience.response;
         limit_req zone=entry_ip burst=199 nodelay;
         limit_req zone=auth_ip burst=29 nodelay;
         limit_req zone=api burst=99 nodelay;
         include /etc/nginx/proxy.conf;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_next_upstream_timeout 2s;
+        proxy_pass http://$edge_upstream$upstream_uri;
+    }
+
+    location @backend {
+        js_header_filter resilience.response;
+        limit_req zone=entry_ip burst=199 nodelay;
+        limit_req zone=auth_ip burst=29 nodelay;
+        limit_req zone=api burst=99 nodelay;
+        include /etc/nginx/proxy.conf;
+        proxy_next_upstream off;
         proxy_pass http://$edge_upstream$upstream_uri;
     }
 
@@ -106,32 +183,45 @@ server {
     }
 
     location ~ ^/webhooks/payments/(gateway|pos)$ {
+        js_header_filter resilience.response;
         if ($server_port != 8080) { return 404; }
         if ($host != "${EDGE_API_HOST}") { return 404; }
         client_max_body_size 64k;
         limit_req zone=webhooks burst=100 nodelay;
         include /etc/nginx/proxy.conf;
-        set $payment_origin ${EDGE_PAYMENT_ADDR};
-        proxy_pass http://$payment_origin;
+        if ($edge_webhook_admission = 0) { return 502; }
+        proxy_next_upstream off;
+        proxy_pass http://payment-pool;
     }
 
     location = /webhooks/delivery/status {
+        js_header_filter resilience.response;
         if ($server_port != 8080) { return 404; }
         if ($host != "${EDGE_API_HOST}") { return 404; }
         client_max_body_size 64k;
         limit_req zone=webhooks burst=100 nodelay;
         include /etc/nginx/proxy.conf;
-        set $delivery_origin ${EDGE_DELIVERY_ADDR};
-        proxy_pass http://$delivery_origin;
+        if ($edge_webhook_admission = 0) { return 502; }
+        proxy_next_upstream off;
+        proxy_pass http://delivery-pool;
     }
 
     location @too_large { set $problem_status 413; js_content edge.nginxError; }
     location @rate_limited { set $problem_status 429; js_content edge.nginxError; }
-    location @upstream_down { set $problem_status 502; js_content edge.nginxError; }
-    location @upstream_timeout { set $problem_status 504; js_content edge.nginxError; }
+    location @upstream_down { js_header_filter resilience.response; set $problem_status 502; js_content edge.nginxError; }
+    location @upstream_timeout { js_header_filter resilience.response; set $problem_status 504; js_content edge.nginxError; }
 }
 
 map $edge_origin $edge_origin_credentials {
     "" "";
     default true;
+}
+
+# Metrics are for the private service network. This port is not published by Compose or ingress.
+server {
+    listen 9113;
+    server_name _;
+    access_log off;
+    location = /metrics { js_content resilience.metrics; }
+    location / { return 404; }
 }

@@ -212,10 +212,10 @@ paths:
       summary: Онлайн-проверка access-токена (internal)
       description: >-
         Проверяет подпись, срок и **актуальность пользователя** (заблокированный → `active=false`).
-        Всегда отвечает 200: недействительный токен — `{"active": false}` без данных субъекта
-        (RFC 7662). Только для вызовов из кластера (api-gateway не публикует путь наружу; в S11 — NetworkPolicy);
-        gateway использует для чувствительных маршрутов (создание заказа, оплата) вместо проверки
-        только по JWKS.
+        Недействительный токен — `{"active": false}` без данных субъекта (RFC 7662).
+        При технической невозможности проверить актуальность возвращает 500.
+        Путь доступен только внутри кластера. Чувствительные маршруты gateway используют
+        отдельный внутренний вызов perimeter-access с проверкой актуальности.
         Заменяет `verifyToken` из ДЗ-1.
       security: []
       requestBody:
@@ -234,6 +234,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/IntrospectionResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '500':
+          description: Техническая ошибка при проверке актуальности токена (INTERNAL)
+          content:
+            application/problem+json:
+              schema: { $ref: '_common.yaml#/components/schemas/Problem' }
 
   /auth/.well-known/jwks.json:
     get:

@@ -64,11 +64,12 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("orders")
+	cfg.Auth.Outbound = reg.Registerer("orders")
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("orders")
 	m := service.NewMetrics()
 	reg.MustRegister("orders", m.Collectors()...)
 	reg.MustRegister("orders", service.StuckCollectors(pool)...)
