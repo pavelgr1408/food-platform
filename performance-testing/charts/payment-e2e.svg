@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="480" viewBox="0 0 1100 480">
+<rect width="100%" height="100%" fill="white"/>
+<text x="82" y="30" font-family="Arial" font-size="20" font-weight="bold">Автоматический E2E до оплаты</text>
+<text x="82" y="50" font-family="Arial" font-size="12">мс · Compose food-platform-observe · results/summary.csv</text>
+<path d="M82 360.0 H1070" stroke="#d5dbe2"/><text x="74" y="364.0" text-anchor="end" font-family="Arial" font-size="11">0.0</text>
+<path d="M82 301.6 H1070" stroke="#d5dbe2"/><text x="74" y="305.6" text-anchor="end" font-family="Arial" font-size="11">1150.0</text>
+<path d="M82 243.2 H1070" stroke="#d5dbe2"/><text x="74" y="247.2" text-anchor="end" font-family="Arial" font-size="11">2300.0</text>
+<path d="M82 184.8 H1070" stroke="#d5dbe2"/><text x="74" y="188.8" text-anchor="end" font-family="Arial" font-size="11">3450.0</text>
+<path d="M82 126.39999999999998 H1070" stroke="#d5dbe2"/><text x="74" y="130.39999999999998" text-anchor="end" font-family="Arial" font-size="11">4600.0</text>
+<path d="M82 68.0 H1070" stroke="#d5dbe2"/><text x="74" y="72.0" text-anchor="end" font-family="Arial" font-size="11">5750.0</text>
+<polyline points="82.0,198.15582608695652 164.33333333333331,198.10504347826088 246.66666666666666,198.10504347826088 329.0,198.15582608695652 411.3333333333333,198.7144347826087 493.66666666666663,198.25739130434783 576.0,198.20660869565216 658.3333333333333,196.98782608695652 740.6666666666666,198.96834782608695 823.0,195.1088695652174 905.3333333333333,198.20660869565216 987.6666666666666,197.24173913043478 1070.0,196.42921739130435" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="82.0" cy="198.15582608695652" r="3" fill="#2563eb"><title>smoke-20261219T160854Z: 3187.000</title></circle>
+<circle cx="164.33333333333331" cy="198.10504347826088" r="3" fill="#2563eb"><title>baseline-20261219T161130Z: 3188.000</title></circle>
+<circle cx="246.66666666666666" cy="198.10504347826088" r="3" fill="#2563eb"><title>baseline2-20261219T161712Z: 3188.000</title></circle>
+<circle cx="329.0" cy="198.15582608695652" r="3" fill="#2563eb"><title>transition-5-20261219T162316Z: 3187.000</title></circle>
+<circle cx="411.3333333333333" cy="198.7144347826087" r="3" fill="#2563eb"><title>ramp-5-20261219T162432Z: 3176.000</title></circle>
+<circle cx="493.66666666666663" cy="198.25739130434783" r="3" fill="#2563eb"><title>transition-10-20261219T162954Z: 3185.000</title></circle>
+<circle cx="576.0" cy="198.20660869565216" r="3" fill="#2563eb"><title>ramp-10-20261219T163112Z: 3186.000</title></circle>
+<circle cx="658.3333333333333" cy="196.98782608695652" r="3" fill="#2563eb"><title>transition-20-20261219T163634Z: 3210.000</title></circle>
+<circle cx="740.6666666666666" cy="198.96834782608695" r="3" fill="#2563eb"><title>ramp-20-20261219T163753Z: 3171.000</title></circle>
+<circle cx="823.0" cy="195.1088695652174" r="3" fill="#2563eb"><title>transition-40-20261219T164319Z: 3247.000</title></circle>
+<circle cx="905.3333333333333" cy="198.20660869565216" r="3" fill="#2563eb"><title>refine-23-20261219T164632Z: 3186.000</title></circle>
+<circle cx="987.6666666666666" cy="197.24173913043478" r="3" fill="#2563eb"><title>refine-27-20261219T165659Z: 3205.000</title></circle>
+<circle cx="1070.0" cy="196.42921739130435" r="3" fill="#2563eb"><title>resilience-mock-externals-20261219T170703Z: 3221.000</title></circle>
+<text x="82" y="465" fill="#2563eb" font-family="Arial" font-size="13">p95</text>
+<polyline points="82.0,197.90191304347826 164.33333333333331,197.90191304347826 246.66666666666666,197.08939130434783 329.0,198.0542608695652 411.3333333333333,198.40973913043476 493.66666666666663,196.6831304347826 576.0,194.85495652173913 658.3333333333333,193.53460869565217 740.6666666666666,196.53078260869566 823.0,158.1391304347826 905.3333333333333,195.05808695652175 987.6666666666666,193.99165217391305 1070.0,196.42921739130435" fill="none" stroke="#d97706" stroke-width="2"/>
+<circle cx="82.0" cy="197.90191304347826" r="3" fill="#d97706"><title>smoke-20261219T160854Z: 3192.000</title></circle>
+<circle cx="164.33333333333331" cy="197.90191304347826" r="3" fill="#d97706"><title>baseline-20261219T161130Z: 3192.000</title></circle>
+<circle cx="246.66666666666666" cy="197.08939130434783" r="3" fill="#d97706"><title>baseline2-20261219T161712Z: 3208.000</title></circle>
+<circle cx="329.0" cy="198.0542608695652" r="3" fill="#d97706"><title>transition-5-20261219T162316Z: 3189.000</title></circle>
+<circle cx="411.3333333333333" cy="198.40973913043476" r="3" fill="#d97706"><title>ramp-5-20261219T162432Z: 3182.000</title></circle>
+<circle cx="493.66666666666663" cy="196.6831304347826" r="3" fill="#d97706"><title>transition-10-20261219T162954Z: 3216.000</title></circle>
+<circle cx="576.0" cy="194.85495652173913" r="3" fill="#d97706"><title>ramp-10-20261219T163112Z: 3252.000</title></circle>
+<circle cx="658.3333333333333" cy="193.53460869565217" r="3" fill="#d97706"><title>transition-20-20261219T163634Z: 3278.000</title></circle>
+<circle cx="740.6666666666666" cy="196.53078260869566" r="3" fill="#d97706"><title>ramp-20-20261219T163753Z: 3219.000</title></circle>
+<circle cx="823.0" cy="158.1391304347826" r="3" fill="#d97706"><title>transition-40-20261219T164319Z: 3975.000</title></circle>
+<circle cx="905.3333333333333" cy="195.05808695652175" r="3" fill="#d97706"><title>refine-23-20261219T164632Z: 3248.000</title></circle>
+<circle cx="987.6666666666666" cy="193.99165217391305" r="3" fill="#d97706"><title>refine-27-20261219T165659Z: 3269.000</title></circle>
+<circle cx="1070.0" cy="196.42921739130435" r="3" fill="#d97706"><title>resilience-mock-externals-20261219T170703Z: 3221.000</title></circle>
+<text x="312" y="465" fill="#d97706" font-family="Arial" font-size="13">p99</text>
+<path d="M82 106.08695652173914 H1070" stroke="#dc2626" stroke-dasharray="5 5"/><text x="87" y="101.08695652173914" fill="#dc2626" font-size="11">SLO 5000</text>
+<text transform="translate(82.0,370) rotate(55)" font-family="Arial" font-size="10">smoke</text>
+<text transform="translate(164.33333333333331,370) rotate(55)" font-family="Arial" font-size="10">baseline</text>
+<text transform="translate(246.66666666666666,370) rotate(55)" font-family="Arial" font-size="10">baseline2</text>
+<text transform="translate(329.0,370) rotate(55)" font-family="Arial" font-size="10">transition-5</text>
+<text transform="translate(411.3333333333333,370) rotate(55)" font-family="Arial" font-size="10">ramp-5</text>
+<text transform="translate(493.66666666666663,370) rotate(55)" font-family="Arial" font-size="10">transition-10</text>
+<text transform="translate(576.0,370) rotate(55)" font-family="Arial" font-size="10">ramp-10</text>
+<text transform="translate(658.3333333333333,370) rotate(55)" font-family="Arial" font-size="10">transition-20</text>
+<text transform="translate(740.6666666666666,370) rotate(55)" font-family="Arial" font-size="10">ramp-20</text>
+<text transform="translate(823.0,370) rotate(55)" font-family="Arial" font-size="10">transition-40</text>
+<text transform="translate(905.3333333333333,370) rotate(55)" font-family="Arial" font-size="10">refine-23</text>
+<text transform="translate(987.6666666666666,370) rotate(55)" font-family="Arial" font-size="10">refine-27</text>
+<text transform="translate(1070.0,370) rotate(55)" font-family="Arial" font-size="10">resilience-mock-externals</text>
+</svg>

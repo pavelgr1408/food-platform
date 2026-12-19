@@ -1,0 +1,368 @@
+{
+  "orders": [
+    {
+      "id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "cart_id": "905a740c-9267-4733-9748-fd261ff3ffe0",
+      "status": "closed",
+      "payment_status": "paid",
+      "total": 12900,
+      "currency": "RUB",
+      "created_at": "2026-12-19T17:07:38.604234+00:00",
+      "updated_at": "2026-12-19T17:07:46.785919+00:00"
+    },
+    {
+      "id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "cart_id": "dc412641-348a-45d8-83e6-356264e04e03",
+      "status": "closed",
+      "payment_status": "paid",
+      "total": 14900,
+      "currency": "RUB",
+      "created_at": "2026-12-19T17:07:30.58752+00:00",
+      "updated_at": "2026-12-19T17:07:38.787959+00:00"
+    },
+    {
+      "id": "0424da80-2951-4147-b587-6c454779f390",
+      "cart_id": "5843f361-0363-468c-bdbf-d58961a33a59",
+      "status": "closed",
+      "payment_status": "paid",
+      "total": 17900,
+      "currency": "RUB",
+      "created_at": "2026-12-19T17:07:41.582688+00:00",
+      "updated_at": "2026-12-19T17:07:49.780934+00:00"
+    },
+    {
+      "id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "cart_id": "e864a558-9bfa-47f1-a780-e5f2c07c6fe2",
+      "status": "closed",
+      "payment_status": "paid",
+      "total": 22900,
+      "currency": "RUB",
+      "created_at": "2026-12-19T17:07:19.602879+00:00",
+      "updated_at": "2026-12-19T17:07:27.811068+00:00"
+    },
+    {
+      "id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "cart_id": "4ab02cd1-a514-45ec-a37a-bb23f23356d7",
+      "status": "closed",
+      "payment_status": "paid",
+      "total": 14900,
+      "currency": "RUB",
+      "created_at": "2026-12-19T17:07:11.596729+00:00",
+      "updated_at": "2026-12-19T17:07:19.818602+00:00"
+    },
+    {
+      "id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "cart_id": "1b5e500b-3bc4-4b1e-8c5e-bf152819a3b8",
+      "status": "closed",
+      "payment_status": "paid",
+      "total": 26900,
+      "currency": "RUB",
+      "created_at": "2026-12-19T17:07:22.616286+00:00",
+      "updated_at": "2026-12-19T17:07:30.834377+00:00"
+    }
+  ],
+  "payments": [
+    {
+      "id": "f7405e7c-eda7-404b-829c-aeb4d1ca4b4f",
+      "order_id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "status": "paid",
+      "amount": 14900,
+      "currency": "RUB",
+      "paid_at": "2026-12-19T17:07:13.721173+00:00"
+    },
+    {
+      "id": "53cec78b-0bfd-4080-84aa-6e59ea543689",
+      "order_id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "status": "paid",
+      "amount": 22900,
+      "currency": "RUB",
+      "paid_at": "2026-12-19T17:07:21.719527+00:00"
+    },
+    {
+      "id": "45e9c496-4ba1-4e86-8a08-8bc1413de44b",
+      "order_id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "status": "paid",
+      "amount": 26900,
+      "currency": "RUB",
+      "paid_at": "2026-12-19T17:07:24.739041+00:00"
+    },
+    {
+      "id": "ca4e4b6e-4f88-4c5c-a218-64128f4b000b",
+      "order_id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "status": "paid",
+      "amount": 14900,
+      "currency": "RUB",
+      "paid_at": "2026-12-19T17:07:32.7047+00:00"
+    },
+    {
+      "id": "1fce3ce1-0abb-4786-9a9a-43b123764fa4",
+      "order_id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "status": "paid",
+      "amount": 12900,
+      "currency": "RUB",
+      "paid_at": "2026-12-19T17:07:40.721328+00:00"
+    },
+    {
+      "id": "c01cff14-b925-4356-ba11-a5b36644f6bd",
+      "order_id": "0424da80-2951-4147-b587-6c454779f390",
+      "status": "paid",
+      "amount": 17900,
+      "currency": "RUB",
+      "paid_at": "2026-12-19T17:07:43.696529+00:00"
+    }
+  ],
+  "history": [
+    {
+      "order_id": "0424da80-2951-4147-b587-6c454779f390",
+      "seq": 1,
+      "from_status": "",
+      "to_status": "pending_payment",
+      "at": "2026-12-19T17:07:41.582688+00:00"
+    },
+    {
+      "order_id": "0424da80-2951-4147-b587-6c454779f390",
+      "seq": 2,
+      "from_status": "pending_payment",
+      "to_status": "accepted",
+      "at": "2026-12-19T17:07:43.711572+00:00"
+    },
+    {
+      "order_id": "0424da80-2951-4147-b587-6c454779f390",
+      "seq": 3,
+      "from_status": "accepted",
+      "to_status": "cooking",
+      "at": "2026-12-19T17:07:46.189982+00:00"
+    },
+    {
+      "order_id": "0424da80-2951-4147-b587-6c454779f390",
+      "seq": 4,
+      "from_status": "cooking",
+      "to_status": "ready",
+      "at": "2026-12-19T17:07:49.192888+00:00"
+    },
+    {
+      "order_id": "0424da80-2951-4147-b587-6c454779f390",
+      "seq": 5,
+      "from_status": "ready",
+      "to_status": "handed_over",
+      "at": "2026-12-19T17:07:49.780074+00:00"
+    },
+    {
+      "order_id": "0424da80-2951-4147-b587-6c454779f390",
+      "seq": 6,
+      "from_status": "handed_over",
+      "to_status": "closed",
+      "at": "2026-12-19T17:07:49.780934+00:00"
+    },
+    {
+      "order_id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "seq": 1,
+      "from_status": "",
+      "to_status": "pending_payment",
+      "at": "2026-12-19T17:07:38.604234+00:00"
+    },
+    {
+      "order_id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "seq": 2,
+      "from_status": "pending_payment",
+      "to_status": "accepted",
+      "at": "2026-12-19T17:07:40.736251+00:00"
+    },
+    {
+      "order_id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "seq": 3,
+      "from_status": "accepted",
+      "to_status": "cooking",
+      "at": "2026-12-19T17:07:42.872476+00:00"
+    },
+    {
+      "order_id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "seq": 4,
+      "from_status": "cooking",
+      "to_status": "ready",
+      "at": "2026-12-19T17:07:45.884896+00:00"
+    },
+    {
+      "order_id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "seq": 5,
+      "from_status": "ready",
+      "to_status": "handed_over",
+      "at": "2026-12-19T17:07:46.785287+00:00"
+    },
+    {
+      "order_id": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+      "seq": 6,
+      "from_status": "handed_over",
+      "to_status": "closed",
+      "at": "2026-12-19T17:07:46.785919+00:00"
+    },
+    {
+      "order_id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "seq": 1,
+      "from_status": "",
+      "to_status": "pending_payment",
+      "at": "2026-12-19T17:07:30.58752+00:00"
+    },
+    {
+      "order_id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "seq": 2,
+      "from_status": "pending_payment",
+      "to_status": "accepted",
+      "at": "2026-12-19T17:07:32.72324+00:00"
+    },
+    {
+      "order_id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "seq": 3,
+      "from_status": "accepted",
+      "to_status": "cooking",
+      "at": "2026-12-19T17:07:34.905893+00:00"
+    },
+    {
+      "order_id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "seq": 4,
+      "from_status": "cooking",
+      "to_status": "ready",
+      "at": "2026-12-19T17:07:37.979566+00:00"
+    },
+    {
+      "order_id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "seq": 5,
+      "from_status": "ready",
+      "to_status": "handed_over",
+      "at": "2026-12-19T17:07:38.787079+00:00"
+    },
+    {
+      "order_id": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+      "seq": 6,
+      "from_status": "handed_over",
+      "to_status": "closed",
+      "at": "2026-12-19T17:07:38.787959+00:00"
+    },
+    {
+      "order_id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "seq": 1,
+      "from_status": "",
+      "to_status": "pending_payment",
+      "at": "2026-12-19T17:07:22.616286+00:00"
+    },
+    {
+      "order_id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "seq": 2,
+      "from_status": "pending_payment",
+      "to_status": "accepted",
+      "at": "2026-12-19T17:07:24.758169+00:00"
+    },
+    {
+      "order_id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "seq": 3,
+      "from_status": "accepted",
+      "to_status": "cooking",
+      "at": "2026-12-19T17:07:27.199131+00:00"
+    },
+    {
+      "order_id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "seq": 4,
+      "from_status": "cooking",
+      "to_status": "ready",
+      "at": "2026-12-19T17:07:30.228074+00:00"
+    },
+    {
+      "order_id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "seq": 5,
+      "from_status": "ready",
+      "to_status": "handed_over",
+      "at": "2026-12-19T17:07:30.833267+00:00"
+    },
+    {
+      "order_id": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+      "seq": 6,
+      "from_status": "handed_over",
+      "to_status": "closed",
+      "at": "2026-12-19T17:07:30.834377+00:00"
+    },
+    {
+      "order_id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "seq": 1,
+      "from_status": "",
+      "to_status": "pending_payment",
+      "at": "2026-12-19T17:07:19.602879+00:00"
+    },
+    {
+      "order_id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "seq": 2,
+      "from_status": "pending_payment",
+      "to_status": "accepted",
+      "at": "2026-12-19T17:07:21.734152+00:00"
+    },
+    {
+      "order_id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "seq": 3,
+      "from_status": "accepted",
+      "to_status": "cooking",
+      "at": "2026-12-19T17:07:23.883489+00:00"
+    },
+    {
+      "order_id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "seq": 4,
+      "from_status": "cooking",
+      "to_status": "ready",
+      "at": "2026-12-19T17:07:26.893761+00:00"
+    },
+    {
+      "order_id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "seq": 5,
+      "from_status": "ready",
+      "to_status": "handed_over",
+      "at": "2026-12-19T17:07:27.81049+00:00"
+    },
+    {
+      "order_id": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+      "seq": 6,
+      "from_status": "handed_over",
+      "to_status": "closed",
+      "at": "2026-12-19T17:07:27.811068+00:00"
+    },
+    {
+      "order_id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "seq": 1,
+      "from_status": "",
+      "to_status": "pending_payment",
+      "at": "2026-12-19T17:07:11.596729+00:00"
+    },
+    {
+      "order_id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "seq": 2,
+      "from_status": "pending_payment",
+      "to_status": "accepted",
+      "at": "2026-12-19T17:07:13.734554+00:00"
+    },
+    {
+      "order_id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "seq": 3,
+      "from_status": "accepted",
+      "to_status": "cooking",
+      "at": "2026-12-19T17:07:16.19633+00:00"
+    },
+    {
+      "order_id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "seq": 4,
+      "from_status": "cooking",
+      "to_status": "ready",
+      "at": "2026-12-19T17:07:19.194104+00:00"
+    },
+    {
+      "order_id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "seq": 5,
+      "from_status": "ready",
+      "to_status": "handed_over",
+      "at": "2026-12-19T17:07:19.817917+00:00"
+    },
+    {
+      "order_id": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+      "seq": 6,
+      "from_status": "handed_over",
+      "to_status": "closed",
+      "at": "2026-12-19T17:07:19.818602+00:00"
+    }
+  ]
+}
