@@ -1864,20 +1864,49 @@
       ]
     },
     {
+      "title": "Observed process restarts (1h)",
+      "description": "Count of observed process start time changes per stable scrape target. Restarts between scrapes may be missed.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "changes(process_start_time_seconds{job=\"food-platform\"}[1h])",
+          "legendFormat": "{{service}}"
+        }
+      ],
       "id": 62,
+      "gridPos": {
+        "x": 0,
+        "y": 223,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 63,
       "title": "Dependencies",
       "type": "row",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 223,
+        "y": 231,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 63,
+      "id": 64,
       "title": "Доступность PostgreSQL и Redis",
       "description": "",
       "type": "timeseries",
@@ -1887,7 +1916,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 224,
+        "y": 232,
         "w": 12,
         "h": 8
       },
@@ -1911,7 +1940,7 @@
       ]
     },
     {
-      "id": 64,
+      "id": 65,
       "title": "PostgreSQL queries p50 / p95 / p99",
       "description": "",
       "type": "timeseries",
@@ -1921,7 +1950,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 224,
+        "y": 232,
         "w": 12,
         "h": 8
       },
@@ -1950,7 +1979,7 @@
       ]
     },
     {
-      "id": 65,
+      "id": 66,
       "title": "PostgreSQL transactions",
       "description": "",
       "type": "timeseries",
@@ -1960,7 +1989,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 232,
+        "y": 240,
         "w": 12,
         "h": 8
       },
@@ -1984,7 +2013,7 @@
       ]
     },
     {
-      "id": 66,
+      "id": 67,
       "title": "PostgreSQL connections",
       "description": "",
       "type": "timeseries",
@@ -1994,7 +2023,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 232,
+        "y": 240,
         "w": 12,
         "h": 8
       },
@@ -2013,7 +2042,7 @@
       ]
     },
     {
-      "id": 67,
+      "id": 68,
       "title": "Redis commands",
       "description": "",
       "type": "timeseries",
@@ -2023,7 +2052,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 240,
+        "y": 248,
         "w": 12,
         "h": 8
       },
@@ -2042,7 +2071,7 @@
       ]
     },
     {
-      "id": 68,
+      "id": 69,
       "title": "Redis failed commands",
       "description": "",
       "type": "timeseries",
@@ -2052,7 +2081,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 240,
+        "y": 248,
         "w": 12,
         "h": 8
       },
@@ -2071,7 +2100,7 @@
       ]
     },
     {
-      "id": 69,
+      "id": 70,
       "title": "Redis memory",
       "description": "",
       "type": "timeseries",
@@ -2081,7 +2110,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 248,
+        "y": 256,
         "w": 12,
         "h": 8
       },
@@ -2119,10 +2148,10 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 70,
+      "id": 71,
       "gridPos": {
         "x": 12,
-        "y": 248,
+        "y": 256,
         "w": 12,
         "h": 8
       }
@@ -2152,29 +2181,29 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 71,
+      "id": 72,
       "gridPos": {
         "x": 0,
-        "y": 256,
+        "y": 264,
         "w": 12,
         "h": 8
       }
     },
     {
-      "id": 72,
+      "id": 73,
       "title": "Kafka Cluster Health",
       "type": "row",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 264,
+        "y": 272,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 73,
+      "id": 74,
       "title": "Брокеры и активный контроллер",
       "description": "",
       "type": "timeseries",
@@ -2184,7 +2213,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 265,
+        "y": 273,
         "w": 12,
         "h": 8
       },
@@ -2208,7 +2237,7 @@
       ]
     },
     {
-      "id": 74,
+      "id": 75,
       "title": "Offline / under replicated / under min ISR",
       "description": "",
       "type": "timeseries",
@@ -2218,7 +2247,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 265,
+        "y": 273,
         "w": 12,
         "h": 8
       },
@@ -2247,7 +2276,7 @@
       ]
     },
     {
-      "id": 75,
+      "id": 76,
       "title": "ISR shrink / expand",
       "description": "",
       "type": "timeseries",
@@ -2257,7 +2286,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 273,
+        "y": 281,
         "w": 12,
         "h": 8
       },
@@ -2281,7 +2310,7 @@
       ]
     },
     {
-      "id": 76,
+      "id": 77,
       "title": "KRaft offsets",
       "description": "",
       "type": "timeseries",
@@ -2291,7 +2320,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 273,
+        "y": 281,
         "w": 12,
         "h": 8
       },
@@ -2315,7 +2344,7 @@
       ]
     },
     {
-      "id": 77,
+      "id": 78,
       "title": "Produce / Fetch latency",
       "description": "Квантили брокера по запросам, не агрегируются между брокерами.",
       "type": "timeseries",
@@ -2325,7 +2354,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 281,
+        "y": 289,
         "w": 12,
         "h": 8
       },
@@ -2344,7 +2373,7 @@
       ]
     },
     {
-      "id": 78,
+      "id": 79,
       "title": "Request queue time",
       "description": "",
       "type": "timeseries",
@@ -2354,7 +2383,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 281,
+        "y": 289,
         "w": 12,
         "h": 8
       },
@@ -2373,7 +2402,7 @@
       ]
     },
     {
-      "id": 79,
+      "id": 80,
       "title": "Network processor utilization",
       "description": "",
       "type": "timeseries",
@@ -2383,7 +2412,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 289,
+        "y": 297,
         "w": 12,
         "h": 8
       },
@@ -2402,7 +2431,7 @@
       ]
     },
     {
-      "id": 80,
+      "id": 81,
       "title": "Request handler utilization",
       "description": "",
       "type": "timeseries",
@@ -2412,7 +2441,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 289,
+        "y": 297,
         "w": 12,
         "h": 8
       },
@@ -2431,7 +2460,7 @@
       ]
     },
     {
-      "id": 81,
+      "id": 82,
       "title": "Broker ingress / egress",
       "description": "",
       "type": "timeseries",
@@ -2441,7 +2470,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 297,
+        "y": 305,
         "w": 12,
         "h": 8
       },
@@ -2465,7 +2494,7 @@
       ]
     },
     {
-      "id": 82,
+      "id": 83,
       "title": "JVM heap",
       "description": "",
       "type": "timeseries",
@@ -2475,7 +2504,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 297,
+        "y": 305,
         "w": 12,
         "h": 8
       },
@@ -2499,7 +2528,7 @@
       ]
     },
     {
-      "id": 83,
+      "id": 84,
       "title": "JVM GC time",
       "description": "",
       "type": "timeseries",
@@ -2509,7 +2538,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 305,
+        "y": 313,
         "w": 12,
         "h": 8
       },
@@ -2547,10 +2576,10 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 84,
+      "id": 85,
       "gridPos": {
         "x": 12,
-        "y": 305,
+        "y": 313,
         "w": 12,
         "h": 8
       }
@@ -2575,10 +2604,10 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 85,
+      "id": 86,
       "gridPos": {
         "x": 0,
-        "y": 313,
+        "y": 321,
         "w": 12,
         "h": 8
       }
@@ -2603,29 +2632,29 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 86,
+      "id": 87,
       "gridPos": {
         "x": 12,
-        "y": 313,
+        "y": 321,
         "w": 12,
         "h": 8
       }
     },
     {
-      "id": 87,
+      "id": 88,
       "title": "SLO / SLI",
       "type": "row",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 321,
+        "y": 329,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 88,
+      "id": 89,
       "title": "HTTP availability SLI",
       "description": "Операционный SLI без утверждённого SLO.",
       "type": "timeseries",
@@ -2635,7 +2664,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 322,
+        "y": 330,
         "w": 12,
         "h": 8
       },
@@ -2654,7 +2683,7 @@
       ]
     },
     {
-      "id": 89,
+      "id": 90,
       "title": "Synthetic availability SLI",
       "description": "",
       "type": "timeseries",
@@ -2664,7 +2693,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 322,
+        "y": 330,
         "w": 12,
         "h": 8
       },
@@ -2683,7 +2712,7 @@
       ]
     },
     {
-      "id": 90,
+      "id": 91,
       "title": "HTTP latency SLI (p95)",
       "description": "",
       "type": "timeseries",
@@ -2693,7 +2722,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 330,
+        "y": 338,
         "w": 12,
         "h": 8
       },
@@ -2712,7 +2741,7 @@
       ]
     },
     {
-      "id": 91,
+      "id": 92,
       "title": "Kafka terminal success SLI",
       "description": "",
       "type": "timeseries",
@@ -2722,7 +2751,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 330,
+        "y": 338,
         "w": 12,
         "h": 8
       },
@@ -2741,7 +2770,7 @@
       ]
     },
     {
-      "id": 92,
+      "id": 93,
       "title": "Kafka event latency SLI (p95)",
       "description": "",
       "type": "timeseries",
@@ -2751,7 +2780,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 338,
+        "y": 346,
         "w": 12,
         "h": 8
       },
