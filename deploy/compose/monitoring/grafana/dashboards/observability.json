@@ -5,7 +5,7 @@
     "food-platform"
   ],
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "refresh": "10s",
   "time": {
@@ -482,12 +482,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by(service,dependency) (rate(http_client_requests_total{result=~\"5..|error|timeout\"}[5m])) / sum by(service,dependency) (rate(http_client_requests_total[5m]))",
+          "expr": "(sum by(service,dependency) (rate(http_client_requests_total{result=~\"5..|error|timeout\"}[5m])) or on(service,dependency) 0 * sum by(service,dependency) (rate(http_client_requests_total[5m]))) / sum by(service,dependency) (rate(http_client_requests_total[5m]))",
           "legendFormat": "__auto"
         },
         {
           "refId": "B",
-          "expr": "sum by(service,dependency) (rate(http_client_requests_total{result=\"timeout\"}[5m])) / sum by(service,dependency) (rate(http_client_requests_total[5m]))",
+          "expr": "(sum by(service,dependency) (rate(http_client_requests_total{result=\"timeout\"}[5m])) or on(service,dependency) 0 * sum by(service,dependency) (rate(http_client_requests_total[5m]))) / sum by(service,dependency) (rate(http_client_requests_total[5m]))",
           "legendFormat": "__auto"
         }
       ],
@@ -798,12 +798,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by(service,topic) (rate(kafka_producer_records_total{result!=\"success\"}[5m])) / sum by(service,topic) (rate(kafka_producer_records_total[5m]))",
+          "expr": "(sum by(service,topic) (rate(kafka_producer_records_total{result!=\"success\"}[5m])) or on(service,topic) 0 * sum by(service,topic) (rate(kafka_producer_records_total[5m]))) / sum by(service,topic) (rate(kafka_producer_records_total[5m]))",
           "legendFormat": "__auto"
         },
         {
           "refId": "B",
-          "expr": "sum by(service,topic) (rate(kafka_producer_records_total{result=\"timeout\"}[5m])) / sum by(service,topic) (rate(kafka_producer_records_total[5m]))",
+          "expr": "(sum by(service,topic) (rate(kafka_producer_records_total{result=\"timeout\"}[5m])) or on(service,topic) 0 * sum by(service,topic) (rate(kafka_producer_records_total[5m]))) / sum by(service,topic) (rate(kafka_producer_records_total[5m]))",
           "legendFormat": "__auto"
         }
       ],
@@ -816,7 +816,35 @@
       }
     },
     {
+      "title": "Record admission / metadata wait (p95)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by(le,service,topic)(rate(kafka_producer_partition_ready_duration_seconds_bucket[5m])))",
+          "legendFormat": "__auto"
+        }
+      ],
       "id": 27,
+      "gridPos": {
+        "x": 12,
+        "y": 91,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 28,
       "title": "Kafka Consumer",
       "type": "row",
       "collapsed": false,
@@ -829,7 +857,7 @@
       "panels": []
     },
     {
-      "id": 28,
+      "id": 29,
       "title": "Committed lag по партициям",
       "description": "",
       "type": "timeseries",
@@ -858,7 +886,7 @@
       ]
     },
     {
-      "id": 29,
+      "id": 30,
       "title": "Total и max lag",
       "description": "",
       "type": "timeseries",
@@ -892,7 +920,7 @@
       ]
     },
     {
-      "id": 30,
+      "id": 31,
       "title": "Изменение committed lag",
       "description": "",
       "type": "timeseries",
@@ -921,7 +949,7 @@
       ]
     },
     {
-      "id": 31,
+      "id": 32,
       "title": "Получение, обработка и ошибки",
       "description": "",
       "type": "timeseries",
@@ -950,7 +978,7 @@
       ]
     },
     {
-      "id": 32,
+      "id": 33,
       "title": "Обработка p50 / p95 / p99",
       "description": "",
       "type": "timeseries",
@@ -989,7 +1017,7 @@
       ]
     },
     {
-      "id": 33,
+      "id": 34,
       "title": "Незавершённая обработка",
       "description": "",
       "type": "timeseries",
@@ -1028,7 +1056,7 @@
       ]
     },
     {
-      "id": 34,
+      "id": 35,
       "title": "Возраст записи",
       "description": "",
       "type": "timeseries",
@@ -1067,7 +1095,7 @@
       ]
     },
     {
-      "id": 35,
+      "id": 36,
       "title": "Commit p50 / p95 / p99",
       "description": "",
       "type": "timeseries",
@@ -1106,7 +1134,7 @@
       ]
     },
     {
-      "id": 36,
+      "id": 37,
       "title": "Fetch p50 / p95 / p99",
       "description": "",
       "type": "timeseries",
@@ -1145,7 +1173,7 @@
       ]
     },
     {
-      "id": 37,
+      "id": 38,
       "title": "Члены групп и работающие циклы",
       "description": "",
       "type": "timeseries",
@@ -1179,7 +1207,7 @@
       ]
     },
     {
-      "id": 38,
+      "id": 39,
       "title": "Время с последней обработки",
       "description": "",
       "type": "timeseries",
@@ -1208,7 +1236,7 @@
       ]
     },
     {
-      "id": 39,
+      "id": 40,
       "title": "Throttle и ошибки группы",
       "description": "",
       "type": "timeseries",
@@ -1266,7 +1294,7 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 40,
+      "id": 41,
       "gridPos": {
         "x": 0,
         "y": 148,
@@ -1294,7 +1322,7 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 41,
+      "id": 42,
       "gridPos": {
         "x": 12,
         "y": 148,
@@ -1303,7 +1331,7 @@
       }
     },
     {
-      "id": 42,
+      "id": 43,
       "title": "Kafka End-to-End",
       "type": "row",
       "collapsed": false,
@@ -1316,7 +1344,7 @@
       "panels": []
     },
     {
-      "id": 43,
+      "id": 44,
       "title": "Создание события → завершение обработки",
       "description": "",
       "type": "timeseries",
@@ -1355,7 +1383,7 @@
       ]
     },
     {
-      "id": 44,
+      "id": 45,
       "title": "Повторы, DLQ и дубликаты",
       "description": "",
       "type": "timeseries",
@@ -1384,7 +1412,7 @@
       ]
     },
     {
-      "id": 45,
+      "id": 46,
       "title": "Outbox ожидает публикации",
       "description": "",
       "type": "timeseries",
@@ -1418,7 +1446,7 @@
       ]
     },
     {
-      "id": 46,
+      "id": 47,
       "title": "Возраст outbox",
       "description": "",
       "type": "timeseries",
@@ -1447,7 +1475,7 @@
       ]
     },
     {
-      "id": 47,
+      "id": 48,
       "title": "Saturation",
       "type": "row",
       "collapsed": false,
@@ -1460,7 +1488,7 @@
       "panels": []
     },
     {
-      "id": 48,
+      "id": 49,
       "title": "Занятые соединения PostgreSQL",
       "description": "",
       "type": "timeseries",
@@ -1489,7 +1517,7 @@
       ]
     },
     {
-      "id": 49,
+      "id": 50,
       "title": "Ожидание соединения, отмены",
       "description": "",
       "type": "timeseries",
@@ -1528,7 +1556,7 @@
       ]
     },
     {
-      "id": 50,
+      "id": 51,
       "title": "Очередь запросов Kafka",
       "description": "",
       "type": "timeseries",
@@ -1557,7 +1585,7 @@
       ]
     },
     {
-      "id": 51,
+      "id": 52,
       "title": "Заблокированные клиенты Redis",
       "description": "",
       "type": "timeseries",
@@ -1586,7 +1614,7 @@
       ]
     },
     {
-      "id": 52,
+      "id": 53,
       "title": "Resource Utilization",
       "type": "row",
       "collapsed": false,
@@ -1599,7 +1627,7 @@
       "panels": []
     },
     {
-      "id": 53,
+      "id": 54,
       "title": "CPU процесса",
       "description": "",
       "type": "timeseries",
@@ -1628,7 +1656,7 @@
       ]
     },
     {
-      "id": 54,
+      "id": 55,
       "title": "RSS и память в cgroup",
       "description": "",
       "type": "timeseries",
@@ -1662,7 +1690,7 @@
       ]
     },
     {
-      "id": 55,
+      "id": 56,
       "title": "Доля лимита памяти",
       "description": "",
       "type": "timeseries",
@@ -1691,7 +1719,7 @@
       ]
     },
     {
-      "id": 56,
+      "id": 57,
       "title": "CPU throttling",
       "description": "",
       "type": "timeseries",
@@ -1720,7 +1748,7 @@
       ]
     },
     {
-      "id": 57,
+      "id": 58,
       "title": "OOM kills",
       "description": "",
       "type": "timeseries",
@@ -1749,7 +1777,7 @@
       ]
     },
     {
-      "id": 58,
+      "id": 59,
       "title": "Go GC pauses",
       "description": "",
       "type": "timeseries",
@@ -1778,7 +1806,7 @@
       ]
     },
     {
-      "id": 59,
+      "id": 60,
       "title": "Go goroutines",
       "description": "",
       "type": "timeseries",
@@ -1807,7 +1835,7 @@
       ]
     },
     {
-      "id": 60,
+      "id": 61,
       "title": "Время работы процесса",
       "description": "",
       "type": "timeseries",
@@ -1836,7 +1864,7 @@
       ]
     },
     {
-      "id": 61,
+      "id": 62,
       "title": "Dependencies",
       "type": "row",
       "collapsed": false,
@@ -1849,7 +1877,7 @@
       "panels": []
     },
     {
-      "id": 62,
+      "id": 63,
       "title": "Доступность PostgreSQL и Redis",
       "description": "",
       "type": "timeseries",
@@ -1883,7 +1911,7 @@
       ]
     },
     {
-      "id": 63,
+      "id": 64,
       "title": "PostgreSQL queries p50 / p95 / p99",
       "description": "",
       "type": "timeseries",
@@ -1922,7 +1950,7 @@
       ]
     },
     {
-      "id": 64,
+      "id": 65,
       "title": "PostgreSQL transactions",
       "description": "",
       "type": "timeseries",
@@ -1956,7 +1984,7 @@
       ]
     },
     {
-      "id": 65,
+      "id": 66,
       "title": "PostgreSQL connections",
       "description": "",
       "type": "timeseries",
@@ -1985,7 +2013,7 @@
       ]
     },
     {
-      "id": 66,
+      "id": 67,
       "title": "Redis commands",
       "description": "",
       "type": "timeseries",
@@ -2014,7 +2042,7 @@
       ]
     },
     {
-      "id": 67,
+      "id": 68,
       "title": "Redis failed commands",
       "description": "",
       "type": "timeseries",
@@ -2043,7 +2071,7 @@
       ]
     },
     {
-      "id": 68,
+      "id": 69,
       "title": "Redis memory",
       "description": "",
       "type": "timeseries",
@@ -2072,20 +2100,81 @@
       ]
     },
     {
-      "id": 69,
+      "title": "Redis command latency p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by(le,cmd)(rate(redis_commands_latencies_usec_bucket[5m]))) / 1000000",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 70,
+      "gridPos": {
+        "x": 12,
+        "y": 248,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "PostgreSQL block read/write time per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(pg_stat_database_blk_read_time[5m]) / 1000",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(pg_stat_database_blk_write_time[5m]) / 1000",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 71,
+      "gridPos": {
+        "x": 0,
+        "y": 256,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 72,
       "title": "Kafka Cluster Health",
       "type": "row",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 256,
+        "y": 264,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 70,
+      "id": 73,
       "title": "Брокеры и активный контроллер",
       "description": "",
       "type": "timeseries",
@@ -2095,7 +2184,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 257,
+        "y": 265,
         "w": 12,
         "h": 8
       },
@@ -2119,7 +2208,7 @@
       ]
     },
     {
-      "id": 71,
+      "id": 74,
       "title": "Offline / under replicated / under min ISR",
       "description": "",
       "type": "timeseries",
@@ -2129,7 +2218,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 257,
+        "y": 265,
         "w": 12,
         "h": 8
       },
@@ -2158,7 +2247,7 @@
       ]
     },
     {
-      "id": 72,
+      "id": 75,
       "title": "ISR shrink / expand",
       "description": "",
       "type": "timeseries",
@@ -2168,7 +2257,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 265,
+        "y": 273,
         "w": 12,
         "h": 8
       },
@@ -2192,7 +2281,7 @@
       ]
     },
     {
-      "id": 73,
+      "id": 76,
       "title": "KRaft offsets",
       "description": "",
       "type": "timeseries",
@@ -2202,7 +2291,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 265,
+        "y": 273,
         "w": 12,
         "h": 8
       },
@@ -2226,7 +2315,7 @@
       ]
     },
     {
-      "id": 74,
+      "id": 77,
       "title": "Produce / Fetch latency",
       "description": "Квантили брокера по запросам, не агрегируются между брокерами.",
       "type": "timeseries",
@@ -2236,7 +2325,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 273,
+        "y": 281,
         "w": 12,
         "h": 8
       },
@@ -2255,7 +2344,7 @@
       ]
     },
     {
-      "id": 75,
+      "id": 78,
       "title": "Request queue time",
       "description": "",
       "type": "timeseries",
@@ -2265,7 +2354,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 273,
+        "y": 281,
         "w": 12,
         "h": 8
       },
@@ -2284,7 +2373,7 @@
       ]
     },
     {
-      "id": 76,
+      "id": 79,
       "title": "Network processor utilization",
       "description": "",
       "type": "timeseries",
@@ -2294,7 +2383,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 281,
+        "y": 289,
         "w": 12,
         "h": 8
       },
@@ -2313,7 +2402,7 @@
       ]
     },
     {
-      "id": 77,
+      "id": 80,
       "title": "Request handler utilization",
       "description": "",
       "type": "timeseries",
@@ -2323,7 +2412,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 281,
+        "y": 289,
         "w": 12,
         "h": 8
       },
@@ -2342,7 +2431,7 @@
       ]
     },
     {
-      "id": 78,
+      "id": 81,
       "title": "Broker ingress / egress",
       "description": "",
       "type": "timeseries",
@@ -2352,7 +2441,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 289,
+        "y": 297,
         "w": 12,
         "h": 8
       },
@@ -2376,7 +2465,7 @@
       ]
     },
     {
-      "id": 79,
+      "id": 82,
       "title": "JVM heap",
       "description": "",
       "type": "timeseries",
@@ -2386,7 +2475,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 289,
+        "y": 297,
         "w": 12,
         "h": 8
       },
@@ -2410,7 +2499,7 @@
       ]
     },
     {
-      "id": 80,
+      "id": 83,
       "title": "JVM GC time",
       "description": "",
       "type": "timeseries",
@@ -2420,7 +2509,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 297,
+        "y": 305,
         "w": 12,
         "h": 8
       },
@@ -2458,29 +2547,85 @@
           "legendFormat": "__auto"
         }
       ],
-      "id": 81,
+      "id": 84,
       "gridPos": {
         "x": 12,
-        "y": 297,
+        "y": 305,
         "w": 12,
         "h": 8
       }
     },
     {
-      "id": 82,
+      "title": "Broker process CPU",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(process_cpu_seconds_total{component=\"kafka\"}[5m])",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 85,
+      "gridPos": {
+        "x": 0,
+        "y": 313,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Broker process RSS",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_resident_memory_bytes{component=\"kafka\"}",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 86,
+      "gridPos": {
+        "x": 12,
+        "y": 313,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 87,
       "title": "SLO / SLI",
       "type": "row",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 305,
+        "y": 321,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 83,
+      "id": 88,
       "title": "HTTP availability SLI",
       "description": "Операционный SLI без утверждённого SLO.",
       "type": "timeseries",
@@ -2490,7 +2635,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 306,
+        "y": 322,
         "w": 12,
         "h": 8
       },
@@ -2509,7 +2654,7 @@
       ]
     },
     {
-      "id": 84,
+      "id": 89,
       "title": "Synthetic availability SLI",
       "description": "",
       "type": "timeseries",
@@ -2519,7 +2664,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 306,
+        "y": 322,
         "w": 12,
         "h": 8
       },
@@ -2538,7 +2683,7 @@
       ]
     },
     {
-      "id": 85,
+      "id": 90,
       "title": "HTTP latency SLI (p95)",
       "description": "",
       "type": "timeseries",
@@ -2548,7 +2693,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 314,
+        "y": 330,
         "w": 12,
         "h": 8
       },
@@ -2567,7 +2712,7 @@
       ]
     },
     {
-      "id": 86,
+      "id": 91,
       "title": "Kafka terminal success SLI",
       "description": "",
       "type": "timeseries",
@@ -2577,7 +2722,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 314,
+        "y": 330,
         "w": 12,
         "h": 8
       },
@@ -2596,7 +2741,7 @@
       ]
     },
     {
-      "id": 87,
+      "id": 92,
       "title": "Kafka event latency SLI (p95)",
       "description": "",
       "type": "timeseries",
@@ -2606,7 +2751,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 322,
+        "y": 338,
         "w": 12,
         "h": 8
       },

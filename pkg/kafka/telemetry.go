@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
@@ -17,7 +18,7 @@ func result(err error) string {
 		return "success"
 	}
 	var timeout net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, kgo.ErrRecordTimeout) || errors.Is(err, kerr.RequestTimedOut) || (errors.As(err, &timeout) && timeout.Timeout()) {
 		return "timeout"
 	}
 	return "error"
@@ -27,7 +28,6 @@ type producerMetrics struct {
 	records  *prometheus.CounterVec
 	attempts *prometheus.CounterVec
 	bytes    *prometheus.CounterVec
-	latency  *prometheus.HistogramVec
 	pending  prometheus.Gauge
 }
 
@@ -38,10 +38,9 @@ func (p *Producer) RegisterMetrics(reg prometheus.Registerer) {
 		attempts: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "kafka_producer_publish_attempts_total", Help: "Records submitted for publication."}, []string{"topic"}),
 		records:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "kafka_producer_records_total", Help: "Record publication outcomes after ProduceSync."}, []string{"topic", "result"}),
 		bytes:    prometheus.NewCounterVec(prometheus.CounterOpts{Name: "kafka_producer_payload_bytes_total", Help: "Acknowledged record value bytes."}, []string{"topic"}),
-		latency:  prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "kafka_producer_ack_duration_seconds", Help: "Elapsed publication time including broker acknowledgement.", Buckets: latencyBuckets}, []string{"topic", "result"}),
 		pending:  prometheus.NewGauge(prometheus.GaugeOpts{Name: "kafka_producer_pending_records", Help: "Records awaiting publication result."}),
 	}
-	r.MustRegister(m.attempts, m.records, m.bytes, m.latency, m.pending,
+	r.MustRegister(m.attempts, m.records, m.bytes, m.pending,
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "kafka_producer_buffered_records", Help: "Records buffered by Kafka client."}, func() float64 { return float64(p.cl.BufferedProduceRecords()) }),
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "kafka_producer_buffered_bytes", Help: "Bytes buffered by Kafka client."}, func() float64 { return float64(p.cl.BufferedProduceBytes()) }),
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "kafka_producer_buffer_record_limit", Help: "Configured record buffer capacity."}, func() float64 { return float64(p.cl.OptValue(kgo.MaxBufferedRecords).(int64)) }))

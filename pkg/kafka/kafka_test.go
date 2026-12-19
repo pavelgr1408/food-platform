@@ -364,7 +364,13 @@ func TestEndToEndWithFakeBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 	outcomes := map[string]float64{}
+	latencySamples := map[string]uint64{}
 	for _, family := range families {
+		if family.GetName() == "kafka_producer_ack_duration_seconds" || family.GetName() == "kafka_producer_partition_ready_duration_seconds" {
+			for _, metric := range family.Metric {
+				latencySamples[family.GetName()] += metric.GetHistogram().GetSampleCount()
+			}
+		}
 		if family.GetName() != "kafka_consumer_events_total" {
 			continue
 		}
@@ -374,6 +380,11 @@ func TestEndToEndWithFakeBroker(t *testing.T) {
 					outcomes[label.GetValue()] += metric.GetCounter().GetValue()
 				}
 			}
+		}
+	}
+	for _, metric := range []string{"kafka_producer_ack_duration_seconds", "kafka_producer_partition_ready_duration_seconds"} {
+		if latencySamples[metric] != 6 {
+			t.Errorf("%s samples = %d, want 6", metric, latencySamples[metric])
 		}
 	}
 	for outcome, want := range map[string]float64{"duplicate": 2, "retry": 1, "dlq": 2, "decode_error": 1, "handler_error": 2} {

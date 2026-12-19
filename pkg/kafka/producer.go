@@ -3,7 +3,6 @@ package kafka
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 )
@@ -42,15 +41,12 @@ func (p *Producer) Publish(ctx context.Context, evs ...Event) error {
 	for _, rec := range recs {
 		p.metrics.attempts.WithLabelValues(rec.Topic).Inc()
 	}
-	start := time.Now()
 	p.metrics.pending.Add(float64(len(recs)))
 	defer p.metrics.pending.Sub(float64(len(recs)))
 	results := p.cl.ProduceSync(ctx, recs...)
-	elapsed := time.Since(start).Seconds()
 	for _, res := range results {
 		outcome := result(res.Err)
 		p.metrics.records.WithLabelValues(res.Record.Topic, outcome).Inc()
-		p.metrics.latency.WithLabelValues(res.Record.Topic, outcome).Observe(elapsed)
 		if res.Err == nil {
 			p.metrics.bytes.WithLabelValues(res.Record.Topic).Add(float64(len(res.Record.Value)))
 		}
