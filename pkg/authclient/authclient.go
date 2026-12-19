@@ -145,6 +145,7 @@ type Options struct {
 	JWKSURL  string
 	Issuer   string
 	Audience string
+	HTTP     *http.Client
 }
 
 // OptionsFromEnv читает AUTH_MODE, AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE.
@@ -171,7 +172,7 @@ func New(o Options, log *slog.Logger) (Authenticator, error) {
 		log.Warn("AUTH_MODE=dev: identity is taken from X-User-* headers — NOT SAFE outside local development")
 		return DevAuthenticator{}, nil
 	case "jwks":
-		v, err := NewJWKSVerifier(JWKSOptions{URL: o.JWKSURL, Issuer: o.Issuer, Audience: o.Audience, Log: log})
+		v, err := NewJWKSVerifier(JWKSOptions{URL: o.JWKSURL, Issuer: o.Issuer, Audience: o.Audience, Log: log, HTTP: o.HTTP})
 		if err != nil {
 			return nil, fmt.Errorf("AUTH_MODE=jwks: %w (AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE)", err)
 		}

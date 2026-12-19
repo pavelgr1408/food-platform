@@ -21,10 +21,11 @@ import (
 
 // Registry — реестр метрик одного сервиса.
 type Registry struct {
-	Reg      *prometheus.Registry
-	reqs     *prometheus.CounterVec
-	dur      *prometheus.HistogramVec
-	inflight prometheus.Gauge
+	Reg        *prometheus.Registry
+	Registerer prometheus.Registerer
+	reqs       *prometheus.CounterVec
+	dur        *prometheus.HistogramVec
+	inflight   prometheus.Gauge
 }
 
 // DefBuckets — корзины под межсервисные API (5 мс … 10 с).
@@ -35,7 +36,7 @@ func New(service string) *Registry {
 	reg := prometheus.NewRegistry()
 	wrapped := prometheus.WrapRegistererWith(prometheus.Labels{"service": service}, reg)
 	m := &Registry{
-		Reg: reg,
+		Reg: reg, Registerer: wrapped,
 		reqs: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "http_requests_total", Help: "Количество HTTP-запросов."}, []string{"method", "route", "code"}),
 		dur: prometheus.NewHistogramVec(prometheus.HistogramOpts{
@@ -46,6 +47,7 @@ func New(service string) *Registry {
 	}
 	wrapped.MustRegister(m.reqs, m.dur, m.inflight,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	wrapped.MustRegister(cgroupCollectors()...)
 	return m
 }
 
@@ -73,8 +75,14 @@ func (m *Registry) Middleware() func(http.Handler) http.Handler {
 			if route == "" {
 				route = "unmatched"
 			}
-			m.reqs.WithLabelValues(r.Method, route, strconv.Itoa(rec.status)).Inc()
-			m.dur.WithLabelValues(r.Method, route).Observe(time.Since(start).Seconds())
+			method := r.Method
+			switch method {
+			case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE":
+			default:
+				method = "OTHER"
+			}
+			m.reqs.WithLabelValues(method, route, strconv.Itoa(rec.status)).Inc()
+			m.dur.WithLabelValues(method, route).Observe(time.Since(start).Seconds())
 		})
 	}
 }

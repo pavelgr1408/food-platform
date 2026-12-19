@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -60,19 +61,24 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("loyalty")
+	reg.MustRegister("loyalty", pgxutil.PoolCollectors(pool)...)
+	if cfg.Auth.Mode == "jwks" {
+		cfg.Auth.HTTP = &http.Client{Timeout: 3 * time.Second, Transport: httpx.ObserveTransport(nil, reg.Registerer, "auth-jwks")}
+	}
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
+
 	// Права на управление акциями: в jwks-режиме решает auth-service (актуальные данные БД), в dev (токена нет) — claims.
 	var authorizer authz.Authorizer = authz.Claims{}
 	if cfg.Auth.Mode == "jwks" {
-		authorizer = authz.NewHTTP(cfg.AuthURL, httpx.NewClient(httpx.ClientConfig{Timeout: cfg.AuthTimeout}))
+		authorizer = authz.NewHTTP(cfg.AuthURL, httpx.NewClient(httpx.ClientConfig{Timeout: cfg.AuthTimeout}).RegisterMetrics(reg.Registerer, "auth"))
 	} else {
 		log.Warn("rights are checked by token claims (AUTH_MODE=dev); not for production")
 	}
 
-	reg := metrics.New("loyalty")
 	m := service.NewMetrics()
 	reg.MustRegister("loyalty", m.Collectors()...)
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
@@ -85,10 +91,12 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		prod.RegisterMetrics(reg.Registerer)
 		defer prod.Close()
 		reg.MustRegister("loyalty", kafka.OutboxCollectors(pool)...)
 		checks = append(checks, httpx.Check{Name: "kafka", Fn: prod.Ping})
 		relay := &kafka.Relay{Pool: pool, Pub: prod, Log: log, PreserveKeyOrder: true}
+		relay.RegisterMetrics(reg.Registerer)
 		waker = relay
 		wg.Add(1)
 		go func() { defer wg.Done(); _ = relay.Run(ctx) }()

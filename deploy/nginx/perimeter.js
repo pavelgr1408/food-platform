@@ -131,4 +131,70 @@ async function dispatch(r) {
     r.internalRedirect('@backend');
 }
 
-export default { dispatch, nginxError };
+// Shared across workers. Only contract route templates and bounded method/status
+// values become keys. The log phase includes requests rejected by NGINX itself.
+const buckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'CONNECT', 'TRACE'];
+function observe(r) {
+    try {
+        const path = requestPath(r);
+        const route = path === null ? null : routeFor(r, path);
+        const method = methods.includes(r.method) ? r.method : 'OTHER';
+        const health = ['/health', '/health/', '/healthz', '/actuator/health'];
+        const endpoint = route ? route.pattern : (path === null ? 'spa' : (health.includes(path) ? path : 'unmatched'));
+        const code = Number(r.variables.status);
+        const status = code >= 100 && code <= 599 ? String(code) : 'other';
+        const elapsed = Number(r.variables.request_time);
+        const key = method + '|' + endpoint;
+        const dict = ngx.shared.edge_metrics;
+        dict.incr('count|' + key + '|' + status, 1, 0);
+        dict.incr('sum|' + key, elapsed, 0);
+        const index = buckets.findIndex(bound => elapsed <= bound);
+        dict.incr('bucket|' + key + '|' + (index === -1 ? buckets.length : index), 1, 0);
+        return 'true';
+    } catch (e) {
+        r.error('edge metrics collection failed');
+        return 'false';
+    }
+}
+
+function metrics(r) {
+    const dict = ngx.shared.edge_metrics;
+    const lines = [
+        '# HELP http_requests_total Completed HTTP requests.', '# TYPE http_requests_total counter',
+    ];
+    const histograms = {};
+    const keys = dict.keys(100000);
+    for (let k = 0; k < keys.length; k++) {
+        const key = keys[k];
+        const parts = key.split('|');
+        const kind = parts[0], method = parts[1], endpoint = parts[2], detail = parts[3];
+        const labels = 'service="gateway",method=' + JSON.stringify(method) + ',route=' + JSON.stringify(endpoint);
+        const value = dict.get(key);
+        if (kind === 'count') {
+            lines.push('http_requests_total{' + labels + ',code=' + JSON.stringify(detail) + '} ' + value);
+        } else {
+            const histogram = histograms[labels] || {sum: 0, counts: new Array(buckets.length + 1).fill(0)};
+            if (kind === 'sum') histogram.sum = value;
+            else histogram.counts[Number(detail)] = value;
+            histograms[labels] = histogram;
+        }
+    }
+    lines.push('# HELP http_request_duration_seconds HTTP request duration.', '# TYPE http_request_duration_seconds histogram');
+    const series = Object.keys(histograms);
+    for (let k = 0; k < series.length; k++) {
+        const labels = series[k];
+        const histogram = histograms[labels];
+        let count = 0;
+        for (let i = 0; i <= buckets.length; i++) {
+            count += histogram.counts[i];
+            lines.push('http_request_duration_seconds_bucket{' + labels + ',le="' + (i === buckets.length ? '+Inf' : buckets[i]) + '"} ' + count);
+        }
+        lines.push('http_request_duration_seconds_sum{' + labels + '} ' + histogram.sum);
+        lines.push('http_request_duration_seconds_count{' + labels + '} ' + count);
+    }
+    r.headersOut['Content-Type'] = 'text/plain; version=0.0.4';
+    r.return(200, lines.join('\n') + '\n');
+}
+
+export default { dispatch, nginxError, observe, metrics };

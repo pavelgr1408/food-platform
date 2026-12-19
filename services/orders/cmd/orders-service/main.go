@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -64,11 +65,16 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("orders")
+	reg.MustRegister("orders", pgxutil.PoolCollectors(pool)...)
+	if cfg.Auth.Mode == "jwks" {
+		cfg.Auth.HTTP = &http.Client{Timeout: 3 * time.Second, Transport: httpx.ObserveTransport(nil, reg.Registerer, "auth-jwks")}
+	}
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("orders")
+
 	m := service.NewMetrics()
 	reg.MustRegister("orders", m.Collectors()...)
 	reg.MustRegister("orders", service.StuckCollectors(pool)...)
@@ -82,10 +88,12 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		prod.RegisterMetrics(reg.Registerer)
 		defer prod.Close()
 		reg.MustRegister("orders", kafka.OutboxCollectors(pool)...)
 		checks = append(checks, httpx.Check{Name: "kafka", Fn: prod.Ping})
 		relay := &kafka.Relay{Pool: pool, Pub: prod, Log: log}
+		relay.RegisterMetrics(reg.Registerer)
 		waker = relay
 		wg.Add(1)
 		go func() { defer wg.Done(); _ = relay.Run(ctx) }()
@@ -138,6 +146,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 			if err != nil {
 				return err
 			}
+			cons.RegisterMetrics(reg.Registerer)
 			defer cons.Close()
 			wg.Add(1)
 			go func(group string) {

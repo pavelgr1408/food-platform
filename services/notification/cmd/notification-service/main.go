@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -63,16 +64,28 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("notification")
+	reg.MustRegister("notification", pgxutil.PoolCollectors(pool)...)
+	if cfg.Auth.Mode == "jwks" {
+		cfg.Auth.HTTP = &http.Client{Timeout: 3 * time.Second, Transport: httpx.ObserveTransport(nil, reg.Registerer, "auth-jwks")}
+	}
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("notification")
+
 	m := service.NewMetrics()
 	reg.MustRegister("notification", m.Collectors()...)
 	reg.MustRegister("notification", statsCollectors(pool)...)
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 
+	if cfg.Push.HTTP == nil {
+		timeout := cfg.Push.Timeout
+		if timeout <= 0 {
+			timeout = 5 * time.Second
+		}
+		cfg.Push.HTTP = &http.Client{Timeout: timeout, Transport: httpx.ObserveTransport(nil, reg.Registerer, "push-providers")}
+	}
 	svc := service.New(service.Deps{Pool: pool, Sender: push.NewRouter(cfg.Push), Log: log, Metrics: m, Config: cfg.Service})
 
 	var wg sync.WaitGroup
@@ -84,6 +97,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		consumer.RegisterMetrics(reg.Registerer)
 		defer consumer.Close()
 		wg.Add(1)
 		go func() {

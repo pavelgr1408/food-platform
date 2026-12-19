@@ -53,9 +53,10 @@ func (c *ClientConfig) defaults() {
 // Ретраятся сетевые ошибки и 429/502/503/504, но только идемпотентные запросы
 // (GET/HEAD/OPTIONS/PUT/DELETE либо с заголовком Idempotency-Key) с повторяемым телом.
 type Client struct {
-	cfg  ClientConfig
-	http *http.Client
-	br   *breaker
+	cfg     ClientConfig
+	http    *http.Client
+	br      *breaker
+	metrics *clientMetrics
 }
 
 // NewClient создаёт клиент.
@@ -92,9 +93,12 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 			}
 		}
 		if !c.br.allow() {
+			if c.metrics != nil {
+				c.metrics.rejected.Inc()
+			}
 			return nil, ErrCircuitOpen
 		}
-		resp, err := c.http.Do(req)
+		resp, err := c.attempt(req, i > 0)
 		failed := err != nil || resp.StatusCode >= 500
 		c.br.record(!failed)
 		if err == nil && !retryStatus(resp.StatusCode) {

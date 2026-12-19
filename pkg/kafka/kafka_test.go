@@ -14,6 +14,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/logging"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil"
 	"github.com/pavelgr1408/food-platform/pkg/pgxutil/pgtest"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
@@ -252,6 +253,8 @@ func TestEndToEndWithFakeBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer prod.Close()
+	reg := prometheus.NewPedanticRegistry()
+	prod.RegisterMetrics(reg)
 
 	if _, err := pool.Exec(ctx, `CREATE TABLE effects(order_id text)`); err != nil {
 		t.Fatal(err)
@@ -280,6 +283,7 @@ func TestEndToEndWithFakeBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cons.Close()
+	cons.RegisterMetrics(reg)
 	go func() { _ = cons.Run(cctx) }()
 
 	good := mustEvent(t, "orders.state", "ok-1", map[string]int{"revision": 1})
@@ -354,6 +358,28 @@ func TestEndToEndWithFakeBroker(t *testing.T) {
 	var sameID bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM processed_events WHERE event_id=$1)`, bad.ID).Scan(&sameID); err != nil || !sameID {
 		t.Fatalf("replay did not preserve event-id: %v", err)
+	}
+	families, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcomes := map[string]float64{}
+	for _, family := range families {
+		if family.GetName() != "kafka_consumer_events_total" {
+			continue
+		}
+		for _, metric := range family.Metric {
+			for _, label := range metric.Label {
+				if label.GetName() == "outcome" {
+					outcomes[label.GetValue()] += metric.GetCounter().GetValue()
+				}
+			}
+		}
+	}
+	for outcome, want := range map[string]float64{"duplicate": 2, "retry": 1, "dlq": 2, "decode_error": 1, "handler_error": 2} {
+		if outcomes[outcome] != want {
+			t.Errorf("outcome %s = %v, want %v", outcome, outcomes[outcome], want)
+		}
 	}
 }
 

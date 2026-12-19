@@ -250,6 +250,9 @@ func (m *productionMock) Start(ctx context.Context, env *Env) error {
 	if err != nil {
 		return err
 	}
+	if env.Metrics != nil {
+		prod.RegisterMetrics(env.Metrics)
+	}
 	cl, err := kgo.NewClient(kgo.SeedBrokers(env.Brokers...), kgo.ClientID("mock-production"),
 		kgo.ConsumerGroup("mock-production"), kgo.ConsumeTopics(topicOrdersState, topicOrdersStatus),
 		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(),

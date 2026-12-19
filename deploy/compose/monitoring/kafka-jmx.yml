@@ -1,0 +1,45 @@
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+includeObjectNames:
+  - 'kafka.server:type=ReplicaManager,name=*'
+  - 'kafka.server:type=BrokerTopicMetrics,name=*'
+  - 'kafka.network:type=RequestMetrics,name=*,request=Produce'
+  - 'kafka.network:type=RequestMetrics,name=*,request=FetchConsumer'
+  - 'kafka.network:type=RequestMetrics,name=*,request=FetchFollower'
+  - 'kafka.network:type=RequestChannel,name=*'
+  - 'kafka.network:type=SocketServer,name=*'
+  - 'kafka.server:type=KafkaRequestHandlerPool,name=*'
+  - 'kafka.controller:type=KafkaController,name=*'
+  - 'kafka.server:type=raft-metrics'
+  - 'kafka.log:type=LogManager,name=*'
+  - 'kafka.log:type=Log,name=Size,topic=*,partition=*'
+rules:
+  - pattern: 'kafka.log<type=Log, name=Size, topic=([^,]+), partition=(\d+)><>Value'
+    name: kafka_broker_partition_log_size_bytes
+    labels: {topic: '$1', partition: '$2'}
+    type: GAUGE
+  - pattern: 'kafka.network<type=RequestMetrics, name=(\w+), request=(\w+)><>(Count)'
+    name: kafka_broker_request_$1_total
+    labels: {request: '$2'}
+    type: COUNTER
+  - pattern: 'kafka.network<type=RequestMetrics, name=(\w+TimeMs), request=(\w+)><>(50thPercentile|95thPercentile|99thPercentile|Mean)'
+    name: kafka_broker_request_$1_seconds
+    labels: {request: '$2', statistic: '$3'}
+    valueFactor: 0.001
+    type: GAUGE
+  - pattern: 'kafka.(\w+)<type=(\w+), name=(\w+)><>Count'
+    name: kafka_broker_$2_$3_total
+    type: COUNTER
+  - pattern: 'kafka.(\w+)<type=(\w+), name=(\w+)><>Value'
+    name: kafka_broker_$2_$3
+    type: GAUGE
+  - pattern: 'kafka.server<type=KafkaRequestHandlerPool, name=RequestHandlerAvgIdlePercent><>OneMinuteRate'
+    name: kafka_broker_request_handler_idle_ratio
+    type: GAUGE
+  - pattern: 'kafka.server<type=raft-metrics><>((?:commit|election)-latency-(?:avg|max))'
+    name: kafka_broker_raft_$1_seconds
+    valueFactor: 0.001
+    type: GAUGE
+  - pattern: 'kafka.server<type=raft-metrics><>([a-z-]+)'
+    name: kafka_broker_raft_$1
+    type: GAUGE

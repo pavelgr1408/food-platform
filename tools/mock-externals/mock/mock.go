@@ -13,6 +13,7 @@ package mock
 import (
 	"context"
 	"fmt"
+	"github.com/prometheus/client_golang/prometheus"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -25,6 +26,7 @@ import (
 type Env struct {
 	Log     *slog.Logger
 	Brokers []string
+	Metrics prometheus.Registerer
 	delay   atomic.Int64 // наносекунды
 	wg      sync.WaitGroup
 }

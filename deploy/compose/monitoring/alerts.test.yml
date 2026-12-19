@@ -74,3 +74,33 @@ tests:
       - expr: ALERTS
         eval_time: 1m
         exp_samples: []
+
+  - name: Infrastructure and synthetic probe failure and recovery
+    interval: 30s
+    input_series:
+      - series: 'up{job="infrastructure",component="kafka-exporter"}'
+        values: '1 0 0 1'
+      - series: 'probe_success{job="external-http",instance="buyer"}'
+        values: '1 0 0 1'
+      - series: 'kafka_broker_kafkacontroller_offlinepartitionscount{component="kafka"}'
+        values: '0 1 1 0'
+      - series: 'kafka_broker_replicamanager_underminisrpartitioncount{component="kafka"}'
+        values: '0 1 1 0'
+      - series: 'redis_up{component="redis-exporter"}'
+        values: '1 0 0 1'
+    promql_expr_test:
+      - expr: count by (alertstate) (ALERTS)
+        eval_time: 30s
+        exp_samples:
+          - labels: '{alertstate="pending"}'
+            value: 3
+          - labels: '{alertstate="firing"}'
+            value: 2
+      - expr: count by (alertstate) (ALERTS)
+        eval_time: 1m
+        exp_samples:
+          - labels: '{alertstate="firing"}'
+            value: 5
+      - expr: ALERTS
+        eval_time: 1m30s
+        exp_samples: []

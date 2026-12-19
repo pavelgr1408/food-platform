@@ -16,6 +16,8 @@ export OBSERVE_WEB_PORT ?= 3080
 export OBSERVE_STAFF_PORT ?= 3081
 export OBSERVE_GRAFANA_PORT ?= 3030
 export OBSERVE_PROMETHEUS_PORT ?= 9190
+# The release manifest is missing ARM64; use the architecture-specific image on Apple Silicon.
+export OBSERVE_PROMETHEUS_IMAGE ?= $(if $(filter arm64 aarch64,$(shell uname -m)),prom/prometheus-linux-arm64:v3.13.6-distroless,prom/prometheus:v3.13.6-distroless)
 export OBSERVE_PSP_PORT ?= 9191
 OBSERVE_PRODUCTION_DIR := $(FP_RUNTIME_DIR)/production
 OBSERVE_COMPOSE := AUTH_MODE=jwks REDIS_ADDR=redis:6379 OBSERVE_PRODUCTION_DIR="$(OBSERVE_PRODUCTION_DIR)" \
