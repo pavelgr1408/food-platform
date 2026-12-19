@@ -1,4 +1,4 @@
-# Срез: web-app (SPA «Лоток», ADR-5/12) на :3000, /api/* → gateway. Вместе с бэкендом:
+# Срез: web-app (SPA «Робот и точка», ADR-5/12) на :3000, /api/* → gateway. Вместе с бэкендом:
 #   AUTH_MODE=jwks make up SLICE="auth restaurant menu orders payment delivery loyalty notification mock-externals gateway web-app"
 # Оплата в этом срезе — режим poll: страница /pay/{id} у mock-externals отдаёт JSON, итог приходит вебхуком за ~2 с.
 services:

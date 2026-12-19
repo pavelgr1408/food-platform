@@ -13,7 +13,7 @@ const local = "−10% от 500 ₽";
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-10T12:00:00Z"));
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Лоток на Тверской/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Робот и точка на Тверской/ })).toBeVisible();
 });
 
 test("гость видит действующие национальные акции до выбора ресторана", async ({ page }) => {
@@ -36,7 +36,7 @@ test("гость видит действующие национальные ак
   await expect(catalog.getByText(/от 800.*самовывоз.*1 января.*31 декабря/)).toBeVisible();
 
   await page.getByRole("link", { name: "Выбрать ресторан" }).click();
-  await page.getByRole("link", { name: /Лоток на Тверской/ }).click();
+  await page.getByRole("link", { name: /Робот и точка на Тверской/ }).click();
   await expect(catalog.getByRole("heading")).toHaveText([local, national]);
 });
 

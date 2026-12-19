@@ -1,6 +1,6 @@
 {
   "uid": "food-platform-service",
-  "title": "Food Platform — технические метрики сервиса",
+  "title": "Робот и точка — технические метрики сервиса",
   "tags": ["food-platform"],
   "schemaVersion": 39,
   "version": 1,
@@ -22,7 +22,7 @@
           "query": "label_values(up{job=\"food-platform\"}, component)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
-        "current": {"selected": true, "text": "gateway", "value": "gateway"},
+        "current": {"selected": true, "text": "orders", "value": "orders"},
         "multi": false,
         "includeAll": false,
         "refresh": 1,

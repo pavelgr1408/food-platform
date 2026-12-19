@@ -36,7 +36,7 @@ export function Shell() {
       <SkipLink />
       <header className="border-b border-line bg-white lg:sticky lg:top-0 lg:z-30">
         <div className="fp-container fp-header flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2">
-          <Link to="/" className="rounded-input" aria-label="Лоток, касса — на главный экран"><Wordmark section="Касса" /></Link>
+          <Link to="/" className="rounded-input" aria-label="Робот и точка, касса — на главный экран"><Wordmark section="Касса" /></Link>
           <div className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:w-auto sm:max-w-full sm:justify-end">
             {wp.restaurants.length > 1 ? (
               <select aria-label="Рабочий ресторан" value={wp.current?.id} onChange={(e) => wp.select(e.target.value)}

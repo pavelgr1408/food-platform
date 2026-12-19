@@ -51,8 +51,8 @@ beforeEach(() => resetWorld());
 describe("каталог (UC-CAT)", () => {
   it("показывает рестораны без центра: по названию, без расстояний", async () => {
     renderApp("/");
-    expect(await screen.findByRole("link", { name: /Лоток на Тверской/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Лоток у вокзала/ })).toHaveTextContent("Закрыто");
+    expect(await screen.findByRole("link", { name: /Робот и точка на Тверской/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Робот и точка у вокзала/ })).toHaveTextContent("Закрыто");
   });
 
   it("город из справочника ищет, неизвестный адрес даёт подсказку «Уточните адрес» (не ошибку)", async () => {
@@ -206,7 +206,7 @@ describe("оформление: коды ошибок → поведение э�
     await u.type(screen.getByLabelText("Телефон"), "+79990000001");
     await u.type(screen.getByLabelText("Пароль"), "secret1");
     await u.click(screen.getByRole("button", { name: "Войти" }));
-    await u.click(await screen.findByRole("link", { name: /Лоток на Тверской/ }));
+    await u.click(await screen.findByRole("link", { name: /Робот и точка на Тверской/ }));
     await addBurger(u);
     await u.click(screen.getByRole("link", { name: "К оформлению" }));
     const phone = await screen.findByLabelText("Телефон");

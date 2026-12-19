@@ -24,8 +24,8 @@
   --color-info-soft: var(--color-info-background);
   --color-info-strong: var(--color-info-text);
   --color-feature-surface: var(--color-feature);
-  --font-display: var(--lotok-font);
-  --font-sans: var(--lotok-font);
+  --font-display: var(--brand-font);
+  --font-sans: var(--brand-font);
   --radius-card: var(--radius-xl);
   --radius-tile: var(--radius-lg);
   --radius-input: var(--radius-md);
@@ -44,7 +44,7 @@
 
   body {
     min-height: 100dvh;
-    font-family: var(--lotok-font);
+    font-family: var(--brand-font);
     font-size: 16px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;

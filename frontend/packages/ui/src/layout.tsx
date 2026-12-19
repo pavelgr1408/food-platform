@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
-import { Icon } from "./Icon";
+import brandIcon from "./brand.svg";
 import { cx } from "./ui";
 
 export function SkipLink() {
@@ -9,8 +9,8 @@ export function SkipLink() {
 export function Wordmark({ section }: { section?: string }) {
   return (
     <span className="inline-flex items-center gap-2.5 font-bold tracking-tight">
-      <span className="grid size-9 shrink-0 place-items-center rounded-input bg-highlight text-success-strong"><Icon name="tray" size={24} /></span>
-      <span className="text-xl">Лоток</span>
+      <img src={brandIcon} alt="" width={36} height={36} className="size-9 shrink-0" />
+      <span className="text-base leading-tight sm:text-xl">Робот и точка</span>
       {section ? <span className="border-l border-line pl-2.5 text-sm font-medium text-muted">{section}</span> : null}
     </span>
   );

@@ -5,7 +5,7 @@ import { PageTitle, buttonStyle } from "../components/ui";
 export function Promotions() {
   return (
     <>
-      <PageTitle sub="Национальные предложения сети «Лоток»"
+      <PageTitle sub="Национальные предложения сети «Робот и точка»"
         actions={<Link to="/" className={buttonStyle("primary")}>Выбрать ресторан</Link>}>
         Акции
       </PageTitle>
