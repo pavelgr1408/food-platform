@@ -1,0 +1,104 @@
+[
+  {
+    "orderId": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+    "status": "closed",
+    "valid": true,
+    "psp": [
+      {
+        "id": "gw_a506a5e4",
+        "reference": "1fce3ce1-0abb-4786-9a9a-43b123764fa4",
+        "orderId": "2c5677ee-bdcc-4dde-9f41-ded9b7f3179b",
+        "status": "paid",
+        "amount": 12900,
+        "currency": "RUB",
+        "createdAt": "2026-12-19T17:07:38.718411346Z",
+        "finalAt": "2026-12-19T17:07:40.718411346Z"
+      }
+    ]
+  },
+  {
+    "orderId": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+    "status": "closed",
+    "valid": true,
+    "psp": [
+      {
+        "id": "gw_42e05723",
+        "reference": "ca4e4b6e-4f88-4c5c-a218-64128f4b000b",
+        "orderId": "30924636-e6b7-4b84-a2e2-ffcb02cbc9a0",
+        "status": "paid",
+        "amount": 14900,
+        "currency": "RUB",
+        "createdAt": "2026-12-19T17:07:30.698368425Z",
+        "finalAt": "2026-12-19T17:07:32.698368425Z"
+      }
+    ]
+  },
+  {
+    "orderId": "0424da80-2951-4147-b587-6c454779f390",
+    "status": "closed",
+    "valid": true,
+    "psp": [
+      {
+        "id": "gw_7f676e2b",
+        "reference": "c01cff14-b925-4356-ba11-a5b36644f6bd",
+        "orderId": "0424da80-2951-4147-b587-6c454779f390",
+        "status": "paid",
+        "amount": 17900,
+        "currency": "RUB",
+        "createdAt": "2026-12-19T17:07:41.694468125Z",
+        "finalAt": "2026-12-19T17:07:43.694468125Z"
+      }
+    ]
+  },
+  {
+    "orderId": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+    "status": "closed",
+    "valid": true,
+    "psp": [
+      {
+        "id": "gw_2e6084a0",
+        "reference": "53cec78b-0bfd-4080-84aa-6e59ea543689",
+        "orderId": "ad43a561-bac6-4ea9-b638-f655dbdaa240",
+        "status": "paid",
+        "amount": 22900,
+        "currency": "RUB",
+        "createdAt": "2026-12-19T17:07:19.716084295Z",
+        "finalAt": "2026-12-19T17:07:21.716084295Z"
+      }
+    ]
+  },
+  {
+    "orderId": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+    "status": "closed",
+    "valid": true,
+    "psp": [
+      {
+        "id": "gw_7ca1c5a8",
+        "reference": "f7405e7c-eda7-404b-829c-aeb4d1ca4b4f",
+        "orderId": "f183a1c3-22c1-4949-8771-4844adaf26c1",
+        "status": "paid",
+        "amount": 14900,
+        "currency": "RUB",
+        "createdAt": "2026-12-19T17:07:11.718608666Z",
+        "finalAt": "2026-12-19T17:07:13.718608666Z"
+      }
+    ]
+  },
+  {
+    "orderId": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+    "status": "closed",
+    "valid": true,
+    "psp": [
+      {
+        "id": "gw_aa069616",
+        "reference": "45e9c496-4ba1-4e86-8a08-8bc1413de44b",
+        "orderId": "97294c28-f4e5-4cd8-9602-2b7a80cdca4d",
+        "status": "paid",
+        "amount": 26900,
+        "currency": "RUB",
+        "createdAt": "2026-12-19T17:07:22.735697547Z",
+        "finalAt": "2026-12-19T17:07:24.735697547Z"
+      }
+    ]
+  }
+]

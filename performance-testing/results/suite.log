@@ -1,0 +1,718 @@
+transition-5: mixed 5 60s open
+(node:40204) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":300,"dropped":0,"peak":8,"stop":"","failed":0,"orders":45,"closed":45,"matched":45}
+availability 18
+scrape_duration 18
+http_rps 83
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 67
+db_deadlocks 11
+db_size 11
+db_long_tx 67
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 17.525083612040135, "iteration_rate": 5.016722408026756, "orders_per_second": 0.7525083612040134, "p95": 21, "p99": 113, "error_rate": 0.0, "slo_provisional": true}
+correlated gateway rows 1098
+./performance-testing/results/transition-5-20261219T162316Z
+Completed runs 4
+ramp-5: mixed 5 300s open
+(node:40423) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":1500,"dropped":0,"peak":8,"stop":"","failed":0,"orders":225,"closed":225,"matched":225}
+availability 18
+scrape_duration 18
+http_rps 83
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 71
+db_deadlocks 11
+db_size 11
+db_long_tx 71
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 18.188610520908732, "iteration_rate": 5.003285490805629, "orders_per_second": 0.7504928236208444, "p95": 20, "p99": 111, "error_rate": 0.0, "slo_provisional": true}
+correlated gateway rows 5504
+./performance-testing/results/ramp-5-20261219T162432Z
+Completed runs 5
+transition-10: mixed 10 60s open
+(node:40802) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":600,"dropped":0,"peak":14,"stop":"","failed":0,"orders":90,"closed":90,"matched":90}
+availability 18
+scrape_duration 18
+http_rps 83
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 71
+db_deadlocks 11
+db_size 11
+db_long_tx 71
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 35.25699881475052, "iteration_rate": 10.016192845099578, "orders_per_second": 1.5024289267649367, "p95": 18, "p99": 110, "error_rate": 0.0, "slo_provisional": true}
+correlated gateway rows 2202
+./performance-testing/results/transition-10-20261219T162954Z
+Completed runs 6
+ramp-10: mixed 10 300s open
+(node:40919) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":3000,"dropped":0,"peak":15,"stop":"","failed":0,"orders":450,"closed":450,"matched":450}
+availability 18
+scrape_duration 18
+http_rps 83
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 70
+db_deadlocks 11
+db_size 11
+db_long_tx 70
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 36.405347097875634, "iteration_rate": 10.00330108935949, "orders_per_second": 1.5004951634039232, "p95": 31, "p99": 110, "error_rate": 0.0, "slo_provisional": true}
+correlated gateway rows 11009
+./performance-testing/results/ramp-10-20261219T163112Z
+Completed runs 7
+transition-20: mixed 20 60s open
+(node:41294) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":1200,"dropped":0,"peak":28,"stop":"","failed":0,"orders":180,"closed":180,"matched":180}
+availability 18
+scrape_duration 18
+http_rps 83
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 68
+db_deadlocks 11
+db_size 11
+db_long_tx 68
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 70.60884070058381, "iteration_rate": 20.016680567139282, "orders_per_second": 3.0025020850708923, "p95": 29, "p99": 109, "error_rate": 0.0, "slo_provisional": true}
+correlated gateway rows 4404
+./performance-testing/results/transition-20-20261219T163634Z
+Completed runs 8
+ramp-20: mixed 20 300s open
+(node:41420) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":6000,"dropped":0,"peak":29,"stop":"","failed":0,"orders":900,"closed":900,"matched":900}
+availability 18
+scrape_duration 18
+http_rps 83
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 79
+db_deadlocks 11
+db_size 11
+db_long_tx 79
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 72.82856199845975, "iteration_rate": 20.00326720030938, "orders_per_second": 3.0004900800464074, "p95": 28, "p99": 110, "error_rate": 0.0, "slo_provisional": true}
+correlated gateway rows 22016
+./performance-testing/results/ramp-20-20261219T163753Z
+Completed runs 9
+transition-40: mixed 40 60s open
+(node:41762) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":2289,"dropped":0,"peak":65,"stop":"external safety stop","failed":367,"orders":262,"closed":101,"matched":101}
+availability 18
+scrape_duration 18
+http_rps 94
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 69
+db_deadlocks 11
+db_size 11
+db_long_tx 69
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 109.25294888597641, "iteration_rate": 40.0, "orders_per_second": 1.764962865880297, "p95": 105, "p99": 240, "error_rate": 0.057227506627163575, "slo_provisional": false}
+correlated gateway rows 6413
+(node:41885) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+./performance-testing/results/transition-40-20261219T164319Z
+Completed runs 10
+safety stop: external safety stop
+capacity bracket 20 40
+refine-23: mixed 23 600s open
+(node:42017) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":13800,"dropped":0,"peak":35,"stop":"","failed":0,"orders":2070,"closed":2070,"matched":2070}
+availability 18
+scrape_duration 18
+http_rps 94
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 73
+db_deadlocks 11
+db_size 11
+db_long_tx 73
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 84.06435794565277, "iteration_rate": 23.001648451472356, "orders_per_second": 3.4502472677208536, "p95": 33, "p99": 110, "error_rate": 0.0, "slo_provisional": true}
+correlated gateway rows 50635
+final PSP match 2070 / 2070
+./performance-testing/results/refine-23-20261219T164632Z
+Completed runs 11
+refine-27: mixed 27 600s open
+(node:42753) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"started":6750,"dropped":0,"peak":39,"stop":"external safety stop","failed":0,"orders":1012,"closed":1012,"matched":1012}
+availability 18
+scrape_duration 18
+http_rps 94
+http_inflight 9
+edge_rps 1
+process_cpu 15
+throttle 9
+memory 9
+memory_limit 9
+rss 15
+oom 9
+restart 15
+db_qps 8
+db_tps 11
+redis_hit 1
+redis_miss 1
+redis_rate 1
+kafka_lag 14
+outbox 6
+outbox_age 6
+created 2
+transitions 7
+payment_transitions 2
+client_rps 9
+client_retries 6
+db_wait 8
+db_pool 8
+db_pool_max 8
+db_pool_empty 8
+db_locks 99
+db_activity 73
+db_deadlocks 11
+db_size 11
+db_long_tx 73
+db_read_time 11
+db_write_time 11
+heap 14
+goroutines 14
+net_rx 14
+net_tx 14
+redis_mem 1
+redis_evict 1
+kafka_publish 7
+kafka_consume 156
+kafka_consumers 10
+kafka_offsets 84
+payment_unknown 1
+notification_pending 1
+notification_age 1
+circuit 6
+payment_mismatch 1
+http_p50 72
+http_p90 72
+http_p95 72
+http_p99 72
+db_p50 8
+db_p90 8
+db_p95 8
+db_p99 8
+client_p50 7
+client_p90 7
+client_p95 7
+client_p99 7
+kafka_age_p50 4
+kafka_age_p90 4
+kafka_age_p95 4
+kafka_age_p99 4
+psp_p50 1
+psp_p90 1
+psp_p95 1
+psp_p99 1
+{"rps": 98.14, "iteration_rate": 27.0, "orders_per_second": 4.048, "p95": 47, "p99": 110, "error_rate": 0.0, "slo_provisional": false}
+correlated gateway rows 24749
+final PSP match 1012 / 1012
+./performance-testing/results/refine-27-20261219T165659Z
+Completed runs 12
+safety stop: external safety stop

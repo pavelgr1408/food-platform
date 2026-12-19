@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="360"><rect width="100%" height="100%" fill="white"/><text x="75" y="26" font-size="18" font-family="Arial">refine-27-20261219T165659Z · backlog (records)</text><text x="75" y="46" font-size="12" font-family="Arial">30 s windows · UTC epoch in timeline.csv · local Compose</text>
+<path d="M75 295.0 H975" stroke="#ddd"/><text x="67" y="298.0" text-anchor="end" font-size="11">0.0</text>
+<path d="M75 237.5 H975" stroke="#ddd"/><text x="67" y="240.5" text-anchor="end" font-size="11">1.9</text>
+<path d="M75 180.0 H975" stroke="#ddd"/><text x="67" y="183.0" text-anchor="end" font-size="11">3.9</text>
+<path d="M75 122.50000000000003 H975" stroke="#ddd"/><text x="67" y="125.50000000000003" text-anchor="end" font-size="11">5.8</text>
+<path d="M75 65.0 H975" stroke="#ddd"/><text x="67" y="68.0" text-anchor="end" font-size="11">7.7</text>
+<polyline points="75.0,265.12987012987014 179.2398598233732,295.0 283.4797196467464,295.0 387.71957947011964,175.5194805194805 491.95943929349284,175.5194805194805 596.1992991168661,295.0 700.4391589402393,115.7792207792208 804.6790187636125,205.38961038961043 908.9188785869857,205.38961038961043" stroke="#2563eb" stroke-width="2" fill="none"/>
+<circle cx="75.0" cy="265.12987012987014" r="2" fill="#2563eb"/>
+<circle cx="179.2398598233732" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="283.4797196467464" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="387.71957947011964" cy="175.5194805194805" r="2" fill="#2563eb"/>
+<circle cx="491.95943929349284" cy="175.5194805194805" r="2" fill="#2563eb"/>
+<circle cx="596.1992991168661" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="700.4391589402393" cy="115.7792207792208" r="2" fill="#2563eb"/>
+<circle cx="804.6790187636125" cy="205.38961038961043" r="2" fill="#2563eb"/>
+<circle cx="908.9188785869857" cy="205.38961038961043" r="2" fill="#2563eb"/>
+<text x="75" y="350" fill="#2563eb" font-size="11" font-family="Arial">kafka_lag</text>
+<polyline points="75.0,85.90909090909093 179.2398598233732,205.38961038961043 283.4797196467464,85.90909090909093 387.71957947011964,85.90909090909093 491.95943929349284,85.90909090909093 596.1992991168661,85.90909090909093 700.4391589402393,175.5194805194805 804.6790187636125,85.90909090909093 908.9188785869857,175.5194805194805" stroke="#c2410c" stroke-width="2" fill="none"/>
+<circle cx="75.0" cy="85.90909090909093" r="2" fill="#c2410c"/>
+<circle cx="179.2398598233732" cy="205.38961038961043" r="2" fill="#c2410c"/>
+<circle cx="283.4797196467464" cy="85.90909090909093" r="2" fill="#c2410c"/>
+<circle cx="387.71957947011964" cy="85.90909090909093" r="2" fill="#c2410c"/>
+<circle cx="491.95943929349284" cy="85.90909090909093" r="2" fill="#c2410c"/>
+<circle cx="596.1992991168661" cy="85.90909090909093" r="2" fill="#c2410c"/>
+<circle cx="700.4391589402393" cy="175.5194805194805" r="2" fill="#c2410c"/>
+<circle cx="804.6790187636125" cy="85.90909090909093" r="2" fill="#c2410c"/>
+<circle cx="908.9188785869857" cy="175.5194805194805" r="2" fill="#c2410c"/>
+<text x="300" y="350" fill="#c2410c" font-size="11" font-family="Arial">outbox</text>
+<text x="75.0" y="312" font-size="11" text-anchor="middle">0s</text>
+<text x="300.0" y="312" font-size="11" text-anchor="middle">65s</text>
+<text x="525.0" y="312" font-size="11" text-anchor="middle">130s</text>
+<text x="750.0" y="312" font-size="11" text-anchor="middle">194s</text>
+<text x="975.0" y="312" font-size="11" text-anchor="middle">259s</text>
+</svg>

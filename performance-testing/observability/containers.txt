@@ -1,0 +1,25 @@
+Docker client 29.1.3 server 29.1.3
+Docker Compose version v2.40.3-desktop.1
+VM CPUs=6 RAM bytes=8322658304
+/food-platform-observe-mock-externals-1 food-platform-observe-mock-externals | image digest: sha256:15a52499fe0b4139ffc195034808530aa8a471ba9e271cca888ebf859486c844 memory=67108864 cpu=0 restarts=0
+/food-platform-observe-orders-1 food-platform-observe-orders | image digest: sha256:c3ab1002fd06efe06d02468ddd2afc45dc15572045156952a5eee10655ff6d89 memory=134217728 cpu=0 restarts=0
+/food-platform-observe-notification-1 food-platform-observe-notification | image digest: sha256:ce453b247ffadec50e8e431d6bf1651ad7c86745fc25b9bf0fd092d343bd3f67 memory=134217728 cpu=0 restarts=0
+/food-platform-observe-loyalty-1 food-platform-observe-loyalty | image digest: sha256:4e00e7745d16a6d19a59aa41cd9a2f115ad7d1a0668ea715e90b02ff301ab63f memory=134217728 cpu=0 restarts=0
+/food-platform-observe-payment-1 food-platform-observe-payment | image digest: sha256:c9e37a03c892caa62a6972a049316d8f7b900efe8382cf3dcd190d95244a6838 memory=134217728 cpu=0 restarts=0
+/food-platform-observe-restaurant-1 food-platform-observe-restaurant | image digest: sha256:427c4b9790e6ec6eed3ebad818d129a613a86d9f5baf3989eb99b068593d1c31 memory=67108864 cpu=0 restarts=0
+/food-platform-observe-menu-1 food-platform-observe-menu | image digest: sha256:ef102b4cadc70ce46d1e76bf45db7d48558265ac3652e841f80b5fab13501f9d memory=67108864 cpu=0 restarts=0
+/food-platform-observe-delivery-1 food-platform-observe-delivery | image digest: sha256:0a86ad829d3768cece4bf86392203b6c1e45eede88ed4dba35b097b6a706bae0 memory=134217728 cpu=0 restarts=0
+/food-platform-observe-auth-1 food-platform-observe-auth | image digest: sha256:cdf280761fef2b69d8c24402d6301f8996a87d5c9a1b14d7cd54bee80328e990 memory=134217728 cpu=0 restarts=0
+/food-platform-observe-nginx-exporter-1 nginx/nginx-prometheus-exporter:1.4.2 | image digest: sha256:6edfb73afd11f2d83ea4e8007f5068c3ffaa38078a6b0ad1339e5bd2f637aacd memory=0 cpu=0 restarts=0
+/food-platform-observe-kafka-1 food/kafka-observe:3.9.0 | image digest: sha256:ad0730f17ae5c0abe13b5ff94acd0764e99bcf67271a6d6c5ca3e9a0da4ce977 memory=1073741824 cpu=0 restarts=0
+/food-platform-observe-gateway-1 food/gateway:dev | image digest: sha256:c9c24d2e885690c325fb21820f5c8366289d915fc4ffd83fce83014e3e7cd260 memory=100663296 cpu=0 restarts=0
+/food-platform-observe-grafana-1 grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7 | image digest: sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7 memory=0 cpu=0 restarts=0
+/food-platform-observe-prometheus-1 prom/prometheus-linux-arm64:v3.13.6-distroless@sha256:2beec70dff13f8885c0b2f2c1f2c6adfa6eb2bcfee90129dd892fac5e0229441 | image digest: sha256:2beec70dff13f8885c0b2f2c1f2c6adfa6eb2bcfee90129dd892fac5e0229441 memory=0 cpu=0 restarts=0
+/food-platform-observe-kafka-exporter-1 danielqsj/kafka-exporter:v1.9.0 | image digest: sha256:4150e46b2e9697ac30e4be8de03ec1704b4bdc7037577b83b8d35a32be298c16 memory=0 cpu=0 restarts=0
+/food-platform-observe-redis-exporter-1 oliver006/redis_exporter:v1.69.0 | image digest: sha256:dbd410eb9255016c9440b40b8fa18872fdf0e7972d06fc1df8d5b120d35efe05 memory=0 cpu=0 restarts=0
+/food-platform-observe-blackbox-exporter-1 prom/blackbox-exporter:v0.26.0 | image digest: sha256:92e05d5fe0df01d3980518dc42f07b778a8997048b57392ebc7f7391ebd7bb06 memory=0 cpu=0 restarts=0
+/food-platform-observe-postgres-exporter-1 quay.io/prometheuscommunity/postgres-exporter:v0.17.1 | image digest: sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17 memory=0 cpu=0 restarts=0
+/food-platform-observe-web-app-staff-1 food-platform-observe-web-app-staff | image digest: sha256:fd1596a4e856ee37df63b7c7db6d3c6b018c125eed1470bda869101bb9bd1e49 memory=33554432 cpu=0 restarts=0
+/food-platform-observe-web-app-1 food-platform-observe-web-app | image digest: sha256:ad43daec531ae2cd49bda5055836bade6571b6a4a1bf05ecbe783a04aee65b8c memory=33554432 cpu=0 restarts=0
+/food-platform-observe-postgres-1 postgres:17-alpine | image digest: sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24 memory=536870912 cpu=0 restarts=0
+/food-platform-observe-redis-1 redis:7-alpine | image digest: sha256:57e4255cc971b1c8d6f8a6ca283ac01bc3ecdd914273ef6bfaede87aaecd6541 memory=100663296 cpu=0 restarts=0

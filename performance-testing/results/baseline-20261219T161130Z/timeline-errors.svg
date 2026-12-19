@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="360"><rect width="100%" height="100%" fill="white"/><text x="75" y="26" font-size="18" font-family="Arial">baseline-20261219T161130Z · errors (%)</text><text x="75" y="46" font-size="12" font-family="Arial">30 s windows · UTC epoch in timeline.csv · local Compose</text>
+<path d="M75 295.0 H975" stroke="#ddd"/><text x="67" y="298.0" text-anchor="end" font-size="11">0.0</text>
+<path d="M75 237.5 H975" stroke="#ddd"/><text x="67" y="240.5" text-anchor="end" font-size="11">0.3</text>
+<path d="M75 180.0 H975" stroke="#ddd"/><text x="67" y="183.0" text-anchor="end" font-size="11">0.6</text>
+<path d="M75 122.5 H975" stroke="#ddd"/><text x="67" y="125.5" text-anchor="end" font-size="11">0.8</text>
+<path d="M75 65.0 H975" stroke="#ddd"/><text x="67" y="68.0" text-anchor="end" font-size="11">1.1</text>
+<path d="M75 190.45454545454544 H975" stroke="#d22" stroke-dasharray="5 5"/>
+<polyline points="75.0,295.0 162.17241737073624,295.0 249.3448347414725,295.0 336.5172521122087,295.0 423.689669482945,295.0 510.86208685368126,295.0 598.0345042244174,295.0 685.2069215951537,295.0 772.37933896589,295.0 859.5517563366262,295.0 946.7241737073625,295.0" stroke="#2563eb" stroke-width="2" fill="none"/>
+<circle cx="75.0" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="162.17241737073624" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="249.3448347414725" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="336.5172521122087" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="423.689669482945" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="510.86208685368126" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="598.0345042244174" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="685.2069215951537" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="772.37933896589" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="859.5517563366262" cy="295.0" r="2" fill="#2563eb"/>
+<circle cx="946.7241737073625" cy="295.0" r="2" fill="#2563eb"/>
+<text x="75" y="350" fill="#2563eb" font-size="11" font-family="Arial">errors_pct</text>
+<text x="75.0" y="312" font-size="11" text-anchor="middle">0s</text>
+<text x="300.0" y="312" font-size="11" text-anchor="middle">77s</text>
+<text x="525.0" y="312" font-size="11" text-anchor="middle">155s</text>
+<text x="750.0" y="312" font-size="11" text-anchor="middle">232s</text>
+<text x="975.0" y="312" font-size="11" text-anchor="middle">310s</text>
+</svg>
