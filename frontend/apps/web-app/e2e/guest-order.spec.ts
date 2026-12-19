@@ -62,7 +62,7 @@ test("гость выбирает самовывоз для неоплаченн
 test("гость: от поиска до оплаченного заказа", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-30T12:00:00Z") });
   await page.goto("/");
-  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  const restaurant = page.getByRole("link", { name: /Робот и точка на Тверской/ });
   const cover = 'img[src="/demo-catalog/tverskaya.webp"]';
   const burger = 'img[src="/demo-catalog/mock-burger.webp"]';
   await restaurant.scrollIntoViewIfNeeded();
@@ -156,9 +156,9 @@ test("мобильная вёрстка: нет горизонтального �
     expect(small, `${label}: мелкие цели`).toEqual([]);
   };
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Лоток на Тверской/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Робот и точка на Тверской/ })).toBeVisible();
   await check("главная");
-  await page.getByRole("link", { name: /Лоток на Тверской/ }).click();
+  await page.getByRole("link", { name: /Робот и точка на Тверской/ }).click();
   await expect(page.getByRole("button", { name: "Выбрать «Бургер «Классика»»" })).toBeVisible();
   await check("ресторан");
   await page.getByRole("button", { name: "Добавить «Картофель фри»" }).or(page.getByRole("button", { name: "Выбрать «Картофель фри»" })).click();

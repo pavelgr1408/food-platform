@@ -139,11 +139,11 @@ describe("главная: координаты", () => {
   it("значение вне диапазона подсвечивается, запрос не уходит с неполными данными", async () => {
     const u = userEvent.setup();
     renderApp("/");
-    await screen.findByRole("link", { name: /Лоток на Тверской/ });
+    await screen.findByRole("link", { name: /Робот и точка на Тверской/ });
     await u.type(await screen.findByLabelText("Широта"), "95");
     expect(await screen.findByText("От -90 до 90")).toBeInTheDocument();
     expect(screen.getAllByText("Укажите и это значение").length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: /Лоток на Тверской/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Робот и точка на Тверской/ })).toBeInTheDocument();
   });
 });
 

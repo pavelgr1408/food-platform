@@ -4,10 +4,15 @@ const R1 = "/r/11111111-1111-4111-8111-111111111111";
 
 test("адрес даёт предварительный результат, точка даёт точное расстояние", async ({ page }) => {
   await page.goto("/");
+  await expect(page).toHaveTitle("Робот и точка — заказ еды");
+  const brand = page.getByRole("link", { name: "Робот и точка — на главную" });
+  await expect(brand).toContainText("Робот и точка");
+  await expect(brand.locator("img")).toHaveJSProperty("naturalWidth", 48);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("type", "image/svg+xml");
   await page.getByLabel("Город или адрес").fill("Москва, МКАД, 65-й километр");
   await page.getByRole("button", { name: "Найти", exact: true }).click();
   const approximate = page.getByText(/Поиск ведётся от центра города/);
-  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  const restaurant = page.getByRole("link", { name: /Робот и точка на Тверской/ });
   await expect(approximate).toBeVisible();
   await expect(restaurant).toContainText(/Около \d/);
   await expect(restaurant).toContainText("Предварительно есть доставка");
@@ -24,7 +29,7 @@ test("адрес даёт предварительный результат, т�
 test("при сбое акций меню работает, повтор возвращает предложения", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   await page.goto("/");
-  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  const restaurant = page.getByRole("link", { name: /Робот и точка на Тверской/ });
   await expect(restaurant).toBeVisible();
   const setPromotionsUnavailable = (unavailable: boolean) => page.evaluate((value) => {
     (window as unknown as { __mock: { db: { promotionsUnavailable: boolean } } }).__mock.db.promotionsUnavailable = value;
@@ -44,7 +49,7 @@ test("при сбое акций меню работает, повтор воз�
 
 test("пустой список акций не показывает ошибку", async ({ page }) => {
   await page.goto("/");
-  const restaurant = page.getByRole("link", { name: /Лоток на Тверской/ });
+  const restaurant = page.getByRole("link", { name: /Робот и точка на Тверской/ });
   await expect(restaurant).toBeVisible();
   await page.evaluate(() => {
     (window as unknown as { __mock: { db: { promotions: Map<string, unknown> } } }).__mock.db.promotions.clear();
@@ -159,7 +164,7 @@ test("витрина и меню помещаются при ширине от 3
     { message: `Горизонтальный скролл при ширине ${width} px` },
   ).toBeLessThanOrEqual(0);
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Лоток на Тверской/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Робот и точка на Тверской/ })).toBeVisible();
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });

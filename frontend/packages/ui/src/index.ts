@@ -1,4 +1,4 @@
-/** Общий слой представления «Лотка» для web-app и web-app-staff (ADR-14). */
+/** Общий слой представления «Робот и точка» для web-app и web-app-staff (ADR-14). */
 export * from "./ui";
 export { Modal } from "./Modal";
 export * from "./format";

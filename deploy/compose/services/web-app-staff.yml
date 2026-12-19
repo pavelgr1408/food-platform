@@ -1,4 +1,4 @@
-# Срез: web-app-staff (клиент персонала «Лоток») на :3001, /api/* → gateway. Вместе с бэкендом:
+# Срез: web-app-staff (клиент персонала «Робот и точка») на :3001, /api/* → gateway. Вместе с бэкендом:
 #   AUTH_MODE=jwks make up SLICE="auth restaurant menu orders payment delivery loyalty notification mock-externals gateway web-app-staff"
 # Вход: телефон сотрудника из seed auth (роль STAFF/FRANCHISE_OWNER/HQ_STAFF с привязкой к ресторану).
 services:

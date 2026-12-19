@@ -1,6 +1,6 @@
 {
   "uid": "food-platform-integrations",
-  "title": "Food Platform — оплата, события и интеграции",
+  "title": "Робот и точка — оплата, события и интеграции",
   "tags": ["food-platform"],
   "schemaVersion": 39,
   "version": 2,
@@ -9,7 +9,7 @@
   "time": {"from": "now-30m", "to": "now"},
   "links": [
     {
-      "title": "Дашборды Food Platform",
+      "title": "Дашборды Робот и точка",
       "type": "dashboards",
       "asDropdown": true,
       "tags": ["food-platform"],

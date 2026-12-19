@@ -9,7 +9,7 @@ export interface MockRestaurant {
 
 export const RESTAURANTS: MockRestaurant[] = [
   {
-    id: "11111111-1111-4111-8111-111111111111", name: "Лоток на Тверской", address: "ул. Тверская, 7", city: "Москва", lat: 55.7577, lon: 37.6137, open: true, timezone: "Europe/Moscow", deliveryEnabled: true, deliveryRadius: 5000,
+    id: "11111111-1111-4111-8111-111111111111", name: "Робот и точка на Тверской", address: "ул. Тверская, 7", city: "Москва", lat: 55.7577, lon: 37.6137, open: true, timezone: "Europe/Moscow", deliveryEnabled: true, deliveryRadius: 5000,
     menu: [
       { id: "c1", name: "Бургеры", items: [
         { id: "i-burger", name: "Бургер «Классика»", description: "Говяжья котлета, сыр, соус", price: 24900, available: true, modifiers: [{ id: "m-cheese", name: "Двойной сыр", price: 5000, available: true }, { id: "m-bacon", name: "Бекон", price: 7000, available: true }, { id: "m-jal", name: "Халапеньо", price: 3000, available: false }] },
@@ -28,13 +28,13 @@ export const RESTAURANTS: MockRestaurant[] = [
       ] },
     ],
   },
-  { id: "22222222-2222-4222-8222-222222222222", name: "Лоток у вокзала", address: "Комсомольская пл., 3", city: "Москва", lat: 55.7763, lon: 37.6554, open: false, timezone: "Europe/Moscow", deliveryEnabled: false, deliveryRadius: 0,
+  { id: "22222222-2222-4222-8222-222222222222", name: "Робот и точка у вокзала", address: "Комсомольская пл., 3", city: "Москва", lat: 55.7763, lon: 37.6554, open: false, timezone: "Europe/Moscow", deliveryEnabled: false, deliveryRadius: 0,
     menu: [{ id: "c1", name: "Основное", items: [
       { id: "i-s", name: "Сэндвич", price: 15000, available: true, modifiers: [] },
       { id: "i-salad", name: "Салат «Цезарь»", description: "С курицей и пармезаном", price: 21900, available: true, modifiers: [] },
       { id: "i-soup", name: "Суп-лапша", description: "Куриный бульон, домашняя лапша", price: 16900, available: true, modifiers: [] },
     ] }] },
-  { id: "33333333-3333-4333-8333-333333333333", name: "Лоток на Невском", address: "Невский пр., 28", city: "Санкт-Петербург", lat: 59.9343, lon: 30.3351, open: true, timezone: "Europe/Moscow", deliveryEnabled: true, deliveryRadius: 3000 },
+  { id: "33333333-3333-4333-8333-333333333333", name: "Робот и точка на Невском", address: "Невский пр., 28", city: "Санкт-Петербург", lat: 59.9343, lon: 30.3351, open: true, timezone: "Europe/Moscow", deliveryEnabled: true, deliveryRadius: 3000 },
 ];
 
 export const CITY: Record<string, [number, number]> = { "москва": [55.7558, 37.6173], "санкт-петербург": [59.9343, 30.3351], "казань": [55.7887, 49.1221], "екатеринбург": [56.8389, 60.6057] };

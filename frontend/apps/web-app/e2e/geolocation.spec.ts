@@ -35,7 +35,7 @@ test("карта доступна при первом входе, геолока
   await expect(map(page)).toBeVisible();
   await expect(page.getByLabel("Широта")).toHaveValue(String(point.latitude));
   await expect(page.getByLabel("Долгота")).toHaveValue(String(point.longitude));
-  await expect(page.getByRole("link", { name: /Лоток на Тверской/ }).getByText("0 м", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Робот и точка на Тверской/ }).getByText("0 м", { exact: true })).toBeVisible();
 });
 
 test("поздняя геолокация не сбрасывает выбранный город", async ({ page }) => {

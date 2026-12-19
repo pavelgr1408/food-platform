@@ -1,4 +1,4 @@
-workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platform («Лоток») и локальным стендам Docker Compose и Kubernetes." {
+workspace "Food Platform · AS-IS" "C4 по текущему коду Food Platform («Робот и точка») и локальным стендам Docker Compose и Kubernetes." {
     !impliedRelationships false
 
     model {

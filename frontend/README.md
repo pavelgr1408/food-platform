@@ -1,6 +1,6 @@
-# frontend/ — клиенты «Лоток» (S10, ADR-5/12/14/15)
+# frontend/ — клиенты «Робот и точка» (S10, ADR-5/12/14/15)
 
-Монорепо npm workspaces. Источник требований — `claude/FRONTEND-CONTRACT.md` (юзкейсы `UC-*`), визуальный язык — [Дизайн-система «Лоток»](DESIGN_SYSTEM.md), правда по форматам — `contracts/openapi/`.
+Монорепо npm workspaces. Источник требований — `claude/FRONTEND-CONTRACT.md` (юзкейсы `UC-*`), визуальный язык — [Дизайн-система «Робот и точка»](DESIGN_SYSTEM.md), правда по форматам — `contracts/openapi/`.
 
 | Путь | Что |
 |---|---|
