@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -69,11 +70,16 @@ func run(cfg config.Config, log *slog.Logger) error {
 		log.Info("seed applied", "restaurants", len(rs))
 	}
 
+	reg := metrics.New("restaurant")
+	reg.MustRegister("restaurant", pgxutil.PoolCollectors(pool)...)
+	if cfg.Auth.Mode == "jwks" {
+		cfg.Auth.HTTP = &http.Client{Timeout: 3 * time.Second, Transport: httpx.ObserveTransport(nil, reg.Registerer, "auth-jwks")}
+	}
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("restaurant")
+
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 
 	var wg sync.WaitGroup
@@ -82,9 +88,11 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		producer.RegisterMetrics(reg.Registerer)
 		defer producer.Close()
 		reg.MustRegister("restaurant", kafka.OutboxCollectors(pool)...)
 		relay := &kafka.Relay{Pool: pool, Pub: producer, Log: log}
+		relay.RegisterMetrics(reg.Registerer)
 		wg.Add(2)
 		go func() { defer wg.Done(); _ = relay.Run(ctx) }()
 		go func() {

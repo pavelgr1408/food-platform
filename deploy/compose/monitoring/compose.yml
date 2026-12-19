@@ -4,6 +4,10 @@ services:
     ports: !reset []
   kafka:
     ports: !reset []
+    image: food/kafka-observe:3.9.0
+    build:
+      context: .
+      dockerfile: deploy/compose/monitoring/kafka.Dockerfile
   redis:
     ports: !reset []
   auth:
@@ -56,9 +60,34 @@ services:
         VITE_API_MODE: real
     ports: !reset []
 
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    command: [--kafka.server=kafka:9092, --kafka.version=3.9.0]
+    depends_on:
+      kafka:
+        condition: service_healthy
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_NAME: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.69.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    command: [--nginx.scrape-uri=http://gateway:9113/stub_status]
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.26.0
   prometheus:
-    # Манифест релиза включает Apple Silicon и AMD64 для CI.
-    image: prom/prometheus:v3.13.6-distroless
+    # На ARM64 используйте архитектурный образ, если manifest list релиза неполон.
+    image: ${OBSERVE_PROMETHEUS_IMAGE:-prom/prometheus:v3.13.6-distroless}
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus

@@ -38,3 +38,37 @@ groups:
         annotations:
           summary: 'Событие {{ $labels.component }} ожидает отправки из outbox более 60 с'
           description: 'Проверьте relay сервиса и связь продюсера с Kafka по регламенту восстановления.'
+
+      - alert: FoodPlatformInfrastructureScrapeUnavailable
+        expr: up{job="infrastructure"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Недоступен инфраструктурный экспортёр {{ $labels.component }}'
+      - alert: FoodPlatformExternalHTTPUnavailable
+        expr: probe_success{job="external-http"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'HTTP-проверка {{ $labels.instance }} неуспешна'
+      - alert: FoodPlatformKafkaOfflinePartitions
+        expr: kafka_broker_kafkacontroller_offlinepartitionscount > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'В Kafka есть недоступные партиции'
+      - alert: FoodPlatformKafkaUnderMinISR
+        expr: kafka_broker_replicamanager_underminisrpartitioncount > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Число синхронных реплик Kafka ниже min ISR'
+      - alert: FoodPlatformDependencyUnavailable
+        expr: pg_up == 0 or redis_up == 0 or nginx_up == 0 or kafka_brokers == 0 or jmx_scrape_error > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Недоступен сбор метрик зависимости {{ $labels.component }}'

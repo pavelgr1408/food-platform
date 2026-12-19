@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // Execer — то, во что можно писать outbox (pgx.Tx, *pgxpool.Pool, pgx.Conn).
@@ -41,7 +42,8 @@ type Relay struct {
 	Retention        time.Duration // хранить опубликованные, по умолчанию 24h
 	PreserveKeyOrder bool          // публиковать только старейшую ожидающую запись каждого ключа топика
 
-	wake chan struct{}
+	wake         chan struct{}
+	flushMetrics *prometheus.HistogramVec
 }
 
 func (r *Relay) init() {
@@ -75,7 +77,11 @@ func (r *Relay) Wake() {
 }
 
 // Flush выполняет одну итерацию: публикует до BatchSize событий. Возвращает число опубликованных.
-func (r *Relay) Flush(ctx context.Context) (int, error) {
+func (r *Relay) Flush(ctx context.Context) (n int, err error) {
+	if r.flushMetrics != nil {
+		start := time.Now()
+		defer func() { r.flushMetrics.WithLabelValues(result(err)).Observe(time.Since(start).Seconds()) }()
+	}
 	r.init()
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
@@ -184,6 +190,19 @@ func (r *Relay) sleep(ctx context.Context, d time.Duration, purge <-chan time.Ti
 // Запись в processed_events и эффект h — в одной транзакции: либо оба, либо ни одного.
 // Возвращает processed=false, если событие уже обрабатывалось.
 func ProcessOnce(ctx context.Context, pool *pgxpool.Pool, consumer string, ev Event, h TxHandler) (processed bool, err error) {
+	return processOnce(ctx, pool, consumer, ev, h, nil)
+}
+
+func processOnce(ctx context.Context, pool *pgxpool.Pool, consumer string, ev Event, h TxHandler, onError func(string)) (processed bool, err error) {
+	stage := "inbox_error"
+	if onError != nil {
+		defer func() {
+			if err != nil {
+				onError(stage)
+			}
+		}()
+	}
+
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -196,9 +215,11 @@ func ProcessOnce(ctx context.Context, pool *pgxpool.Pool, consumer string, ev Ev
 	if tag.RowsAffected() == 0 {
 		return false, nil
 	}
+	stage = "handler_error"
 	if err := h(ev.Context(ctx), tx, ev); err != nil {
 		return false, err
 	}
+	stage = "inbox_error"
 	return true, tx.Commit(ctx)
 }
 

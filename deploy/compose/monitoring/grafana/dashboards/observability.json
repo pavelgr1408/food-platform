@@ -1,0 +1,2628 @@
+{
+  "uid": "food-platform-observability",
+  "title": "Робот и точка — наблюдаемость",
+  "tags": [
+    "food-platform"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Service Health",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "Доступные экземпляры",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(job,component) (up)",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Scrape duration",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scrape_duration_seconds",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Образцы scrape",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scrape_samples_scraped",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "HTTP доступность клиентов",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "probe_success",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "HTTP RED",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "title": "RPS по сервису и маршруту",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,route,method) (rate(http_requests_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "HTTP 2xx / 4xx / 5xx / 429",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service) (rate(http_requests_total{code=~\"2..\"}[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by(service) (rate(http_requests_total{code=~\"4..\"}[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by(service) (rate(http_requests_total{code=~\"5..\"}[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "D",
+          "expr": "sum by(service) (rate(http_requests_total{code=~\"429\"}[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Доля HTTP 5xx и 408/504",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by(service) (rate(http_requests_total{code=~\"5..\"}[5m])) or on(service) 0 * sum by(service) (rate(http_requests_total[5m]))) / sum by(service) (rate(http_requests_total[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "(sum by(service) (rate(http_requests_total{code=~\"408|504\"}[5m])) or on(service) 0 * sum by(service) (rate(http_requests_total[5m]))) / sum by(service) (rate(http_requests_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "p50 / p95 / p99 по маршруту",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,route) (rate(http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,route) (rate(http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,route) (rate(http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Запросы в обработке",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "http_requests_in_flight",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Исходящие запросы, результаты",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,dependency,result) (rate(http_client_requests_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Исходящие p50 / p95 / p99",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,dependency) (rate(http_client_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,dependency) (rate(http_client_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,dependency) (rate(http_client_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Повторы, отказавшие circuit breaker",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(http_client_retries_total[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(http_client_circuit_rejections_total[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "C",
+          "expr": "http_client_circuit_open",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Активные исходящие запросы",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "http_client_requests_in_flight",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "title": "Outbound error and timeout ratios",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,dependency) (rate(http_client_requests_total{result=~\"5..|error|timeout\"}[5m])) / sum by(service,dependency) (rate(http_client_requests_total[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by(service,dependency) (rate(http_client_requests_total{result=\"timeout\"}[5m])) / sum by(service,dependency) (rate(http_client_requests_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 16,
+      "gridPos": {
+        "x": 12,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "HTTP connection acquisition",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(le,service,dependency,reused) (rate(http_client_connection_acquire_duration_seconds_bucket[5m])))",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 17,
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "NGINX active, reading, writing connections",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "nginx_connections_active",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "nginx_connections_reading",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "C",
+          "expr": "nginx_connections_writing",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 18,
+      "gridPos": {
+        "x": 12,
+        "y": 58,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 19,
+      "title": "Kafka Producer",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "title": "Результаты публикации",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 67,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,topic,result) (rate(kafka_producer_records_total[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by(service,topic) (rate(kafka_producer_publish_attempts_total[5m]))",
+          "legendFormat": "Attempts {{service}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "Байты в секунду",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 67,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,topic) (rate(kafka_producer_payload_bytes_total[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by(service,topic) (rate(kafka_producer_compressed_batch_bytes_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "title": "Подтверждение p50 / p95 / p99",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 75,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,topic) (rate(kafka_producer_ack_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,topic) (rate(kafka_producer_ack_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,topic) (rate(kafka_producer_ack_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "title": "Ожидающие записи",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 75,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_producer_pending_records",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "kafka_producer_buffered_records",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "title": "Буфер продюсера",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 83,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_producer_buffered_records / kafka_producer_buffer_record_limit",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "title": "Throttle и ошибки транспорта",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 83,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(kafka_client_throttle_seconds_total{client_role=\"producer\"}[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by(service,api_key,result) (rate(kafka_client_broker_requests_total{client_role=\"producer\"}[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "title": "Publication error and timeout ratios",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,topic) (rate(kafka_producer_records_total{result!=\"success\"}[5m])) / sum by(service,topic) (rate(kafka_producer_records_total[5m]))",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by(service,topic) (rate(kafka_producer_records_total{result=\"timeout\"}[5m])) / sum by(service,topic) (rate(kafka_producer_records_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 26,
+      "gridPos": {
+        "x": 0,
+        "y": 91,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 27,
+      "title": "Kafka Consumer",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 99,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 28,
+      "title": "Committed lag по партициям",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 100,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_consumergroup_lag",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "title": "Total и max lag",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 100,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(consumergroup,topic) (kafka_consumergroup_lag >= 0)",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "max by(consumergroup,topic) (kafka_consumergroup_lag >= 0)",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "title": "Изменение committed lag",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 108,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "deriv(kafka_consumergroup_lag_sum[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "title": "Получение, обработка и ошибки",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 108,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,consumer_group,topic,outcome) (rate(kafka_consumer_events_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "title": "Обработка p50 / p95 / p99",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 116,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_processing_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_processing_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_processing_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "title": "Незавершённая обработка",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 116,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_consumer_buffered_records",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "kafka_consumer_in_flight_records",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "C",
+          "expr": "kafka_consumer_polled_pending_records",
+          "legendFormat": "Polled {{consumer_group}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "title": "Возраст записи",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 124,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_message_age_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_message_age_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_message_age_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "title": "Commit p50 / p95 / p99",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 124,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,consumer_group) (rate(kafka_consumer_commit_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,consumer_group) (rate(kafka_consumer_commit_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,consumer_group) (rate(kafka_consumer_commit_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "title": "Fetch p50 / p95 / p99",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 132,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,client) (rate(kafka_client_broker_request_duration_seconds_bucket{client_role=\"consumer\",api_key=\"1\"}[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,client) (rate(kafka_client_broker_request_duration_seconds_bucket{client_role=\"consumer\",api_key=\"1\"}[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,client) (rate(kafka_client_broker_request_duration_seconds_bucket{client_role=\"consumer\",api_key=\"1\"}[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "title": "Члены групп и работающие циклы",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 132,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_consumergroup_members",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "kafka_consumer_active",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "title": "Время с последней обработки",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 140,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (kafka_consumer_last_success_timestamp_seconds > 0)",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "title": "Throttle и ошибки группы",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 140,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(kafka_client_throttle_seconds_total{client_role=\"consumer\"}[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(kafka_consumer_group_errors_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "title": "Assigned partitions and assignments",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_consumer_assigned_partitions",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(kafka_consumer_assignments_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 40,
+      "gridPos": {
+        "x": 0,
+        "y": 148,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Rebalance duration",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(le,service,client) (rate(kafka_consumer_rebalance_duration_seconds_bucket[5m])))",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 41,
+      "gridPos": {
+        "x": 12,
+        "y": 148,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 42,
+      "title": "Kafka End-to-End",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 156,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 43,
+      "title": "Создание события → завершение обработки",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 157,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_event_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_event_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service,consumer_group,topic) (rate(kafka_consumer_event_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "title": "Повторы, DLQ и дубликаты",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 157,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,consumer_group,topic,outcome) (rate(kafka_consumer_events_total{outcome=~\"retry|dlq|duplicate|dlq_error\"}[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "title": "Outbox ожидает публикации",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 165,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "outbox_pending",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(outbox_flush_duration_seconds_count{result!=\"success\"}[5m])",
+          "legendFormat": "Relay failures {{service}}"
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "title": "Возраст outbox",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 165,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "outbox_oldest_pending_age_seconds",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "title": "Saturation",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 173,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 48,
+      "title": "Занятые соединения PostgreSQL",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 174,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "db_pool_acquired_connections / db_pool_max_connections",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "title": "Ожидание соединения, отмены",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 174,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(db_pool_empty_acquires_total[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(db_pool_canceled_acquires_total[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(db_pool_wait_seconds_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "title": "Очередь запросов Kafka",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 182,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_broker_requestchannel_requestqueuesize",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "title": "Заблокированные клиенты Redis",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 182,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "redis_blocked_clients",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "title": "Resource Utilization",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 190,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 53,
+      "title": "CPU процесса",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 191,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(process_cpu_seconds_total{job=\"food-platform\"}[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "title": "RSS и память в cgroup",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 191,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_resident_memory_bytes{job=\"food-platform\"}",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "container_memory_usage_bytes",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "title": "Доля лимита памяти",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 199,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "container_memory_usage_bytes / container_memory_limit_bytes",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "title": "CPU throttling",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 199,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(container_cpu_throttled_seconds_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "title": "OOM kills",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 207,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(container_oom_kills_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 58,
+      "title": "Go GC pauses",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 207,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "go_gc_duration_seconds{job=\"food-platform\",quantile=~\"0.5|1\"}",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "title": "Go goroutines",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 215,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "go_goroutines{job=\"food-platform\"}",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "title": "Время работы процесса",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 215,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - process_start_time_seconds{job=\"food-platform\"}",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 61,
+      "title": "Dependencies",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 223,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 62,
+      "title": "Доступность PostgreSQL и Redis",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 224,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pg_up",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "redis_up",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "title": "PostgreSQL queries p50 / p95 / p99",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 224,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le,service) (rate(db_query_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le,service) (rate(db_query_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le,service) (rate(db_query_duration_seconds_bucket[5m])))",
+          "legendFormat": "p99 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 64,
+      "title": "PostgreSQL transactions",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 232,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(pg_stat_database_xact_commit[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(pg_stat_database_xact_rollback[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 65,
+      "title": "PostgreSQL connections",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 232,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pg_stat_database_numbackends",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 66,
+      "title": "Redis commands",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 240,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(redis_commands_processed_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "title": "Redis failed commands",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 240,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(redis_commands_failed_calls_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "title": "Redis memory",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 248,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "redis_memory_used_bytes",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 69,
+      "title": "Kafka Cluster Health",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 256,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 70,
+      "title": "Брокеры и активный контроллер",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 257,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_brokers",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "kafka_broker_kafkacontroller_activecontrollercount",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "title": "Offline / under replicated / under min ISR",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 257,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_broker_kafkacontroller_offlinepartitionscount",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "kafka_broker_replicamanager_underreplicatedpartitions",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "C",
+          "expr": "kafka_broker_replicamanager_underminisrpartitioncount",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 72,
+      "title": "ISR shrink / expand",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 265,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(kafka_broker_replicamanager_isrshrinkspersec_total[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(kafka_broker_replicamanager_isrexpandspersec_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "title": "KRaft offsets",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 265,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_broker_raft_log_end_offset",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "kafka_broker_raft_high_watermark",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 74,
+      "title": "Produce / Fetch latency",
+      "description": "Квантили брокера по запросам, не агрегируются между брокерами.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 273,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_broker_request_totaltimems_seconds",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 75,
+      "title": "Request queue time",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 273,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kafka_broker_request_requestqueuetimems_seconds",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 76,
+      "title": "Network processor utilization",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 281,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - kafka_broker_socketserver_networkprocessoravgidlepercent",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 77,
+      "title": "Request handler utilization",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 281,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - kafka_broker_request_handler_idle_ratio",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 78,
+      "title": "Broker ingress / egress",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 289,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(kafka_broker_brokertopicmetrics_bytesinpersec_total[5m])",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(kafka_broker_brokertopicmetrics_bytesoutpersec_total[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 79,
+      "title": "JVM heap",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 289,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "jvm_memory_used_bytes{area=\"heap\"}",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "expr": "jvm_memory_max_bytes{area=\"heap\"}",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 80,
+      "title": "JVM GC time",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 297,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(jvm_gc_collection_seconds_sum[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "title": "Kafka partition log size",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(topic) (kafka_broker_partition_log_size_bytes)",
+          "legendFormat": "__auto"
+        }
+      ],
+      "id": 81,
+      "gridPos": {
+        "x": 12,
+        "y": 297,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 82,
+      "title": "SLO / SLI",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 305,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 83,
+      "title": "HTTP availability SLI",
+      "description": "Операционный SLI без утверждённого SLO.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 306,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by(service) (rate(http_requests_total{code!~\"5..\"}[5m])) or on(service) 0 * sum by(service) (rate(http_requests_total[5m]))) / sum by(service) (rate(http_requests_total[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 84,
+      "title": "Synthetic availability SLI",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 306,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg_over_time(probe_success[5m])",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 85,
+      "title": "HTTP latency SLI (p95)",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 314,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(service,le) (rate(http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    },
+    {
+      "id": 86,
+      "title": "Kafka terminal success SLI",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 314,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service,consumer_group) (rate(kafka_consumer_events_total{outcome=~\"success|duplicate\"}[5m])) / sum by(service,consumer_group) (rate(kafka_consumer_events_total{outcome=~\"success|duplicate|dlq\"}[5m]))",
+          "legendFormat": "__auto"
+        }
+      ]
+    },
+    {
+      "id": 87,
+      "title": "Kafka event latency SLI (p95)",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "food-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 322,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(service,consumer_group,le) (rate(kafka_consumer_event_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{service}} {{route}} {{dependency}} {{topic}} {{consumer_group}} {{client}}"
+        }
+      ]
+    }
+  ]
+}

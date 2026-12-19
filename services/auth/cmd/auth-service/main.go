@@ -83,6 +83,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 
 	reg := metrics.New("auth")
+	reg.MustRegister("auth", pgxutil.PoolCollectors(pool)...)
 	checks := []httpx.Check{{Name: "db", Fn: pgxutil.Ping(pool)}}
 	handler := httpapi.New(httpapi.Deps{Log: log, Metrics: reg, Checks: checks, Service: svc})
 	srv := httpx.NewServer(":"+cfg.HTTPPort, handler)

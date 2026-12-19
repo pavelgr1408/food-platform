@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pavelgr1408/food-platform/pkg/httpx"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 const (
@@ -83,12 +85,15 @@ func Key(ctx context.Context) string {
 // Verify запрашивает актуальное решение orders. Ответы не кэшируются: это сохраняет немедленный отзыв.
 type Verify func(ctx context.Context, orderID string) error
 
-func NewVerifier(baseURL string) Verify {
+func NewVerifier(baseURL string, registerer ...prometheus.Registerer) Verify {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	client := &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
+	if len(registerer) > 0 {
+		client.Transport = httpx.ObserveTransport(transport, registerer[0], "orders-guest-access")
+	}
 	return func(ctx context.Context, orderID string) error {
 		key := Key(ctx)
 		if _, ok := Hash(key); !ok {

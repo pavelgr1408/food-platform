@@ -18,6 +18,7 @@ import (
 	"github.com/pavelgr1408/food-platform/pkg/config"
 	"github.com/pavelgr1408/food-platform/pkg/httpx"
 	"github.com/pavelgr1408/food-platform/pkg/logging"
+	"github.com/pavelgr1408/food-platform/pkg/metrics"
 	"github.com/pavelgr1408/food-platform/tools/mock-externals/mock"
 )
 
@@ -41,6 +42,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	env := mock.NewEnv(log, brokers, delay)
+	reg := metrics.New("mock-externals")
+	env.Metrics = reg.Registerer
 
 	errc := make(chan error, len(mods))
 	for _, m := range mods {
@@ -48,8 +51,9 @@ func main() {
 		mux := http.NewServeMux()
 		m.Register(mux, env)
 		mock.MountAdmin(mux, env, rec)
+		mux.Handle("GET /metrics", reg.Handler())
 		addr := config.FromEnv().String("MOCK_"+strings.ToUpper(m.Name())+"_ADDR", m.DefaultAddr())
-		h := httpx.Chain(httpx.TrackRoute(mux), httpx.Standard(log), rec.Middleware)
+		h := httpx.Chain(httpx.TrackRoute(mux), httpx.Standard(log), reg.Middleware(), rec.Middleware)
 		srv := httpx.NewServer(addr, h)
 		if err := m.Start(ctx, env); err != nil {
 			log.Error("mock start failed", "mock", m.Name(), "error", err)

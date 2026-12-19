@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -65,11 +66,16 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return nil
 	}
 
+	reg := metrics.New("delivery")
+	reg.MustRegister("delivery", pgxutil.PoolCollectors(pool)...)
+	if cfg.Auth.Mode == "jwks" {
+		cfg.Auth.HTTP = &http.Client{Timeout: 3 * time.Second, Transport: httpx.ObserveTransport(nil, reg.Registerer, "auth-jwks")}
+	}
 	auth, err := authclient.New(cfg.Auth, log)
 	if err != nil {
 		return err
 	}
-	reg := metrics.New("delivery")
+
 	m := service.NewMetrics()
 	reg.MustRegister("delivery", m.Collectors()...)
 	reg.MustRegister("delivery", statsCollectors(pool)...)
@@ -93,9 +99,9 @@ func run(cfg config.Config, log *slog.Logger) error {
 
 	// Курьерская система и restaurant-service: вызовы вне транзакций; ретраи — дело reconciler.
 	cr := &courier.Client{BaseURL: cfg.CourierURL, APIKey: cfg.CourierAPIKey,
-		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.CourierTimeout, MaxRetries: -1})}
+		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.CourierTimeout, MaxRetries: -1}).RegisterMetrics(reg.Registerer, "courier")}
 	rest := &restaurant.Client{BaseURL: cfg.RestaurantURL,
-		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.CourierTimeout})}
+		HTTP: httpx.NewClient(httpx.ClientConfig{Timeout: cfg.CourierTimeout}).RegisterMetrics(reg.Registerer, "restaurant")}
 
 	var wg sync.WaitGroup
 	var waker service.Waker
@@ -104,10 +110,12 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		prod.RegisterMetrics(reg.Registerer)
 		defer prod.Close()
 		reg.MustRegister("delivery", kafka.OutboxCollectors(pool)...)
 		checks = append(checks, httpx.Check{Name: "kafka", Fn: prod.Ping})
 		relay := &kafka.Relay{Pool: pool, Pub: prod, Log: log}
+		relay.RegisterMetrics(reg.Registerer)
 		waker = relay
 		wg.Add(1)
 		go func() { defer wg.Done(); _ = relay.Run(ctx) }()
@@ -115,7 +123,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		log.Warn("KAFKA_BROKERS is empty: delivery events accumulate in the outbox and orders.state is not consumed")
 	}
 
-	svc := service.New(service.Deps{Pool: pool, Courier: cr, Restaurants: rest, Locations: locs, Waker: waker, Log: log, Metrics: m, GuestVerifier: guestaccess.NewVerifier(cfg.OrdersURL),
+	svc := service.New(service.Deps{Pool: pool, Courier: cr, Restaurants: rest, Locations: locs, Waker: waker, Log: log, Metrics: m, GuestVerifier: guestaccess.NewVerifier(cfg.OrdersURL, reg.Registerer),
 		Config: service.Config{SearchTimeout: cfg.SearchTimeout, LocationTTL: cfg.LocationTTL, PollEvery: cfg.PollEvery,
 			PollMax: cfg.PollMax, LinkWait: cfg.LinkWait}})
 
@@ -125,6 +133,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		consumer.RegisterMetrics(reg.Registerer)
 		defer consumer.Close()
 		wg.Add(1)
 		go func() {
