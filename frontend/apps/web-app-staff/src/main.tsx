@@ -1,9 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
-import { makeApi } from "@fp/ui";
+import { brandName, makeApi } from "@fp/ui";
 import { App } from "./app/App";
 import { API_BASE, API_MODE } from "./lib/env";
+
+if (brandName) document.title = `${brandName} · Касса`;
 
 async function boot() {
   if (API_MODE === "mock") {

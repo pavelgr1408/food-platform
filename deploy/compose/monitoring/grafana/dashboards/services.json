@@ -1,6 +1,6 @@
 {
   "uid": "food-platform-services",
-  "title": "Робот и точка — сервисы",
+  "title": "Food Platform — сервисы",
   "tags": ["food-platform"],
   "schemaVersion": 39,
   "version": 2,
@@ -10,7 +10,7 @@
   "links": [
     {"type": "link", "title": "Детализация по сервису", "url": "/d/food-platform-service", "keepTime": true},
     {
-      "title": "Дашборды Робот и точка",
+      "title": "Дашборды платформы",
       "type": "dashboards",
       "asDropdown": true,
       "tags": ["food-platform"],

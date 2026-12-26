@@ -1,17 +1,17 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
-import brandIcon from "./brand.svg";
 import { cx } from "./ui";
 
 export function SkipLink() {
   return <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-input focus:bg-action focus:px-4 focus:py-2 focus:text-white">К содержимому</a>;
 }
 
+export const brandName = import.meta.env.VITE_BRAND_NAME?.trim() || "";
+
 export function Wordmark({ section }: { section?: string }) {
   return (
     <span className="inline-flex items-center gap-2.5 font-bold tracking-tight">
-      <img src={brandIcon} alt="" width={36} height={36} className="size-9 shrink-0" />
-      <span className="text-base leading-tight sm:text-xl">Робот и точка</span>
-      {section ? <span className="border-l border-line pl-2.5 text-sm font-medium text-muted">{section}</span> : null}
+      <span className="text-base leading-tight sm:text-xl">{brandName || section || "Заказ еды"}</span>
+      {brandName && section ? <span className="border-l border-line pl-2.5 text-sm font-medium text-muted">{section}</span> : null}
     </span>
   );
 }
