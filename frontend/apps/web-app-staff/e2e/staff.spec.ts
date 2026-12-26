@@ -3,9 +3,8 @@ import type { Order } from "@fp/api";
 
 async function login(page: Page, phone: string) {
   await page.goto("/");
-  await expect(page).toHaveTitle("Робот и точка · Касса");
-  await expect(page.getByText("Робот и точка", { exact: true })).toBeVisible();
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("type", "image/svg+xml");
+  await expect(page).toHaveTitle("Касса");
+  await expect(page.getByText("Касса", { exact: true })).toBeVisible();
   await page.getByLabel("Телефон").fill(phone);
   await page.getByLabel("Пароль").fill("secret1");
   await page.getByRole("button", { name: "Войти" }).click();

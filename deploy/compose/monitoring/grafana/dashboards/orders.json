@@ -1,6 +1,6 @@
 {
   "uid": "food-platform-orders",
-  "title": "Робот и точка — заказы и производство",
+  "title": "Food Platform — заказы и производство",
   "tags": ["food-platform"],
   "schemaVersion": 39,
   "version": 2,
@@ -9,7 +9,7 @@
   "time": {"from": "now-30m", "to": "now"},
   "links": [
     {
-      "title": "Дашборды Робот и точка",
+      "title": "Дашборды платформы",
       "type": "dashboards",
       "asDropdown": true,
       "tags": ["food-platform"],
